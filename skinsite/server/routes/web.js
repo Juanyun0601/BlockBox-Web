@@ -1,15 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
-import { db, ensureProfile, now, playerNamePattern, playerNameTaken, textureUrl } from '../db.js';
-import { badRequest, enforce, notFound, readRawBody, readJsonBody, sendJson } from '../lib/http.js';
+import { db, ensureProfile, now, playerNamePattern, playerNameTaken, sha256Hex, textureUrl } from '../db.js';
+import { badRequest, enforce, notFound, readRawBody, readJsonBody, sendJson, serializeCookie } from '../lib/http.js';
 import {
   publicUser,
   requireAdmin,
   requireUser,
   safeNext,
   loginUrl,
+  forumLoginUrl,
 } from '../lib/auth.js';
+import { handleForumOAuthCallback, oauthEnabled, oauthStateCookie, startForumOAuth } from '../lib/oauth.js';
 import { validateTexture } from '../lib/png.js';
 import {
   addComment,
@@ -89,6 +91,16 @@ function mePayload(user) {
 }
 
 export default function register(router) {
+  // 浏览器默认会请求 /favicon.ico：302 到站点图标，避免控制台 404
+  router.get('/favicon.ico', async (ctx) => {
+    ctx.res.writeHead(302, {
+      location: '/assets/img/favicon.png',
+      'cache-control': 'public, max-age=86400',
+    });
+    ctx.res.end();
+    return null;
+  });
+
   // ------------------------------------------------------------ 站点信息
   router.get('/api/site', async (ctx) => ({
     site: {
@@ -471,31 +483,115 @@ export default function register(router) {
   });
 
   // ------------------------------------------------------------ 登录 / 退出
+  /**
+   * 登录入口保持 /login?next= 不变（前端按钮都指向它）：
+   * OAuth 可用时 302 到 /oauth/forum/start，否则回退论坛登录页 + next 回跳。
+   */
   router.get('/login', async (ctx) => {
     const next = safeNext(ctx.url.searchParams.get('next'), '/my.html');
+    const location = oauthEnabled()
+      ? `/oauth/forum/start?next=${encodeURIComponent(next)}`
+      : forumLoginUrl(next);
     ctx.res.writeHead(302, {
-      location: loginUrl(next),
+      location,
       'cache-control': 'no-store',
     });
     ctx.res.end();
     return null;
   });
 
-  /**
-   * 退出：皮肤站和论坛同属 mcblockbox.top，配置了 COOKIE_DOMAIN 时
-   * 可以直接把父域上的会话 Cookie 清掉，论坛那边也会退出。
-   */
-  router.get('/logout', async (ctx) => {
-    if (config.cookieDomain) {
-      ctx.res.setHeader(
-        'set-cookie',
-        `${config.sessionCookie}=; Path=/; Domain=${config.cookieDomain}; Max-Age=0; HttpOnly; SameSite=Lax`,
-      );
-      ctx.res.writeHead(302, { location: '/', 'cache-control': 'no-store' });
+  // OAuth 第一步：生成 state + PKCE 存库，把浏览器送到论坛授权页
+  router.get('/oauth/forum/start', async (ctx) => {
+    const next = safeNext(ctx.url.searchParams.get('next'), '/my.html');
+    if (!oauthEnabled()) {
+      ctx.res.writeHead(302, { location: forumLoginUrl(next), 'cache-control': 'no-store' });
       ctx.res.end();
       return null;
     }
-    ctx.res.writeHead(302, { location: `${config.forumBaseUrl}/user.html`, 'cache-control': 'no-store' });
+    let started;
+    try {
+      started = startForumOAuth(next);
+    } catch (error) {
+      // 未就绪（如论坛库暂时不可写）时也不要把用户卡在皮肤站：退回旧登录
+      console.error('[皮肤站] 发起论坛 OAuth 失败：', error.message);
+      ctx.res.writeHead(302, { location: forumLoginUrl(next), 'cache-control': 'no-store' });
+      ctx.res.end();
+      return null;
+    }
+    // 防登录 CSRF：state 同时写进当前浏览器的 HttpOnly Cookie，回调时比对
+    ctx.res.setHeader('set-cookie', oauthStateCookie(started.state));
+    ctx.res.writeHead(302, { location: started.location, 'cache-control': 'no-store' });
+    ctx.res.end();
+    return null;
+  });
+
+  // OAuth 第二步：校验 state + 浏览器绑定 Cookie → 换 token → userinfo → 建会话 → 回跳原页面
+  router.get('/oauth/forum/callback', async (ctx) => {
+    const result = await handleForumOAuthCallback(ctx);
+    if (!result || ctx.res.writableEnded) return null;
+    ctx.res.writeHead(302, { location: result.next, 'cache-control': 'no-store' });
+    ctx.res.end();
+    return null;
+  });
+
+  /**
+   * 退出：清皮肤站自己的 bbs_sid；旧论坛 Cookie bbf_sid 也要清，
+   * 否则皮肤站会通过旧 Cookie 又自动登录（本机 127.0.0.1 不区分端口；
+   * 生产配置了 COOKIE_DOMAIN 时同时清父域，论坛那边也会一起退出）。
+   */
+  router.get('/logout', async (ctx) => {
+    // 服务端会话也删掉，别让旧令牌在退出后还能用
+    if (ctx.token) {
+      try {
+        db.prepare('DELETE FROM skin_sessions WHERE token_hash = ?').run(sha256Hex(ctx.token));
+      } catch (error) {
+        console.error('[皮肤站] 删除皮肤站会话失败：', error.message);
+      }
+    }
+    // 请求里带了旧论坛 Cookie（bbf_sid）时，论坛 sessions 表的会话也一并删掉：
+    // 否则退出后这个旧令牌还能直接调论坛 API（本地同域、COOKIE_DOMAIN 父域都一样）。
+    const forumToken = String(ctx.cookies?.[config.sessionCookie] || '').trim();
+    const forumTokens = new Set();
+    if (forumToken) forumTokens.add(forumToken);
+    // ctx.token 也可能是 bbf_sid（没有 bbs_sid 时），一起删没有副作用
+    if (ctx.token) forumTokens.add(ctx.token);
+    for (const token of forumTokens) {
+      try {
+        db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+      } catch (error) {
+        console.error('[皮肤站] 删除论坛会话失败：', error.message);
+      }
+    }
+    const cookies = [
+      serializeCookie(config.skinSessionCookie, '', {
+        maxAge: 0,
+        secure: config.secureCookie,
+        httpOnly: true,
+        sameSite: 'Lax',
+        path: '/',
+      }),
+      serializeCookie(config.sessionCookie, '', {
+        maxAge: 0,
+        secure: config.secureCookie,
+        httpOnly: true,
+        sameSite: 'Lax',
+        path: '/',
+      }),
+    ];
+    if (config.cookieDomain) {
+      cookies.push(
+        serializeCookie(config.sessionCookie, '', {
+          maxAge: 0,
+          secure: config.secureCookie,
+          httpOnly: true,
+          sameSite: 'Lax',
+          path: '/',
+          domain: config.cookieDomain,
+        }),
+      );
+    }
+    ctx.res.setHeader('set-cookie', cookies);
+    ctx.res.writeHead(302, { location: '/', 'cache-control': 'no-store' });
     ctx.res.end();
     return null;
   });

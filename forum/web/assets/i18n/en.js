@@ -47,6 +47,7 @@ window.BBF_I18N_DICT = {
   "编辑": "Edit",
   "编辑或预览": "Edit or preview",
   "编辑资料": "Edit profile",
+  "皮肤站": "Skin site",
   "标签": "Tags",
   "标签管理": "Tag management",
   "标签已删除": "Tag deleted",

@@ -6,8 +6,8 @@
 <title>发帖 · 方块盒子论坛</title>
 <meta name="description" content="在方块盒子论坛发表新主题">
 <link rel="icon" href="/assets/img/icon.ico">
-<script src="/assets/i18n.js?v=20261119a"></script>
-<link rel="stylesheet" href="/assets/forum.css?v=20261121c">
+<script src="/assets/i18n.js?v=20261121a"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261122d">
 <script>
   (function () {
     try {
@@ -61,6 +61,17 @@
           <button type="button" class="btn btn-ghost btn-sm" id="attachmentAdd">＋ 添加附件</button>
           <div class="input-hint">支持 PDF、压缩包、TXT / MD / JSON / CSV / 日志等文件，读者可以在帖子右侧下载。</div>
         </div>
+        <div class="field hidden" id="coverField">
+          <label>封面（可选，用在这类内容的瀑布流里）</label>
+          <div class="cover-picker">
+            <div class="cover-preview" id="coverPreview"><span class="muted small">还没选封面</span></div>
+            <div class="cover-actions">
+              <button type="button" class="btn btn-ghost btn-sm" id="coverPick">选择图片</button>
+              <button type="button" class="btn btn-ghost btn-sm hidden" id="coverClear">移除封面</button>
+            </div>
+          </div>
+          <div class="input-hint">建议 16:9 横图。会自动压成小图、走 CDN 加载，不占服务器流量；不选就显示类型渐变封面。</div>
+        </div>
         <div class="field">
           <label for="titleInput">标题 <span class="req">*</span></label>
           <input class="input" id="titleInput" maxlength="80" placeholder="一句话说清问题或想聊的内容">
@@ -93,7 +104,7 @@
 </main>
 
 <footer class="footer" id="siteFooter"></footer>
-<script src="/assets/core.js?v=20261121a"></script>
-<script src="/assets/page-new.js?v=20261121c"></script>
+<script src="/assets/core.js?v=20261122c"></script>
+<script src="/assets/page-new.js?v=20261122a"></script>
 </body>
 </html>

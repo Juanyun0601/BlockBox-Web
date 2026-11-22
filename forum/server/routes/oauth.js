@@ -195,12 +195,14 @@ export default function register(router) {
       const browserSession = createSession(user.id, { ip: ctx.ip, ua: ctx.userAgent });
       sessionCookie(ctx.res, browserSession.token, browserSession.expiresAt);
 
-      // 回跳地址可能带 #楼层锚点，用 URL 对象拼参数，避免把 ?oauth_xxx 塞到 # 后面
-      const target = new URL(next, 'http://blockbox.local');
+      // 回跳地址可能带 #楼层锚点，用 URL 对象拼参数，避免把 ?oauth_xxx 塞到 # 后面。
+      // LOGIN_NEXT_ALLOW 放行的外部地址（皮肤站 / 开发者平台）要保留绝对域名跳回去。
+      const absoluteNext = /^https?:\/\//i.test(next);
+      const target = new URL(next, absoluteNext ? undefined : 'http://blockbox.local');
       if (created) target.searchParams.set('oauth_created', provider);
       else if (linked) target.searchParams.set('oauth_linked', provider);
       else target.searchParams.set('oauth_login', provider);
-      redirect(ctx.res, `${target.pathname}${target.search}${target.hash}`);
+      redirect(ctx.res, absoluteNext ? target.toString() : `${target.pathname}${target.search}${target.hash}`);
     } catch (error) {
       const message = errorMessage(error);
       if (state && state.device_code) {

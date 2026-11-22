@@ -1,0 +1,1769 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>开发者平台文档中心 — OAuth 登录、论坛能力与插件开发 | 方块盒子</title>
+<meta name="description" content="方块盒子开发者平台接入文档：创建应用与凭证、OAuth 2.0 授权码 + PKCE 登录、发布作品与联机大厅、读取投影与大厅列表、网站链接专属卡片、错误码与限流，以及启动器插件开发摘要。">
+<meta name="theme-color" content="#2e7d32">
+<link rel="canonical" href="https://forum.mcblockbox.top/dev/docs.html">
+<script>
+/* 尽早应用明暗主题，避免首屏闪白；与论坛共用 bbf-theme */
+(function () {
+  try {
+    var t = localStorage.getItem('bbf-theme');
+    if (t !== 'dark' && t !== 'light') {
+      t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    document.documentElement.dataset.theme = t;
+  } catch (e) {}
+})();
+</script>
+<style>
+  :root {
+    --brand: #2e7d32;
+    --brand-2: #43a047;
+    --brand-soft: #e8f5e9;
+    --brand-ink: #1b5e20;
+    --bg: #f5faf5;
+    --card: #ffffff;
+    --card-2: #f8fbf8;
+    --ink: #17251a;
+    --ink-2: #425446;
+    --muted: #697b6d;
+    --line: #dce8de;
+    --line-2: #c8dccb;
+    --code-bg: #0f1a12;
+    --code-ink: #d9e9dc;
+    --code-line: rgba(255, 255, 255, .08);
+    --warn-bg: #fff8e6;
+    --warn-line: #efd48a;
+    --warn-ink: #7a5a12;
+    --shadow: 0 1px 2px rgba(23, 37, 26, .05), 0 10px 30px rgba(23, 37, 26, .06);
+    --radius: 12px;
+    --head-h: 60px;
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --brand: #66bb6a;
+    --brand-2: #81c784;
+    --brand-soft: rgba(102, 187, 106, .14);
+    --brand-ink: #a5d6a7;
+    --bg: #0e1411;
+    --card: #151d18;
+    --card-2: #18211b;
+    --ink: #e8f0ea;
+    --ink-2: #b9c9bd;
+    --muted: #93a699;
+    --line: #24352b;
+    --line-2: #2f4536;
+    --code-bg: #0a100c;
+    --code-ink: #d9e9dc;
+    --warn-bg: #2e2410;
+    --warn-line: #5c4a1c;
+    --warn-ink: #f0c674;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px rgba(0, 0, 0, .35);
+    color-scheme: dark;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 1.75;
+  }
+  a { color: var(--brand); text-underline-offset: 3px; }
+  a:hover { color: var(--brand-2); }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+  /* ---------- 顶部导航 ---------- */
+  .site-head {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(245, 250, 245, .9);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  :root[data-theme="dark"] .site-head { background: rgba(14, 20, 17, .9); }
+  .head-inner {
+    max-width: 1320px; margin: 0 auto; padding: 0 20px; height: var(--head-h);
+    display: flex; align-items: center; gap: 14px;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 9px; flex: 0 0 auto;
+    color: var(--ink); text-decoration: none; font-weight: 700; white-space: nowrap;
+  }
+  .brand-mark {
+    width: 28px; height: 28px; border-radius: 8px; flex: 0 0 auto;
+    display: grid; place-items: center; color: #fff; font-size: 14px; font-weight: 800;
+    background: linear-gradient(135deg, #2e7d32, #43a047);
+    box-shadow: 0 2px 6px rgba(46, 125, 50, .28);
+  }
+  .brand-name { font-size: 15px; letter-spacing: .01em; }
+  .brand-sub { font-size: 12px; font-weight: 500; color: var(--muted); border-left: 1px solid var(--line-2); padding-left: 9px; }
+  .head-nav {
+    display: flex; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0;
+    margin-left: auto; overflow-x: auto; scrollbar-width: none;
+  }
+  .head-nav::-webkit-scrollbar { display: none; }
+  .head-nav a {
+    flex: 0 0 auto; padding: 7px 10px; border-radius: 8px;
+    color: var(--ink-2); text-decoration: none; font-size: 14px; white-space: nowrap;
+  }
+  .head-nav a:hover { background: var(--brand-soft); color: var(--brand); }
+  .head-nav a[aria-current="page"] { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+  .head-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  .icon-btn, .toc-toggle {
+    height: 34px; min-width: 34px; padding: 0 9px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line-2); background: var(--card); color: var(--ink-2);
+    font: inherit; font-size: 13px; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .icon-btn:hover, .toc-toggle:hover { border-color: var(--brand); color: var(--brand); }
+  .toc-toggle { display: none; }
+
+  /* ---------- 页面骨架 ---------- */
+  .docs-shell {
+    max-width: 1320px; margin: 0 auto; padding: 28px 20px 56px;
+    display: grid; grid-template-columns: 258px minmax(0, 1fr); gap: 34px; align-items: start;
+  }
+  .toc {
+    position: sticky; top: calc(var(--head-h) + 16px);
+    max-height: calc(100vh - var(--head-h) - 32px); overflow: auto;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px; box-shadow: var(--shadow); scrollbar-width: thin; z-index: 80;
+  }
+  .toc-head { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 8px; }
+  .toc-head h2 {
+    margin: 0; font-size: 12px; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--muted); font-weight: 700;
+  }
+  .toc-close {
+    display: none; width: 30px; height: 30px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line-2); background: var(--card); color: var(--ink-2); font-size: 18px; line-height: 1;
+  }
+  .toc-group + .toc-group { margin-top: 4px; border-top: 1px dashed var(--line); padding-top: 5px; }
+  .toc-group-btn {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+    padding: 8px 6px; border: 0; border-radius: 7px; background: none; cursor: pointer;
+    color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 700;
+  }
+  .toc-group-btn:hover { background: var(--brand-soft); color: var(--brand); }
+  .toc-group-btn .caret { font-size: 10px; color: var(--muted); transition: transform .2s; }
+  .toc-group.collapsed .toc-group-btn .caret { transform: rotate(-90deg); }
+  .toc-group.collapsed .toc-links { display: none; }
+  .toc-links { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 6px; }
+  .toc-links a {
+    display: block; padding: 6px 10px 6px 12px; border-left: 2px solid transparent;
+    border-radius: 0 7px 7px 0; color: var(--ink-2); text-decoration: none; font-size: 13.5px; line-height: 1.5;
+  }
+  .toc-links a:hover { background: var(--brand-soft); color: var(--brand); }
+  .toc-links a.active {
+    border-left-color: var(--brand); background: var(--brand-soft); color: var(--brand); font-weight: 600;
+  }
+  .toc-foot { margin-top: 10px; padding: 10px 6px 2px; border-top: 1px dashed var(--line); font-size: 12.5px; }
+  .toc-foot a { display: block; margin: 3px 0; color: var(--muted); text-decoration: none; }
+  .toc-foot a:hover { color: var(--brand); }
+  .toc-backdrop {
+    position: fixed; inset: 0; z-index: 70; background: rgba(9, 15, 11, .45);
+    opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .toc-backdrop.show { opacity: 1; pointer-events: auto; }
+
+  /* ---------- 正文 ---------- */
+  .doc-main { min-width: 0; }
+  .doc-hero {
+    padding: 30px 30px 24px; border: 1px solid var(--line); border-radius: 16px;
+    background: linear-gradient(135deg, var(--brand-soft), var(--card) 62%);
+    box-shadow: var(--shadow);
+  }
+  .eyebrow {
+    margin: 0 0 8px; color: var(--brand); font-size: 12px; font-weight: 700;
+    letter-spacing: .14em; text-transform: uppercase;
+  }
+  .doc-hero h1 { margin: 0 0 10px; font-size: clamp(26px, 3.4vw, 36px); line-height: 1.25; letter-spacing: -.01em; }
+  .lead { max-width: 780px; margin: 0 0 18px; color: var(--ink-2); font-size: 16px; }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 9px 17px; border: 1px solid var(--line-2); border-radius: 9px;
+    background: var(--card); color: var(--ink); font-size: 14px; font-weight: 600;
+    text-decoration: none; transition: transform .15s, background .15s, border-color .15s;
+  }
+  .btn:hover { transform: translateY(-1px); border-color: var(--brand); color: var(--brand); }
+  .btn-primary { border-color: var(--brand); background: var(--brand); color: #fff; }
+  .btn-primary:hover { background: var(--brand-ink); border-color: var(--brand-ink); color: #fff; }
+  :root[data-theme="dark"] .btn-primary { color: #08210b; }
+  :root[data-theme="dark"] .btn-primary:hover { color: #08210b; }
+  .btn-ghost { background: transparent; }
+  .hero-meta {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+    margin: 0; padding-top: 16px; border-top: 1px solid var(--line);
+  }
+  .hero-meta div { min-width: 0; }
+  .hero-meta dt { margin: 0 0 2px; color: var(--muted); font-size: 12px; }
+  .hero-meta dd { margin: 0; color: var(--ink); font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+
+  .doc section { scroll-margin-top: calc(var(--head-h) + 20px); margin-top: 44px; }
+  .doc section > h2 {
+    margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+    font-size: 23px; line-height: 1.35; letter-spacing: -.005em;
+  }
+  .kicker { margin: 0 0 4px; color: var(--brand); font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+  .doc h3 { margin: 26px 0 8px; font-size: 17px; line-height: 1.45; }
+  .doc h4 { margin: 20px 0 6px; font-size: 15px; }
+  .doc p { margin: 10px 0; }
+  .doc ul, .doc ol { margin: 10px 0; padding-left: 22px; }
+  .doc li { margin: 4px 0; }
+  .doc li > ul, .doc li > ol { margin: 4px 0; }
+  .doc strong { color: var(--ink); }
+  .doc code {
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+  }
+  .doc p code, .doc li code, .doc td code, .doc th code, .doc dd code, .doc dt code {
+    padding: 1px 5px; border-radius: 5px; background: var(--brand-soft); color: var(--brand-ink);
+    font-size: 12.5px; overflow-wrap: anywhere;
+  }
+  :root[data-theme="dark"] .doc p code, :root[data-theme="dark"] .doc li code,
+  :root[data-theme="dark"] .doc td code, :root[data-theme="dark"] .doc th code { color: var(--brand); }
+
+  /* 表格 */
+  .table-wrap {
+    margin: 16px 0; border: 1px solid var(--line); border-radius: 10px;
+    overflow-x: auto; background: var(--card);
+  }
+  .table-wrap table { width: 100%; border-collapse: collapse; min-width: 560px; font-size: 14px; }
+  .table-wrap th, .table-wrap td { padding: 10px 13px; text-align: left; vertical-align: top; border-top: 1px solid var(--line); }
+  .table-wrap th { background: var(--card-2); color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap; border-top: 0; }
+  .table-wrap td { color: var(--ink-2); }
+  .table-wrap tbody tr:hover { background: var(--card-2); }
+  .table-wrap code { white-space: nowrap; }
+
+  /* 代码块 */
+  pre.code-block {
+    position: relative; margin: 14px 0; padding: 38px 18px 16px;
+    background: var(--code-bg); color: var(--code-ink);
+    border: 1px solid var(--code-line); border-radius: 10px;
+    overflow: auto; font-size: 13px; line-height: 1.7; tab-size: 2;
+  }
+  pre.code-block code { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace; white-space: pre; }
+  .copy-btn {
+    position: absolute; top: 8px; right: 8px; padding: 5px 10px;
+    border: 1px solid rgba(255, 255, 255, .2); border-radius: 7px;
+    background: rgba(255, 255, 255, .1); color: #e7f3e9; cursor: pointer;
+    font: inherit; font-size: 12px; line-height: 1.3;
+  }
+  .copy-btn:hover { background: rgba(255, 255, 255, .2); }
+  .copy-btn.done { background: #2e7d32; border-color: #43a047; color: #fff; }
+  .copy-btn.fail { background: #8a2d2d; border-color: #b94a4a; color: #fff; }
+
+  /* 提示块 */
+  .note, .warn, .ok {
+    margin: 16px 0; padding: 12px 15px; border-radius: 0 9px 9px 0;
+    border-left: 4px solid var(--brand); background: var(--brand-soft);
+    color: var(--ink-2); font-size: 14px;
+  }
+  .note strong, .warn strong, .ok strong { color: var(--ink); }
+  .warn { border-left-color: #d99b25; background: var(--warn-bg); color: var(--warn-ink); }
+  .warn strong { color: var(--warn-ink); }
+  .ok { border-left-color: #2e7d32; }
+
+  /* 步骤 */
+  .steps { display: grid; gap: 12px; margin: 16px 0; }
+  .step {
+    display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 13px;
+    padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  }
+  .step-no {
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--brand); color: #fff; font-size: 14px; font-weight: 700;
+  }
+  :root[data-theme="dark"] .step-no { color: #08210b; }
+  .step h3 { margin: 1px 0 2px; font-size: 15px; }
+  .step p { margin: 0; color: var(--ink-2); font-size: 14px; }
+
+  /* 能力卡 */
+  .ability-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin: 16px 0; }
+  .ability-link {
+    display: block; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--card); color: var(--ink); text-decoration: none; transition: border-color .15s, transform .15s;
+  }
+  .ability-link:hover { border-color: var(--brand); transform: translateY(-1px); color: var(--ink); }
+  .ability-link strong { display: block; font-size: 14px; }
+  .ability-link span { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
+
+  /* FAQ */
+  details.faq {
+    margin: 10px 0; padding: 0 16px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 10px;
+  }
+  details.faq summary {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 0; cursor: pointer; font-weight: 600; list-style: none;
+  }
+  details.faq summary::-webkit-details-marker { display: none; }
+  details.faq summary::after { content: "+"; flex: 0 0 auto; color: var(--brand); font-size: 19px; line-height: 1; }
+  details.faq[open] summary::after { content: "−"; }
+  details.faq .faq-body { padding: 0 0 15px; color: var(--ink-2); font-size: 14px; }
+  details.faq .faq-body p { margin: 6px 0; }
+
+  /* 页脚 */
+  .doc-foot {
+    margin-top: 52px; padding-top: 20px; border-top: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px;
+    color: var(--muted); font-size: 13px;
+  }
+  .doc-foot nav { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+  .doc-foot a { color: var(--muted); text-decoration: none; }
+  .doc-foot a:hover { color: var(--brand); }
+
+  @media (max-width: 900px) {
+    .docs-shell { grid-template-columns: minmax(0, 1fr); padding: 18px 14px 44px; gap: 20px; }
+    .toc {
+      position: fixed; inset: 0 auto 0 0; width: min(86vw, 320px); max-height: none;
+      border-radius: 0; border: 0; border-right: 1px solid var(--line);
+      transform: translateX(-102%); transition: transform .22s ease;
+      padding: 14px 14px 28px; box-shadow: 0 0 40px rgba(0, 0, 0, .25);
+    }
+    .toc.open { transform: none; }
+    .toc-close { display: inline-flex; align-items: center; justify-content: center; }
+    .toc-toggle { display: inline-flex; }
+    body.drawer-open { overflow: hidden; }
+    .doc-hero { padding: 24px 20px 20px; }
+    .hero-meta { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .doc section { margin-top: 36px; }
+    .doc section > h2 { font-size: 21px; }
+    .brand-sub { display: none; }
+  }
+  @media (max-width: 560px) {
+    .head-inner { padding: 0 12px; gap: 8px; }
+    .brand-name { display: none; }
+    .head-nav a { padding: 7px 7px; font-size: 13px; }
+    .head-nav a:nth-child(n+4) { display: none; }
+    .doc-hero h1 { font-size: 25px; }
+    .lead { font-size: 15px; }
+    .hero-actions .btn { flex: 1 1 auto; }
+    pre.code-block { font-size: 12.5px; padding: 38px 14px 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { transition: none !important; }
+  }
+</style>
+<link rel="icon" href="/assets/img/icon.ico">
+</head>
+<body>
+
+<header class="site-head">
+  <div class="head-inner">
+    <a class="brand" href="./" aria-label="方块盒子开发者平台首页">
+      <span class="brand-mark" aria-hidden="true">B</span>
+      <span class="brand-name">方块盒子</span>
+      <span class="brand-sub">开发者平台</span>
+    </a>
+    <nav class="head-nav" aria-label="主导航">
+      <a href="./">平台首页</a>
+      <a href="console.html">控制台</a>
+      <a href="docs.html" aria-current="page">开发文档</a>
+      <a href="review.html">审核台</a>
+      <a href="/">论坛</a>
+      <a href="https://mcblockbox.top/" target="_blank" rel="noopener">官网</a>
+    </nav>
+    <div class="head-actions">
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="切换深色模式" title="切换深色模式">☾</button>
+      <button class="toc-toggle" id="tocToggle" type="button" aria-controls="toc" aria-expanded="false">目录</button>
+    </div>
+  </div>
+</header>
+
+<div class="docs-shell">
+  <aside class="toc" id="toc" aria-label="文档目录">
+    <div class="toc-head">
+      <h2>文档目录</h2>
+      <button class="toc-close" id="tocClose" type="button" aria-label="关闭目录">×</button>
+    </div>
+    <nav class="toc-nav">
+      <div class="toc-group">
+        <button class="toc-group-btn" type="button" aria-expanded="true">开始 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="toc-links">
+          <a href="#overview">平台概览</a>
+          <a href="#quickstart">快速开始</a>
+          <a href="#apps">应用与凭证</a>
+        </div>
+      </div>
+      <div class="toc-group">
+        <button class="toc-group-btn" type="button" aria-expanded="true">登录与授权 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="toc-links">
+          <a href="#oauth">OAuth 登录</a>
+        </div>
+      </div>
+      <div class="toc-group">
+        <button class="toc-group-btn" type="button" aria-expanded="true">论坛能力 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="toc-links">
+          <a href="#abilities">能力总览</a>
+          <a href="#publish-work">发布作品</a>
+          <a href="#publish-lobby">发布联机大厅</a>
+          <a href="#projections">投影列表</a>
+          <a href="#lobby-list">联机大厅列表</a>
+          <a href="#link-card">网站链接专属卡片</a>
+        </div>
+      </div>
+      <div class="toc-group">
+        <button class="toc-group-btn" type="button" aria-expanded="true">参考 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="toc-links">
+          <a href="#errors">错误码与限流</a>
+        </div>
+      </div>
+      <div class="toc-group">
+        <button class="toc-group-btn" type="button" aria-expanded="true">启动器插件 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="toc-links">
+          <a href="#plugin-dev">插件开发文档</a>
+        </div>
+      </div>
+      <div class="toc-group">
+        <button class="toc-group-btn" type="button" aria-expanded="true">其他 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="toc-links">
+          <a href="#faq">常见问题</a>
+        </div>
+      </div>
+    </nav>
+    <div class="toc-foot">
+      <a href="https://mcblockbox.top/docs.html" target="_blank" rel="noopener">完整插件开发文档 ↗</a>
+      <a href="./">返回平台首页</a>
+    </div>
+  </aside>
+  <div class="toc-backdrop" id="tocBackdrop"></div>
+
+  <main class="doc-main" id="main">
+    <article class="doc">
+
+      <header class="doc-hero">
+        <p class="eyebrow">Developer Platform · API v1</p>
+        <h1>方块盒子开发者平台文档</h1>
+        <p class="lead">用方块盒子账号登录你的站点，把作品、联机大厅和网站卡片接进方块盒子。所有能力都走 OAuth 2.0，按能力逐项申请、逐项放行。</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="console.html">创建应用</a>
+          <a class="btn" href="#quickstart">快速开始</a>
+          <a class="btn btn-ghost" href="https://forum.mcblockbox.top/dev/" target="_blank" rel="noopener">打开平台首页</a>
+        </div>
+        <dl class="hero-meta">
+          <div>
+            <dt>平台地址</dt>
+            <dd>https://forum.mcblockbox.top/dev/</dd>
+          </div>
+          <div>
+            <dt>API 前缀</dt>
+            <dd>/api/dev/v1</dd>
+          </div>
+          <div>
+            <dt>授权方式</dt>
+            <dd>OAuth 2.0 授权码 + PKCE（S256）</dd>
+          </div>
+        </dl>
+      </header>
+
+      <section id="overview">
+        <p class="kicker">开始</p>
+        <h2>平台概览</h2>
+        <p>方块盒子开发者平台把论坛的账号与内容能力开放给第三方站点和工具。你可以让玩家用方块盒子账号登录、以玩家身份发布作品和联机大厅、读取论坛的投影与大厅数据，还能给自己的网站申请一张论坛导航帖里专属的卡片样式。</p>
+
+        <h3>你能做什么</h3>
+        <ul>
+          <li><strong>论坛 OAuth 登录</strong>：第三方站点接入方块盒子账号，读取公开资料，不用再单独注册。</li>
+          <li><strong>发布作品</strong>：以授权玩家身份在论坛对应板块发作品介绍帖，附下载外链。</li>
+          <li><strong>发布联机大厅</strong>：把玩家自己开的联机房间发布到论坛大厅，按心跳续期。</li>
+          <li><strong>读取投影与大厅列表</strong>：在你自己网站展示论坛的投影作品和当前在线房间。</li>
+          <li><strong>网站链接专属卡片</strong>：为你的域名配置标题、图标、品牌色和徽章，导航帖自动套用。</li>
+        </ul>
+
+        <h3>站点地址</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>页面 / 接口</th><th>生产环境</th><th>本地开发</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>平台首页</td><td><code>https://forum.mcblockbox.top/dev/</code></td><td><code>http://127.0.0.1:3210/dev/</code></td></tr>
+              <tr><td>应用控制台</td><td><code>/dev/console.html</code></td><td><code>http://127.0.0.1:3210/dev/console.html</code></td></tr>
+              <tr><td>应用详情</td><td><code>/dev/app.html?id=</code></td><td><code>http://127.0.0.1:3210/dev/app.html?id=</code></td></tr>
+              <tr><td>OAuth 授权页</td><td><code>/dev/authorize.html</code></td><td><code>http://127.0.0.1:3210/dev/authorize.html</code></td></tr>
+              <tr><td>文档中心</td><td><code>/dev/docs.html</code></td><td><code>http://127.0.0.1:3210/dev/docs.html</code></td></tr>
+              <tr><td>能力 API</td><td><code>/api/dev/v1</code></td><td><code>http://127.0.0.1:3210/api/dev/v1</code></td></tr>
+              <tr><td>审核台（管理员）</td><td><code>/dev/review.html</code></td><td><code>http://127.0.0.1:3210/dev/review.html</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>六项能力总表</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>能力（capability）</th><th>名称</th><th>scope</th><th>用途</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>oauth_login</code></td><td>论坛 OAuth 登录</td><td><code>user:read</code></td><td>用方块盒子账号登录第三方站点，读取公开资料</td></tr>
+              <tr><td><code>publish_work</code></td><td>发布作品</td><td><code>work:write</code></td><td>以授权用户身份发布作品介绍帖（插件 / 教程 / 导航）</td></tr>
+              <tr><td><code>publish_lobby</code></td><td>发布联机大厅</td><td><code>lobby:write</code></td><td>以授权用户身份发布 / 更新自己的联机房间</td></tr>
+              <tr><td><code>read_projections</code></td><td>获取论坛投影列表</td><td><code>projection:read</code></td><td>读取论坛「投影分享」作品与文件信息</td></tr>
+              <tr><td><code>read_lobby</code></td><td>获取论坛联机大厅列表</td><td><code>lobby:read</code></td><td>读取当前在线联机房间</td></tr>
+              <tr><td><code>link_card</code></td><td>网站链接专属卡片</td><td><code>link:card</code></td><td>为申请域名配置专属卡片样式，查询卡片元数据</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note">
+          <strong>申请制：</strong>应用刚创建时没有任何能力，六项都要单独申请，管理员在审核台通过后才生效。应用被下架（<code>suspended</code>）时，OAuth 授权和所有 v1 接口会统一返回 403 <code>app_suspended</code>。
+        </div>
+      </section>
+
+      <section id="quickstart">
+        <p class="kicker">开始</p>
+        <h2>快速开始</h2>
+        <p>从创建应用到发出第一个请求，一共四步。下面按顺序做即可。</p>
+
+        <div class="steps">
+          <div class="step">
+            <span class="step-no">1</span>
+            <div>
+              <h3>创建应用</h3>
+              <p>登录论坛后打开<a href="console.html">应用控制台</a>，填名称（2–40 字）和回调地址。创建成功后会弹出一次 <code>client_secret</code>，请立刻保存。</p>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-no">2</span>
+            <div>
+              <h3>申请能力</h3>
+              <p>在应用详情页按需申请六项能力中的任意几项，写清用途。审核通过后，对应 scope 才会出现在令牌里。</p>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-no">3</span>
+            <div>
+              <h3>拿令牌</h3>
+              <p>需要玩家身份时走 OAuth 授权码 + PKCE；只读数据（投影、大厅、链接卡片）可以用 <code>client_credentials</code> 直接拿只读令牌。</p>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-no">4</span>
+            <div>
+              <h3>调用接口</h3>
+              <p>请求头带 <code>Authorization: Bearer &lt;access_token&gt;</code>，先调 <code>/api/dev/v1/me</code> 确认应用和授权用户。</p>
+            </div>
+          </div>
+        </div>
+
+        <pre class="code-block"><code># 自检：确认令牌有效、能力 scope 正确
+curl https://forum.mcblockbox.top/api/dev/v1/me \
+  -H "Authorization: Bearer bbxa_..."</code></pre>
+
+        <pre class="code-block"><code>{
+  "app": {
+    "id": 12,
+    "name": "Example 社区"
+  },
+  "user": {
+    "id": 1,
+    "username": "juanyun",
+    "display_name": "倦云"
+  },
+  "scopes": ["user:read", "work:write"]
+}</code></pre>
+
+        <div class="note">
+          本地开发把域名换成 <code>http://127.0.0.1:3210</code>。回调地址允许 <code>http://127.0.0.1</code> 和 <code>http://localhost</code>，其他情况必须用 <code>https://</code>。
+        </div>
+      </section>
+
+      <section id="apps">
+        <p class="kicker">开始</p>
+        <h2>应用与凭证</h2>
+        <p>一个应用对应一套 <code>client_id</code> / <code>client_secret</code>，以及一个 OAuth 回调地址白名单。应用只能由创建者或管理员管理。</p>
+
+        <h3>创建应用</h3>
+        <pre class="code-block"><code>POST /api/dev/apps
+Content-Type: application/json
+
+{
+  "name": "Example 社区",
+  "description": "一句话介绍，可选，不超过 200 字",
+  "homepage": "https://example.com",
+  "icon": "https://example.com/icon.png",
+  "callback_urls": ["https://example.com/oauth/callback"]
+}</code></pre>
+
+        <pre class="code-block"><code>{
+  "app": {
+    "id": 12,
+    "name": "Example 社区",
+    "client_id": "bbx_xxxxxxxxxxxxxxxxxxxxxxxx",
+    "client_secret_prefix": "bbxs_ab12",
+    "status": "active",
+    "created_at": 1763800000
+  },
+  "client_secret": "bbxs_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+}</code></pre>
+
+        <div class="warn">
+          <strong>密钥只出现一次：</strong>创建应用和重置密钥的响应里会返回明文 <code>client_secret</code>，之后无论怎么查都不再出现。它只存在你的服务器上，不要写进前端代码、URL、日志或 localStorage。
+        </div>
+
+        <h3>凭证说明</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>字段</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>client_id</code></td><td>公开标识，形如 <code>bbx_</code> + 24 位小写字母数字，可以放在授权链接里。</td></tr>
+              <tr><td><code>client_secret</code></td><td>仅创建 / 重置时返回一次，形如 <code>bbxs_</code> + 40 位。服务端保存明文哈希，丢了只能重置。</td></tr>
+              <tr><td><code>client_secret_prefix</code></td><td>密钥明文前 9 位，用于在应用列表里辨认是哪一把。</td></tr>
+              <tr><td><code>callback_urls</code></td><td>OAuth 回调白名单，最多 5 条、每条不超过 300 字符，必须 https（本地 <code>127.0.0.1</code> / <code>localhost</code> 允许 http）。</td></tr>
+              <tr><td><code>status</code></td><td><code>active</code> 正常；<code>suspended</code> 已被下架，所有能力和接口立即失效。</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>重置密钥</h3>
+        <pre class="code-block"><code>POST /api/dev/apps/12/secret/rotate</code></pre>
+        <p>响应返回新的 <code>client_secret</code>（只显示这一次），旧密钥立即失效。重置后记得同步更新你服务器上的配置。</p>
+
+        <h3>回调地址白名单</h3>
+        <ul>
+          <li>最多 5 条，每条不超过 300 字符；保存前会逐条解析校验。</li>
+          <li>只接受 <code>https://</code>；本地开发允许 <code>http://127.0.0.1</code> 与 <code>http://localhost</code>。</li>
+          <li>授权时传入的 <code>redirect_uri</code> 必须与登记值<strong>完全一致</strong>，包括路径、查询串和末尾斜杠。</li>
+          <li>不在白名单里会返回 400 <code>invalid_redirect_uri</code>，授权页也不会跳转。</li>
+        </ul>
+
+        <h3>校验规则</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>字段</th><th>规则</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>名称</td><td>2–40 字</td></tr>
+              <tr><td>简介</td><td>不超过 200 字</td></tr>
+              <tr><td>图标</td><td>只接受 https，不超过 300 字符</td></tr>
+              <tr><td>回调地址</td><td>最多 5 条，每条不超过 300 字符</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>应用下架与删除</h3>
+        <ul>
+          <li>管理员可以下架应用。下架期间 OAuth 授权和所有 v1 接口统一返回 403 <code>app_suspended</code>，已签发的令牌暂停使用但不会被吊销；应用恢复后，原来的令牌继续可用。</li>
+          <li>删除应用（<code>DELETE /api/dev/apps/:id</code>）会同时清掉能力申请、令牌、授权码和链接卡片，不可恢复。</li>
+        </ul>
+      </section>
+
+      <section id="oauth">
+        <p class="kicker">登录与授权</p>
+        <h2>OAuth 登录</h2>
+        <p>平台采用标准 OAuth 2.0 授权码流程，支持 PKCE（S256）和 <code>state</code>。接入后可以读取用户公开资料，也能在获得对应能力后以用户身份发布内容。</p>
+
+        <h3>授权流程</h3>
+        <ol>
+          <li>你的站点生成随机的 <code>state</code> 和 <code>code_verifier</code>，再用 S256 算出 <code>code_challenge</code>。</li>
+          <li>把浏览器带到授权页 <code>/dev/authorize.html</code>，带上客户端、回调地址、scope、state 与 PKCE 参数。</li>
+          <li>用户登录方块盒子论坛并确认授权。同意后跳回 <code>redirect_uri?code=…&amp;state=…</code>；取消则带回 <code>error=access_denied&amp;state=…</code>。</li>
+          <li>你的服务端用 <code>code</code> + <code>code_verifier</code> 调 <code>/api/dev/oauth/token</code> 换令牌。</li>
+          <li>拿 <code>access_token</code> 调 <code>/api/dev/oauth/userinfo</code> 或 v1 接口；过期后用 <code>refresh_token</code> 续期。</li>
+        </ol>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>项目</th><th>有效期 / 规则</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>授权码</td><td>一次性，10 分钟过期</td></tr>
+              <tr><td>access_token</td><td>2 小时（<code>expires_in: 7200</code>）</td></tr>
+              <tr><td>refresh_token</td><td>30 天，每次刷新都会轮换旧 refresh</td></tr>
+              <tr><td>最终 scope</td><td>请求 scope ∩ 应用已通过的能力 scope，且必须包含 <code>user:read</code></td></tr>
+              <tr><td>PKCE 校验</td><td><code>base64url(sha256(code_verifier)) === code_challenge</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>第一步：生成 PKCE 并跳转授权页</h3>
+        <p><code>code_verifier</code> 取 43–128 位随机字符串；<code>code_challenge</code> 是它的 SHA-256 摘要做 base64url（去掉末尾 <code>=</code>）。授权页参数如下：</p>
+
+        <pre class="code-block"><code>https://forum.mcblockbox.top/dev/authorize.html
+  ?client_id=bbx_xxxxxxxxxxxxxxxxxxxxxxxx
+  &amp;redirect_uri=https%3A%2F%2Fexample.com%2Foauth%2Fcallback
+  &amp;response_type=code
+  &amp;scope=user%3Aread%20work%3Awrite
+  &amp;state=RANDOM_STATE
+  &amp;code_challenge=CHALLENGE
+  &amp;code_challenge_method=S256</code></pre>
+
+        <div class="note">
+          授权页会调用 <code>GET /api/dev/oauth/authorize</code> 校验参数，并只展示该应用<strong>已审核通过</strong>的权限。scope 省略时默认 <code>user:read</code>，多个 scope 用空格或逗号分隔。
+        </div>
+
+        <h3>第二步：用 code 换令牌</h3>
+        <pre class="code-block"><code>POST /api/dev/oauth/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code
+&amp;code=CODE
+&amp;redirect_uri=https%3A%2F%2Fexample.com%2Foauth%2Fcallback
+&amp;code_verifier=VERIFIER
+&amp;client_id=bbx_xxxxxxxxxxxxxxxxxxxxxxxx
+&amp;client_secret=bbxs_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</code></pre>
+
+        <p>也可以把 <code>client_id</code> / <code>client_secret</code> 放进 HTTP Basic 头，效果相同。</p>
+
+        <pre class="code-block"><code>{
+  "access_token": "bbxa_...",
+  "token_type": "Bearer",
+  "expires_in": 7200,
+  "refresh_token": "bbxr_...",
+  "scope": "user:read work:write"
+}</code></pre>
+
+        <h3>刷新令牌</h3>
+        <pre class="code-block"><code>curl -X POST https://forum.mcblockbox.top/api/dev/oauth/token \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "grant_type=refresh_token" \
+  -d "refresh_token=bbxr_..." \
+  -d "client_id=bbx_xxxxxxxxxxxxxxxxxxxxxxxx" \
+  -d "client_secret=bbxs_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"</code></pre>
+        <p>响应会返回新的 access 与新的 refresh，旧的 refresh 立即作废。请始终保存最新的一对。</p>
+
+        <h3>读取用户资料</h3>
+        <pre class="code-block"><code>GET /api/dev/oauth/userinfo
+Authorization: Bearer bbxa_...</code></pre>
+
+        <pre class="code-block"><code>{
+  "sub": "1",
+  "username": "juanyun",
+  "display_name": "倦云",
+  "avatar": "/uploads/...",
+  "bio": "一句话简介",
+  "created_at": 1763000000,
+  "scope": "user:read"
+}</code></pre>
+
+        <h3>撤销令牌</h3>
+        <pre class="code-block"><code>POST /api/dev/oauth/revoke
+Content-Type: application/json
+
+{ "token": "bbxa_..." }</code></pre>
+        <p>撤销 access 或 refresh 令牌，成功返回 <code>{ "ok": true }</code>。用户在你的站点退出登录时建议主动撤销。</p>
+
+        <h3>Node.js 完整示例（fetch）</h3>
+        <p>需要 Node.js 18 及以上，使用内置 <code>fetch</code> / <code>crypto</code>，无需安装依赖。运行后打开终端打印的授权页地址：</p>
+
+        <pre class="code-block"><code>// oauth-demo.mjs
+import crypto from 'node:crypto';
+import http from 'node:http';
+
+const SITE = 'https://forum.mcblockbox.top';
+const CLIENT_ID = 'bbx_xxxxxxxxxxxxxxxxxxxxxxxx';
+const CLIENT_SECRET = 'bbxs_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+const REDIRECT_URI = 'https://example.com/oauth/callback';
+
+const base64url = (buf) =&gt; buf.toString('base64')
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+const verifier = base64url(crypto.randomBytes(32));
+const challenge = base64url(crypto.createHash('sha256').update(verifier).digest());
+const state = base64url(crypto.randomBytes(16));
+
+const authorizeUrl = new URL('/dev/authorize.html', SITE);
+authorizeUrl.search = new URLSearchParams({
+  client_id: CLIENT_ID,
+  redirect_uri: REDIRECT_URI,
+  response_type: 'code',
+  scope: 'user:read work:write',
+  state,
+  code_challenge: challenge,
+  code_challenge_method: 'S256',
+});
+
+http.createServer(async (req, res) =&gt; {
+  const url = new URL(req.url, REDIRECT_URI);
+  if (url.pathname !== '/oauth/callback') {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not Found');
+    return;
+  }
+  if (url.searchParams.get('state') !== state) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('state 不匹配');
+    return;
+  }
+  const code = url.searchParams.get('code');
+  if (!code) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(url.searchParams.get('error') || '缺少 code');
+    return;
+  }
+
+  const tokenRes = await fetch(`${SITE}/api/dev/oauth/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: verifier,
+      client_id: CLIENT_ID,
+      client_secret: CLIENT_SECRET,
+    }),
+  });
+  const token = await tokenRes.json();
+  if (!tokenRes.ok) {
+    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(token));
+    return;
+  }
+
+  const meRes = await fetch(`${SITE}/api/dev/oauth/userinfo`, {
+    headers: { Authorization: `Bearer ${token.access_token}` },
+  });
+  const me = await meRes.json();
+
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify({ token, me }, null, 2));
+}).listen(3000, () =&gt; {
+  console.log('打开授权页：', authorizeUrl.toString());
+});</code></pre>
+
+        <h3>Python 完整示例（requests）</h3>
+        <p>需要 <code>pip install flask requests</code>。访问 <code>/login</code> 开始授权，回调会打印令牌与用户资料：</p>
+
+        <pre class="code-block"><code># oauth_demo.py
+import base64
+import hashlib
+import secrets
+from urllib.parse import urlencode
+
+import requests
+from flask import Flask, redirect, request
+
+SITE = "https://forum.mcblockbox.top"
+CLIENT_ID = "bbx_xxxxxxxxxxxxxxxxxxxxxxxx"
+CLIENT_SECRET = "bbxs_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+REDIRECT_URI = "https://example.com/oauth/callback"
+
+app = Flask(__name__)
+verifier = secrets.token_urlsafe(48)
+challenge = base64.urlsafe_b64encode(
+    hashlib.sha256(verifier.encode()).digest()
+).rstrip(b"=").decode()
+state = secrets.token_urlsafe(16)
+
+
+@app.get("/login")
+def login():
+    params = {
+        "client_id": CLIENT_ID,
+        "redirect_uri": REDIRECT_URI,
+        "response_type": "code",
+        "scope": "user:read work:write",
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    }
+    return redirect(f"{SITE}/dev/authorize.html?{urlencode(params)}")
+
+
+@app.get("/oauth/callback")
+def callback():
+    if request.args.get("state") != state:
+        return "state 不匹配", 400
+    code = request.args.get("code")
+    if not code:
+        return request.args.get("error", "缺少 code"), 400
+
+    token = requests.post(
+        f"{SITE}/api/dev/oauth/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": REDIRECT_URI,
+            "code_verifier": verifier,
+            "client_id": CLIENT_ID,
+            "client_secret": CLIENT_SECRET,
+        },
+        timeout=10,
+    )
+    payload = token.json()
+    if token.status_code != 200:
+        return payload, 400
+
+    me = requests.get(
+        f"{SITE}/api/dev/oauth/userinfo",
+        headers={"Authorization": f"Bearer {payload['access_token']}"},
+        timeout=10,
+    ).json()
+    return {"token": payload, "me": me}
+
+
+if __name__ == "__main__":
+    app.run(port=3000)</code></pre>
+
+        <h3>client_credentials 只读令牌</h3>
+        <p>没有用户参与、只需要读公开数据时，可以用应用身份直接换令牌。它只能申请只读 scope（<code>projection:read</code>、<code>lobby:read</code>、<code>link:card</code>），响应里没有 refresh_token，v1 接口中的 <code>user</code> 为 <code>null</code>。</p>
+
+        <pre class="code-block"><code>curl -X POST https://forum.mcblockbox.top/api/dev/oauth/token \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "grant_type=client_credentials" \
+  -d "scope=projection:read lobby:read link:card" \
+  -d "client_id=bbx_xxxxxxxxxxxxxxxxxxxxxxxx" \
+  -d "client_secret=bbxs_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"</code></pre>
+
+        <div class="warn">
+          <strong>安全提醒：</strong>授权码一次性、10 分钟过期；回调时必须比对 <code>state</code>；PKCE 的 <code>code_verifier</code> 只保存在你自己的会话里，不要回传给浏览器。授权码和令牌在页面与日志里只显示前后各 4 位。
+        </div>
+      </section>
+
+      <section id="abilities">
+        <p class="kicker">论坛能力</p>
+        <h2>能力总览</h2>
+        <p>能力按 scope 放行：令牌里没有对应的 scope，调用就会得到 403 <code>capability_required</code>，响应里还会带上是哪一项能力。六项能力分别对应下面六个章节（OAuth 登录在上面的「OAuth 登录」章节）。</p>
+
+        <div class="ability-links">
+          <a class="ability-link" href="#oauth"><strong>论坛 OAuth 登录</strong><span>user:read · 账号登录与公开资料</span></a>
+          <a class="ability-link" href="#publish-work"><strong>发布作品</strong><span>work:write · 发作品 / 教程 / 导航帖</span></a>
+          <a class="ability-link" href="#publish-lobby"><strong>发布联机大厅</strong><span>lobby:write · 发布并续期自己的房间</span></a>
+          <a class="ability-link" href="#projections"><strong>投影列表</strong><span>projection:read · 读取投影作品与文件</span></a>
+          <a class="ability-link" href="#lobby-list"><strong>联机大厅列表</strong><span>lobby:read · 读取在线房间</span></a>
+          <a class="ability-link" href="#link-card"><strong>网站链接专属卡片</strong><span>link:card · 品牌化导航帖卡片</span></a>
+        </div>
+
+        <div class="note">
+          所有 v1 接口的响应都会带 <code>app</code> 基本信息与 <code>user</code>；使用 <code>client_credentials</code> 时 <code>user</code> 为 <code>null</code>。请求头统一使用 <code>Authorization: Bearer &lt;access_token&gt;</code>。
+        </div>
+      </section>
+
+      <section id="publish-work">
+        <p class="kicker">能力 · publish_work / work:write</p>
+        <h2>发布作品</h2>
+        <p>以授权用户身份在论坛指定板块发布作品介绍帖。适用于插件、教程、综合讨论以及网站 / 服务器导航帖。</p>
+
+        <pre class="code-block"><code>POST /api/dev/v1/works
+Authorization: Bearer bbxa_...
+Content-Type: application/json
+
+{
+  "board": "plugin",
+  "title": "我的插件 v1.2",
+  "content": "## 更新内容\n\n- 修复了……\n\n下载地址见下方。",
+  "tags": ["优化", "工具"],
+  "links": [
+    { "label": "下载", "url": "https://example.com/download" }
+  ],
+  "url": "https://example.com"
+}</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>字段</th><th>必填</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>board</code></td><td>是</td><td><code>plugin</code> / <code>guide</code> / <code>general</code> / <code>website-nav</code> / <code>server-nav</code></td></tr>
+              <tr><td><code>title</code></td><td>是</td><td>帖子标题</td></tr>
+              <tr><td><code>content</code></td><td>是</td><td>Markdown 正文，2–20000 字</td></tr>
+              <tr><td><code>tags</code></td><td>否</td><td>标签数组</td></tr>
+              <tr><td><code>links</code></td><td>否</td><td>外链数组，每项 <code>{ "label", "url" }</code></td></tr>
+              <tr><td><code>url</code></td><td>导航板块必填</td><td>导航目标地址，仅 <code>website-nav</code> / <code>server-nav</code> 需要</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>board</th><th>板块</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>plugin</code></td><td>插件与开发</td><td>普通帖子</td></tr>
+              <tr><td><code>guide</code></td><td>教程与分享</td><td>普通帖子</td></tr>
+              <tr><td><code>general</code></td><td>综合讨论</td><td>普通帖子</td></tr>
+              <tr><td><code>website-nav</code></td><td>网站导航</td><td>导航帖，必须提供 <code>url</code></td></tr>
+              <tr><td><code>server-nav</code></td><td>服务器导航</td><td>导航帖，必须提供 <code>url</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>成功响应：</p>
+        <pre class="code-block"><code>{
+  "thread": {
+    "id": 128,
+    "title": "我的插件 v1.2",
+    "board": "plugin",
+    "url": "https://forum.mcblockbox.top/thread.html?id=128",
+    "created_at": 1763800000
+  }
+}</code></pre>
+
+        <div class="note">
+          <strong>文件请自己托管：</strong>接口只负责发介绍帖和外链，不接收安装包、投影文件或图片上传。把文件放在你的站点 / 网盘 / GitHub Releases，把直链写进 <code>links</code> 或正文即可。
+        </div>
+
+        <ul>
+          <li>发帖沿用论坛规则：违禁词、禁言、入站答题、每用户每小时 6 帖的发布频控都会生效。</li>
+          <li>导航板块的帖子会自动写入导航信息；如果 <code>url</code> 的域名已有审核通过的专属卡片，论坛会自动套用卡片样式。</li>
+          <li>可能遇到的错误：<code>quiz_required</code>（授权账号没过入站答题）、<code>muted</code>（被禁言）、<code>banned_word</code>（命中违禁词）、<code>rate_limited</code>、<code>bad_request</code>（字段校验不通过）。</li>
+        </ul>
+      </section>
+
+      <section id="publish-lobby">
+        <p class="kicker">能力 · publish_lobby / lobby:write</p>
+        <h2>发布联机大厅</h2>
+        <p>以授权用户身份把自己的联机房间发布到论坛大厅。字段与论坛现有发房校验一致；同一账号再次发布时会覆盖自己的房间，靠 <code>heartbeat_at</code> 续期，房主关房后自动下架。</p>
+
+        <pre class="code-block"><code>POST /api/dev/v1/lobby/rooms
+Authorization: Bearer bbxa_...
+Content-Type: application/json
+
+{
+  "title": "周末生存服",
+  "description": "周五晚八点开，欢迎新朋友",
+  "game_version": "1.20.4",
+  "loader": "fabric",
+  "core": "terracotta",
+  "invite_code": "ABCD12",
+  "address": "127.0.0.1:25565",
+  "max_players": 8,
+  "modpack_name": "",
+  "modpack_url": ""
+}</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>字段</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>title</code></td><td>房间名</td></tr>
+              <tr><td><code>description</code></td><td>一句话介绍，可留空</td></tr>
+              <tr><td><code>game_version</code></td><td>游戏版本，如 <code>1.20.4</code></td></tr>
+              <tr><td><code>loader</code></td><td>联机方式 / 加载器，如 <code>fabric</code></td></tr>
+              <tr><td><code>core</code></td><td>联机核心，如 <code>terracotta</code></td></tr>
+              <tr><td><code>invite_code</code></td><td>邀请码</td></tr>
+              <tr><td><code>address</code></td><td>房间地址，如 <code>127.0.0.1:25565</code></td></tr>
+              <tr><td><code>max_players</code></td><td>人数上限</td></tr>
+              <tr><td><code>modpack_name</code> / <code>modpack_url</code></td><td>整合包名称与链接，没有就留空</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>响应：</p>
+        <pre class="code-block"><code>{
+  "room": {
+    "id": 31,
+    "title": "周末生存服",
+    "game_version": "1.20.4",
+    "loader": "fabric",
+    "core": "terracotta",
+    "players": [],
+    "max_players": 8,
+    "status": "waiting",
+    "join_count": 0,
+    "created_at": 1763800000,
+    "updated_at": 1763800000
+  }
+}</code></pre>
+
+        <div class="note">
+          <code>room</code> 的结构与论坛大厅接口返回的房间 JSON 相同；<code>players</code>、<code>join_count</code>、<code>status</code> 等字段由大厅维护。发布后请在房间存活期间持续调用大厅心跳（沿用论坛现有大厅机制），否则超时会自动下架。
+        </div>
+      </section>
+
+      <section id="projections">
+        <p class="kicker">能力 · read_projections / projection:read</p>
+        <h2>投影列表</h2>
+        <p>读取论坛「投影分享」里未删除的投影作品，用于在你自己的站点做展示或搜索。</p>
+
+        <pre class="code-block"><code>GET /api/dev/v1/projections?page=1&amp;per_page=20&amp;sort=latest
+Authorization: Bearer bbxa_...</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>参数</th><th>默认</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>page</code></td><td>1</td><td>页码</td></tr>
+              <tr><td><code>per_page</code></td><td>20</td><td>每页数量</td></tr>
+              <tr><td><code>sort</code></td><td><code>latest</code></td><td>排序方式，默认最新</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>响应：</p>
+        <pre class="code-block"><code>{
+  "page": 1,
+  "per_page": 20,
+  "total": 37,
+  "items": [
+    {
+      "id": 88,
+      "title": "主城建筑存档",
+      "url": "https://forum.mcblockbox.top/thread.html?id=88",
+      "author": { "id": 3, "display_name": "倦云" },
+      "created_at": 1763800000,
+      "downloads": 42,
+      "cover": { "thumb": "/uploads/..." },
+      "tags": ["建筑"],
+      "files": [
+        { "label": "主世界", "file_name": "base.litematic", "size": 123456 }
+      ]
+    }
+  ]
+}</code></pre>
+
+        <ul>
+          <li>只返回未删除的投影作品；<code>files</code> 里是投影文件元数据，不含下载直链本身。</li>
+          <li><code>cover.thumb</code> 是缩略图路径；没有封面时该字段可能为空，请在你的页面上做占位处理。</li>
+          <li>列表统一是 <code>{ 页信息, items: [...] }</code> 结构，翻页用 <code>page</code>。</li>
+        </ul>
+      </section>
+
+      <section id="lobby-list">
+        <p class="kicker">能力 · read_lobby / lobby:read</p>
+        <h2>联机大厅列表</h2>
+        <p>读取论坛当前在线的联机房间，与论坛大厅页同源。适合在启动器或社区站点做「现在有人在玩」的展示。</p>
+
+        <pre class="code-block"><code>GET /api/dev/v1/lobby/rooms?page=1&amp;per_page=20
+Authorization: Bearer bbxa_...</code></pre>
+
+        <p>响应（字段至少包含以下这些）：</p>
+        <pre class="code-block"><code>{
+  "page": 1,
+  "per_page": 20,
+  "total": 5,
+  "items": [
+    {
+      "id": 31,
+      "title": "周末生存服",
+      "game_version": "1.20.4",
+      "loader": "fabric",
+      "core": "terracotta",
+      "players": [
+        { "id": 1, "username": "juanyun", "display_name": "倦云", "is_host": true }
+      ],
+      "player_count": 1,
+      "max_players": 8,
+      "status": "waiting",
+      "join_count": 12,
+      "created_at": 1763800000,
+      "updated_at": 1763810000
+    }
+  ]
+}</code></pre>
+
+        <div class="note">
+          <code>status</code> 与论坛大厅一致，常见值为 <code>waiting</code>（等待中）、<code>playing</code>（游戏中）、<code>full</code>（已满）。房间靠心跳续期，列表里只包含当前有效的房间。
+        </div>
+      </section>
+
+      <section id="link-card">
+        <p class="kicker">能力 · link_card / link:card</p>
+        <h2>网站链接专属卡片</h2>
+        <p>为你的域名申请一张专属卡片。审核通过后，论坛里指向该域名的导航帖会自动套用你的标题、简介、图标、品牌色和徽章；你也可以通过接口查询某个 URL 是否命中卡片。</p>
+
+        <h3>配置卡片</h3>
+        <p>先在应用详情页申请 <code>link_card</code> 能力，通过后在「链接卡片」区域提交配置（控制台接口使用论坛登录 Cookie）：</p>
+
+        <pre class="code-block"><code>PUT /api/dev/apps/12/link-card
+Content-Type: application/json
+
+{
+  "domain": "example.com",
+  "title": "Example 社区",
+  "description": "一句话介绍",
+  "icon": "https://example.com/icon.png",
+  "color": "#2e7d32",
+  "badge": "官方合作"
+}</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>字段</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>domain</code></td><td>小写域名，不带端口，如 <code>example.com</code>；全站唯一</td></tr>
+              <tr><td><code>title</code></td><td>卡片标题</td></tr>
+              <tr><td><code>description</code></td><td>一句话简介</td></tr>
+              <tr><td><code>icon</code></td><td>图标 URL，建议 https</td></tr>
+              <tr><td><code>color</code></td><td>品牌色，<code>#rrggbb</code>，默认 <code>#2e7d32</code></td></tr>
+              <tr><td><code>badge</code></td><td>徽章文字，如「官方合作」，可留空</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>提交后卡片进入 <code>pending</code>，管理员审核通过才生效。被拒会带审核备注，修改后可重新提交。</p>
+
+        <h3>查询卡片</h3>
+        <pre class="code-block"><code>GET /api/dev/v1/link-card?url=https%3A%2F%2Fexample.com%2Fpath
+Authorization: Bearer bbxa_...</code></pre>
+
+        <pre class="code-block"><code>{
+  "matched": true,
+  "card": {
+    "domain": "example.com",
+    "title": "Example 社区",
+    "description": "一句话介绍",
+    "icon": "https://example.com/icon.png",
+    "color": "#2e7d32",
+    "badge": "官方合作"
+  }
+}</code></pre>
+
+        <p>未命中时返回：</p>
+        <pre class="code-block"><code>{ "matched": false, "card": null }</code></pre>
+
+        <div class="note">
+          <strong>自动生效：</strong>论坛序列化导航帖时，如果帖子 URL 的域名命中<strong>已通过</strong>的卡片，会在响应的 <code>navigation.card</code> 里附带卡片信息，前端地址卡自动使用品牌色、图标与徽章，无需你再改帖子内容。
+        </div>
+      </section>
+
+      <section id="errors">
+        <p class="kicker">参考</p>
+        <h2>错误码与限流</h2>
+        <p>成功返回 HTTP 200 和 JSON；失败返回 4xx / 5xx，结构固定为 <code>{ "error": "人话说明", "code": "snake_case" }</code>。</p>
+
+        <h3>错误码</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>code</th><th>HTTP</th><th>含义</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>login_required</code></td><td>401</td><td>需要论坛登录</td></tr>
+              <tr><td><code>forbidden</code></td><td>403</td><td>无权访问该资源</td></tr>
+              <tr><td><code>app_suspended</code></td><td>403</td><td>应用已被下架</td></tr>
+              <tr><td><code>capability_required</code></td><td>403</td><td>缺少对应能力（响应附 <code>capability</code> 字段）</td></tr>
+              <tr><td><code>quiz_required</code></td><td>403</td><td>授权账号还没通过入站答题，不能发帖</td></tr>
+              <tr><td><code>invalid_client</code></td><td>400</td><td><code>client_id</code> / <code>client_secret</code> 不对</td></tr>
+              <tr><td><code>invalid_redirect_uri</code></td><td>400</td><td>回调地址不在白名单</td></tr>
+              <tr><td><code>invalid_grant</code></td><td>400</td><td>授权码 / 刷新令牌无效或过期</td></tr>
+              <tr><td><code>invalid_scope</code></td><td>400</td><td>请求了未获批的 scope</td></tr>
+              <tr><td><code>rate_limited</code></td><td>429</td><td>触发限流</td></tr>
+              <tr><td><code>not_found</code></td><td>404</td><td>资源不存在</td></tr>
+              <tr><td><code>bad_request</code></td><td>400</td><td>参数不合法（<code>error</code> 里给具体字段说明；部分新接口的旧称是 <code>validation_failed</code>）</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>限流</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>操作</th><th>限制</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>创建应用</td><td>每账号 10 次 / 天</td></tr>
+              <tr><td>能力申请</td><td>每应用 30 次 / 天</td></tr>
+              <tr><td>OAuth 授权页 GET</td><td>每 IP 60 次 / 分钟</td></tr>
+              <tr><td>OAuth 同意 POST</td><td>每 IP 30 次 / 分钟</td></tr>
+              <tr><td>token 端点</td><td>每 IP 60 次 / 分钟；失败 10 次 / 分钟后暂时锁定</td></tr>
+              <tr><td>v1 接口</td><td>每令牌 120 次 / 分钟；发布类接口另加每用户 6 次 / 小时</td></tr>
+              <tr><td>链接卡片查询</td><td>每 IP 120 次 / 分钟</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="warn">
+          触发限流返回 429 <code>rate_limited</code>。请给请求加指数退避，不要把令牌或密钥写进日志；控制台接口用论坛会话 Cookie，v1 接口才用 Bearer 令牌，两种凭证不要混用。
+        </div>
+      </section>
+
+      <section id="plugin-dev">
+        <p class="kicker">启动器插件</p>
+        <h2>插件开发文档</h2>
+        <p>方块盒子的启动器插件以 <code>.BlockBox</code> 包分发（本质是 zip 改后缀），包内用 <code>plugin.json</code> 声明元数据、权限、命令与界面，业务逻辑用 PowerShell 脚本或宿主内置原生模块实现。下面是接入摘要，字段细节、原生 SDK 和内置插件示例请以完整文档为准。</p>
+
+        <div class="ok">
+          <strong>完整文档：</strong><a href="https://mcblockbox.top/docs.html" target="_blank" rel="noopener">https://mcblockbox.top/docs.html</a> —— plugin.json 全字段、权限与风险、命令、UI 表单、脚本协议、样式、打包、原生 SDK、故障排查都在那里。
+        </div>
+
+        <h3>快速开始</h3>
+        <p>推荐用启动器「插件 → 制作插件」生成模板，也可以手工建目录：</p>
+
+        <pre class="code-block"><code>my_plugin/
+├── plugin.json        # 插件清单（包内必需）
+├── README.md          # 说明（可选）
+├── scripts/
+│   └── main.ps1       # 业务脚本（UTF-8 BOM）
+└── assets/
+    └── icon.png       # 图标（建议 128×128）</code></pre>
+
+        <p>最小可用清单：</p>
+        <pre class="code-block"><code>{
+  "id": "my_plugin",
+  "name": "我的插件",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "description": "示例：点击按钮执行脚本",
+  "icon": "assets/icon.png",
+  "apiVersion": "1.0",
+  "category": "工具",
+  "permissions": [],
+  "commands": [
+    {
+      "id": "run",
+      "label": "执行",
+      "kind": "command",
+      "target": "run:scripts/main.ps1",
+      "risk": "low",
+      "riskNote": "仅输出示例文本"
+    }
+  ]
+}</code></pre>
+
+        <p>把目录压缩成 <code>my_plugin.BlockBox</code>，在启动器「插件页」导入，阅读信任确认后添加，点命令按钮就能在结果区看到输出。</p>
+
+        <h3>plugin.json 必填与可选字段</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>id</code></td><td>必填</td><td>唯一标识：英文、数字、下划线；用于目录名、设置分区与依赖引用</td></tr>
+              <tr><td><code>name</code></td><td>必填</td><td>显示名称</td></tr>
+              <tr><td><code>version</code></td><td>必填</td><td>语义化版本，如 <code>1.2.0</code>；更新时与远端比较</td></tr>
+              <tr><td><code>author</code> / <code>description</code></td><td>可选</td><td>作者与描述，信任确认弹窗会展示</td></tr>
+              <tr><td><code>icon</code></td><td>可选</td><td>包内图标路径，如 <code>assets/icon.png</code></td></tr>
+              <tr><td><code>entry</code> / <code>kind</code></td><td>可选</td><td>入口；<code>kind</code> 为 <code>script</code>（默认）或 <code>native</code></td></tr>
+              <tr><td><code>apiVersion</code> / <code>minApiVersion</code></td><td>可选</td><td>适配 / 最低宿主 API 版本；当前宿主为 <code>1.0</code></td></tr>
+              <tr><td><code>permissions</code></td><td>可选</td><td>能力权限 token 列表，见下一节</td></tr>
+              <tr><td><code>commands</code> / <code>ui</code></td><td>可选</td><td>命令按钮与内嵌表单</td></tr>
+              <tr><td><code>settings</code></td><td>可选</td><td>插件设置项，宿主生成「插件设置」表单</td></tr>
+              <tr><td><code>style</code></td><td>可选</td><td>启动器 QSS 贡献，需同时声明 <code>ui:style</code></td></tr>
+              <tr><td><code>updateUrl</code> / <code>dependencies</code></td><td>可选</td><td>在线更新地址；依赖插件 ID（可带版本要求）</td></tr>
+              <tr><td><code>homepage</code> / <code>license</code> / <code>tags</code> / <code>category</code></td><td>可选</td><td>主页、许可证、标签与分类</td></tr>
+              <tr><td><code>nativeLibrary</code></td><td>可选</td><td>SDK 原生插件 DLL 相对路径</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>权限 token</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>token</th><th>含义</th><th>最低风险</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>file:read</code></td><td>读取方块盒子（启动器）目录文件</td><td>低</td></tr>
+              <tr><td><code>file:write</code></td><td>修改方块盒子文件 / 代码（config.ini、资源等）</td><td>中</td></tr>
+              <tr><td><code>registry</code></td><td>读写 Windows 注册表</td><td>中</td></tr>
+              <tr><td><code>network</code></td><td>访问网络</td><td>低</td></tr>
+              <tr><td><code>admin</code></td><td>请求管理员权限（UAC 提权）</td><td>高</td></tr>
+              <tr><td><code>system</code></td><td>执行系统级操作（服务、关机、格式化等）</td><td>高</td></tr>
+              <tr><td><code>ui:style</code></td><td>修改启动器界面样式（仅外观）</td><td>低</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>只声明真正需要的权限。脚本执行了敏感操作却没有声明对应权限，会被判为越权并升级成高风险。</p>
+
+        <h3>命令声明</h3>
+        <p><code>commands[]</code> 会渲染成插件详情页的按钮行，<code>kind</code> 决定点击后的行为：</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>kind</th><th>target / 行为</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>command</code></td><td><code>run:scripts/xxx.ps1</code> 执行包内脚本；无 <code>run:</code> 前缀则交给系统 shell</td></tr>
+              <tr><td><code>script</code></td><td>包内脚本路径，用系统默认方式打开</td></tr>
+              <tr><td><code>url</code></td><td>完整 URL，用系统浏览器打开</td></tr>
+              <tr><td><code>label</code></td><td>分类标题，独占一行，不执行动作</td></tr>
+              <tr><td><code>native</code></td><td><code>native://…</code> 原生插件动作，由宿主界面处理</td></tr>
+              <tr><td><code>server-list</code></td><td>内嵌服务器列表（如 <code>data/servers.json</code>）</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>公共字段：<code>id</code>（命令唯一标识）、<code>label</code>（按钮文字）、<code>kind</code>、<code>target</code>，以及可选的 <code>risk</code>（<code>low</code> / <code>medium</code> / <code>high</code>，默认 medium）和 <code>riskNote</code>（风险说明）。</p>
+
+        <pre class="code-block"><code>{
+  "commands": [
+    {
+      "id": "lbl_system",
+      "label": "🧹 系统垃圾清理",
+      "kind": "label",
+      "target": ""
+    },
+    {
+      "id": "sys_quick",
+      "label": "快速清理（推荐）",
+      "kind": "command",
+      "target": "run:scripts/sys_quick.ps1",
+      "risk": "medium",
+      "riskNote": "清理临时文件、预读取缓存、回收站（安全可恢复）"
+    },
+    {
+      "id": "open_docs",
+      "label": "查看文档",
+      "kind": "url",
+      "target": "https://example.com/docs"
+    }
+  ]
+}</code></pre>
+
+        <h3>UI 表单</h3>
+        <p>声明 <code>ui.fields[]</code> 后，宿主会在插件详情卡片下方渲染表单，不再弹出独立 PowerShell 窗口。</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>type</th><th>控件</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>text</code></td><td>单行输入</td><td>默认类型</td></tr>
+              <tr><td><code>path</code></td><td>路径输入 + 浏览</td><td>打开文件 / 目录选择对话框</td></tr>
+              <tr><td><code>number</code></td><td>数字输入</td><td>可在脚本侧校验范围</td></tr>
+              <tr><td><code>bool</code></td><td>复选框</td><td>值映射为 <code>true</code> / <code>false</code></td></tr>
+              <tr><td><code>select</code></td><td>下拉框</td><td><code>options</code> 为候选项</td></tr>
+              <tr><td><code>time</code></td><td>时间输入</td><td>如 <code>22:30</code></td></tr>
+              <tr><td><code>color</code></td><td>颜色选择</td><td>设置项类型中也支持</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>字段属性：<code>key</code>（供动作引用）、<code>label</code>、<code>type</code>、<code>default</code>、<code>placeholder</code>、<code>required</code>、<code>options</code>。</p>
+
+        <pre class="code-block"><code>// options 写法 A：纯字符串数组（显示值即提交值）
+"options": ["查看", "放置", "破坏", "填充"]
+
+// options 写法 B：value|label（提交 value，界面显示 label）
+"options": [
+  "overworld_to_nether|主世界 → 下界（X、Z ÷ 8）",
+  "nether_to_overworld|下界 → 主世界（X、Z × 8）"
+]</code></pre>
+
+        <p><code>ui.actions[]</code> 会渲染成按钮。点击后宿主校验必填字段、按 <code>args</code> 组装参数、解包并执行 <code>script</code>，再把输出显示在结果区。</p>
+
+        <pre class="code-block"><code>{
+  "ui": {
+    "fields": [
+      { "key": "path", "label": "文件路径", "type": "path", "required": true },
+      { "key": "hours", "label": "多少小时后关机", "type": "number", "default": "1" },
+      { "key": "deep", "label": "深度清理", "type": "bool", "default": "false" }
+    ],
+    "actions": [
+      {
+        "id": "run",
+        "label": "开始执行",
+        "script": "scripts/main.ps1",
+        "args": {
+          "Silent": "true",
+          "Path": "path",
+          "Hours": "hours",
+          "Deep": "deep"
+        },
+        "risk": "medium",
+        "riskNote": "会修改启动器配置，修改前自动备份。"
+      }
+    ]
+  }
+}</code></pre>
+
+        <p>参数组装规则：字面值 <code>"true"</code> 生成开关 <code>-Name</code>；字面值 <code>"false"</code> 生成 <code>-Name:$false</code>；其他值先取对应字段当前值，再生成 <code>-Name value</code>。脚本侧用 <code>param()</code> 声明同名参数即可。</p>
+
+        <h3>脚本骨架</h3>
+        <p>脚本保存为 <strong>UTF-8 with BOM</strong>，用 <code>Write-Output</code> 输出进度与结果：</p>
+
+        <pre class="code-block"><code># 保存为 UTF-8 with BOM
+param(
+    [switch]$Silent,
+    [string]$Path = '',
+    [int]$Hours = 0,
+    [switch]$Deep
+)
+
+$ErrorActionPreference = 'Stop'
+
+try {
+    Write-Output "BBSTATUS:开始执行"
+    Write-Output "BBPROGRESS:10"
+
+    # 这里写业务逻辑
+    Write-Output "BBPROGRESS:50"
+    Write-Output "BBRESULT:处理完成"
+
+    Write-Output "BBPROGRESS:100"
+    Write-Output "BBRESULT:全部完成"
+}
+catch {
+    Write-Output "BBRESULT:执行失败：$($_.Exception.Message)"
+    exit 1
+}</code></pre>
+
+        <p>协议行：<code>BBSTATUS:</code> 状态文字、<code>BBPROGRESS:</code> 0–100 进度、<code>BBRESULT:</code> 结果行。宿主从 stdout 读取并展示。</p>
+
+        <h3>样式定制</h3>
+        <p>在清单顶层声明 <code>style</code>，并同时声明 <code>ui:style</code> 权限。样式会追加到全局样式表末尾，启用插件时生效，停用或删除后自动恢复内置主题。</p>
+
+        <pre class="code-block"><code>{
+  "id": "my_skin",
+  "name": "我的皮肤",
+  "permissions": ["ui:style"],
+  "style": "TopBar { background-color: @PRIMARY@; }"
+}</code></pre>
+
+        <p>也可以写成对象：</p>
+        <pre class="code-block"><code>{
+  "permissions": ["ui:style"],
+  "style": {
+    "qss": "/* 内联 QSS，可选 */",
+    "file": "styles/theme.qss"
+  }
+}</code></pre>
+
+        <p>支持与主样式相同的 <code>@TOKEN@</code> 占位符（如 <code>@PRIMARY@</code>、<code>@BG_CARD@</code>、<code>@TEXT_PRIMARY@</code>、<code>@BORDER@</code>），随当前主题色自适应。</p>
+
+        <h3>打包与更新</h3>
+        <ul>
+          <li>包格式：<code>.BlockBox</code>，标准 zip，根目录必须有 <code>plugin.json</code>。</li>
+          <li>打包方式：启动器「插件 → 制作插件 → 打包为 BlockBox 文件」，或用 PowerShell <code>Compress-Archive</code> 压缩后改后缀。</li>
+          <li>安装位置：启动器旁 <code>BlockBox/&lt;id&gt;.BlockBox</code>，导入后立即可用。</li>
+          <li>在线更新：清单 <code>updateUrl</code> 指向新版本 <code>.BlockBox</code> 直链，宿主下载并校验版本更高后替换。</li>
+          <li>依赖与兼容：<code>dependencies</code> 缺失或未启用会阻止正常使用；<code>minApiVersion</code> 高于当前宿主 <code>1.0</code> 会判定不兼容。</li>
+        </ul>
+
+        <h3>安全机制摘要</h3>
+        <ul>
+          <li><strong>导入时信任确认</strong>：展示名称、作者、版本、请求的权限和风险等级，确认后才允许添加；添加之后执行动作不再重复弹窗。</li>
+          <li><strong>脚本危险模式扫描</strong>：导入前扫描包内脚本，识别删除、关机、格式化、hosts 修改、注册表写入等敏感操作。</li>
+          <li><strong>越权检测</strong>：脚本做了敏感操作但清单未声明对应权限时，综合风险升为高并明确警告。</li>
+          <li><strong>高风险确认</strong>：声明 <code>admin</code> / <code>system</code> 或综合风险为高时，必须勾选「我已了解风险」才能导入。</li>
+        </ul>
+
+        <h3>故障排查</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>现象</th><th>排查</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>导入失败 / 清单损坏</td><td>校验 JSON 语法；根目录必须有 <code>plugin.json</code>；必填 <code>id</code> / <code>name</code> / <code>version</code></td></tr>
+              <tr><td>中文乱码</td><td><code>.ps1</code> 保存为 UTF-8 with BOM</td></tr>
+              <tr><td>按钮无反应 / 找不到脚本</td><td><code>target</code> 是否为 <code>run:scripts/...</code>；路径大小写与包内一致</td></tr>
+              <tr><td>UI 动作参数未传入</td><td><code>args</code> 的值是否指向 <code>fields[].key</code>；脚本 <code>param()</code> 名称是否与 <code>args</code> 键一致</td></tr>
+              <tr><td>结果区空白</td><td>是否用了 <code>Write-Output</code>；是否误弹窗且 <code>-Silent</code> 分支未实现</td></tr>
+              <tr><td>信任确认判为高风险</td><td>补全 <code>permissions</code>；只读命令标注 <code>risk: "low"</code> 并在 <code>riskNote</code> 说明</td></tr>
+              <tr><td>样式不生效</td><td>是否声明 <code>ui:style</code>；<code>style.file</code> 路径是否在包内；插件是否处于启用状态</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="ok">
+          更完整的字段表、原生 SDK（C++ DLL）示例、内置插件源码讲解和项目模板，请看<a href="https://mcblockbox.top/docs.html" target="_blank" rel="noopener">方块盒子插件开发文档</a>。
+        </div>
+      </section>
+
+      <section id="faq">
+        <p class="kicker">其他</p>
+        <h2>常见问题</h2>
+
+        <details class="faq">
+          <summary>申请能力后多久能通过？</summary>
+          <div class="faq-body">
+            <p>能力申请会进入审核台，由管理员逐条审核，没有固定的自动通过时间。状态是 <code>pending</code> 时耐心等即可；被拒后页面会显示审核备注，改好理由可以重新提交，同一应用每天最多提交 30 次。</p>
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>为什么一直返回 403？</summary>
+          <div class="faq-body">
+            <p>先看响应里的 <code>code</code>：<code>login_required</code> 是还没登录论坛；<code>capability_required</code> 是应用没有通过对应能力，响应里会带 <code>capability</code> 字段；<code>app_suspended</code> 是应用被下架，需要管理员恢复；<code>quiz_required</code> 是授权账号还没通过入站答题，不能发帖。控制台接口用会话 Cookie，v1 接口用 Bearer 令牌，别拿错凭证。</p>
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>能通过接口上传作品文件吗？</summary>
+          <div class="faq-body">
+            <p>不能。开发者平台不接收安装包、投影文件或图片，作品文件请自己托管（自己的站点、网盘、GitHub Releases 等），接口只负责发布介绍帖和外部链接。帖子里需要展示的文件说明写进 <code>content</code> 或 <code>links</code>。</p>
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>链接卡片怎么才会生效？</summary>
+          <div class="faq-body">
+            <p>三步：应用通过 <code>link_card</code> 能力 → 在应用详情页提交域名与卡片样式 → 管理员审核通过。之后论坛里指向该域名的导航帖会自动套用卡片（标题、简介、图标、品牌色、徽章）。可以用 <code>GET /api/dev/v1/link-card?url=…</code> 查询某个链接当前是否命中；返回 <code>matched: true</code> 就说明已生效。</p>
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>access_token 过期了怎么办？</summary>
+          <div class="faq-body">
+            <p>用保存的 <code>refresh_token</code> 调 <code>POST /api/dev/oauth/token</code>（<code>grant_type=refresh_token</code>）换新的一对令牌。refresh 有效期 30 天，每次刷新都会轮换，请覆盖保存旧的 refresh。用户退出登录或怀疑泄露时，调 <code>/api/dev/oauth/revoke</code> 主动撤销。</p>
+          </div>
+        </details>
+      </section>
+
+      <footer class="doc-foot">
+        <p>方块盒子开发者平台 · API v1 · 文档与《开发者平台-API.md》契约保持一致。</p>
+        <nav aria-label="页脚链接">
+          <a href="./">平台首页</a>
+          <a href="console.html">控制台</a>
+          <a href="/">论坛</a>
+          <a href="https://mcblockbox.top/" target="_blank" rel="noopener">官网</a>
+          <a href="https://mcblockbox.top/docs.html" target="_blank" rel="noopener">完整插件文档</a>
+        </nav>
+      </footer>
+
+    </article>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var root = document.documentElement;
+  var toc = document.getElementById('toc');
+  var backdrop = document.getElementById('tocBackdrop');
+  var tocToggle = document.getElementById('tocToggle');
+  var tocClose = document.getElementById('tocClose');
+  var themeToggle = document.getElementById('themeToggle');
+  var mobile = function () { return window.matchMedia('(max-width: 900px)').matches; };
+
+  /* 明暗模式：与论坛共用 bbf-theme */
+  function syncThemeLabel() {
+    var dark = root.dataset.theme === 'dark';
+    themeToggle.textContent = dark ? '☀' : '☾';
+    themeToggle.setAttribute('aria-label', dark ? '切换到浅色模式' : '切换到深色模式');
+    themeToggle.setAttribute('title', dark ? '切换到浅色模式' : '切换到深色模式');
+  }
+  themeToggle.addEventListener('click', function () {
+    var next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = next;
+    try { localStorage.setItem('bbf-theme', next); } catch (e) {}
+    syncThemeLabel();
+  });
+  syncThemeLabel();
+
+  /* 移动端目录抽屉 */
+  function setDrawer(open) {
+    toc.classList.toggle('open', open);
+    backdrop.classList.toggle('show', open);
+    tocToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.body.classList.toggle('drawer-open', open && mobile());
+    if (open) {
+      var active = toc.querySelector('.toc-links a.active');
+      if (active) active.scrollIntoView({ block: 'center' });
+    }
+  }
+  tocToggle.addEventListener('click', function () { setDrawer(!toc.classList.contains('open')); });
+  tocClose.addEventListener('click', function () { setDrawer(false); });
+  backdrop.addEventListener('click', function () { setDrawer(false); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && toc.classList.contains('open')) setDrawer(false);
+  });
+  window.addEventListener('resize', function () {
+    if (!mobile() && toc.classList.contains('open')) setDrawer(false);
+  });
+
+  /* 目录分组折叠 */
+  Array.prototype.forEach.call(document.querySelectorAll('.toc-group-btn'), function (btn) {
+    btn.addEventListener('click', function () {
+      var group = btn.parentNode;
+      var collapsed = group.classList.toggle('collapsed');
+      btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    });
+  });
+
+  /* 目录高亮 + 移动端点链接后收起 */
+  var sections = Array.prototype.slice.call(document.querySelectorAll('.doc section[id]'));
+  var linkMap = {};
+  Array.prototype.forEach.call(document.querySelectorAll('.toc-links a'), function (a) {
+    linkMap[a.getAttribute('href').slice(1)] = a;
+    a.addEventListener('click', function () {
+      if (mobile()) setDrawer(false);
+    });
+  });
+
+  var ticking = false;
+  function updateActive() {
+    ticking = false;
+    if (!sections.length) return;
+    var offset = 96;
+    var currentId = sections[0].id;
+    for (var i = 0; i < sections.length; i++) {
+      if (sections[i].getBoundingClientRect().top - offset <= 0) currentId = sections[i].id;
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('.toc-links a.active'), function (a) {
+      a.classList.remove('active');
+    });
+    var link = linkMap[currentId];
+    if (link) link.classList.add('active');
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) {
+      ticking = true;
+      window.requestAnimationFrame(updateActive);
+    }
+  }, { passive: true });
+  updateActive();
+
+  /* 代码复制 */
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) resolve(); else reject(new Error('copy failed'));
+      } catch (err) {
+        document.body.removeChild(ta);
+        reject(err);
+      }
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('pre.code-block'), function (pre) {
+    var code = pre.querySelector('code');
+    if (!code) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-btn';
+    btn.textContent = '复制';
+    btn.setAttribute('aria-label', '复制这段代码');
+    btn.addEventListener('click', function () {
+      copyText(code.textContent.replace(/^\n+|\n+$/g, '')).then(function () {
+        btn.textContent = '已复制';
+        btn.classList.add('done');
+        setTimeout(function () {
+          btn.textContent = '复制';
+          btn.classList.remove('done');
+        }, 1600);
+      }).catch(function () {
+        btn.textContent = '复制失败';
+        btn.classList.add('fail');
+        setTimeout(function () {
+          btn.textContent = '复制';
+          btn.classList.remove('fail');
+        }, 1600);
+      });
+    });
+    pre.appendChild(btn);
+  });
+})();
+</script>
+</body>
+</html>

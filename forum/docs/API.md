@@ -407,6 +407,90 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/me/cover \
 
 ---
 
+## 勋章
+
+勋章绑定在论坛账号上（`user_medals` 表），点亮后永久保留。达成条件由服务端按账号数据
+判定：注册、通过入站答题、发主题、累计发言、连续签到、发布作品、方块余额、粉丝数、
+反馈处理、账号年龄，以及答题满分、发帖板块数、作品下载量、被采纳回答、收到的赞。
+目前共 20 枚，稀有度分为 `common / rare / epic / legendary / mythic`（普通 / 稀有 /
+史诗 / 传说 / 神话）。每次读取勋章墙会顺手结算一遍，不会重复发放。
+
+除固定勋章外，实例助手还会把「生存模式、未开作弊」下新获得的游戏内成就同步上来，
+记在 `user_game_achievements` 表里，和方块盒子账号绑定；同一条成就只记一次。
+
+### GET /api/medals · 我的勋章墙（需登录）
+
+```json
+{
+  "user_id": 3,
+  "total": 20,
+  "earned_count": 3,
+  "medals": [
+    {
+      "id": "newcomer",
+      "name": "方块新芽",
+      "description": "注册方块盒子账号，成为社区的一员。",
+      "condition": "注册方块盒子账号",
+      "rarity": "common",
+      "target": 1,
+      "unit": "",
+      "current": 1,
+      "percent": 100,
+      "earned": true,
+      "awarded_at": 1793426400
+    }
+  ],
+  "game_achievements": [
+    {
+      "id": "minecraft:story/mine_stone",
+      "title": "石器时代",
+      "condition": "用镐挖下第一块石头",
+      "world": "我的世界",
+      "earned_at": 1793426400,
+      "recorded_at": 1793426410
+    }
+  ],
+  "game_total": 1,
+  "new_medals": [{ "id": "first_thread", "name": "第一块砖" }]
+}
+```
+
+- `medals` 按从易到难排列，未点亮的也返回，`current / target / percent` 用来画进度。
+- `awarded_at` 是秒级时间戳，未点亮时为 0；`unit` 是进度单位（天 / 块 / 位，空串表示次数）。
+- `new_medals` 只在这次读取新点亮了勋章时非空，客户端可以据此弹「获得新勋章」提示。
+- `game_achievements` 是已同步的游戏成就（新→旧），`game_total` 是总数；`condition` 是达成条件，`world` 是存档名。
+
+### POST /api/medals/game · 同步游戏成就（需登录）
+
+```json
+{
+  "achievements": [
+    {
+      "id": "minecraft:story/mine_stone",
+      "title": "石器时代",
+      "condition": "用镐挖下第一块石头",
+      "world": "我的世界",
+      "earned_at": 1793426400
+    }
+  ]
+}
+```
+
+```json
+{ "ok": true, "added": [{ "id": "minecraft:story/mine_stone", "title": "石器时代" }], "total": 1 }
+```
+
+- 一次最多 50 条；`id` 必须是 `命名空间:路径` 形式，重复的 id 会被忽略（`added` 为空）。
+- `earned_at` 是成就完成时间（秒级时间戳），服务端不接受未来时间。
+- 客户端只上报「打开实例助手之后、生存模式且未开作弊」新拿到的成就，旧成就不补传。
+
+### GET /api/users/:id/medals · 别人的勋章墙（公开）
+
+返回结构相同，但 `medals` 只含已点亮的勋章，`new_medals` 恒为空数组，未解锁条件不外露。
+账号不存在或已封禁返回 `404 not_found`。
+
+---
+
 ## 入站答题
 
 发主题和回复都要求账号先通过入站答题（`assertCanPost` 统一拦截），未通过时返回
@@ -732,6 +816,32 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/upload \
 ]
 ```
 
+### POST /api/threads 的封面字段（教程 / 资源 / 导航）
+
+作者发布时可以先 `POST /api/upload` 把封面图传进图床，再把返回的 `id` 随帖带上：
+
+```json
+{ "board": "tutorial-share", "title": "…", "content": "…",
+  "tutorial": true, "cover_upload_id": 88 }
+```
+
+- 只对教程 / 资源（插件、投影）/ 导航帖生效；普通帖和问答帖忽略这个字段
+- 上传必须是自己的、`kind = img`、未删除，否则 400 / 404
+- 列表与详情接口在主题上多一个 `cover` 对象（没有封面就不带这个字段）：
+
+```json
+"cover": {
+  "url":   "/uploads/img-2-1794744259535-bff03f.png",
+  "thumb": "/uploads/thumbs/img-2-1794744259535-bff03f.jpg",
+  "cdn":   "https://cdn.example.com/uploads/thumbs/img-2-….jpg"
+}
+```
+
+`thumb` 是压缩过的小图（默认长边 520），板块瀑布流只加载它；`cdn` 只在
+配置了 `CDN_BASE` 时出现，是可直接使用的完整地址（启动器据此让封面走 CDN，
+不经过论坛服务器）。编辑主题 `PATCH /api/threads/:id` 传 `cover_upload_id`
+可以换封面，传 `0` 或空串清掉。
+
 ### GET /api/threads/:id/attachments/:aid/download · 附件下载地址
 
 匿名可访问，返回结构与投影下载一致（`url` / `size` / `filename` / `downloads`），
@@ -798,6 +908,77 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/upload \
 请求体 `{ "post_id": 88 }`。只有提问者本人（或管理员）能采纳，
 只能采纳别人的楼层（`floor > 1`）。成功返回 `{ question, thread }`，
 重复采纳返回 400 `question_settled`，不重复发钱。
+
+---
+
+## 社区活动（创作激励）
+
+活动期间（当前活动：`community-2026-11`，11 月 22 日 — 12 月 6 日），
+发布内容和内容被浏览 / 下载会自动给作者加「方块」：
+
+| 动作 | 奖励 | 说明 |
+| --- | --- | --- |
+| 发帖子 / 问答 | +100 | 每个作品只发一次 |
+| 发资源（插件 / 投影）/ 教程 / 导航 | +500 | 每个作品只发一次 |
+| 内容被浏览一次 | +5 | 自己看自己的内容不算 |
+| 内容被下载一次 | +20 | 插件 / 投影 / 教程资料附件；自己下自己的不算 |
+
+- 只有活动期间发布的内容参加：发布时服务端在 `activity_threads` 记一行，
+  之后浏览 / 下载奖励按这一行找作者；活动开始前的老帖不补发；
+- 浏览 / 下载奖励只在活动时间内发放（按 `Asia/Shanghai` 时区），结束后自动停止；
+- 发帖 / 浏览 / 下载接口本身不需要传活动参数，服务端在对应流程里自动记账；
+  奖励写入 `point_transactions`（`kind = activity`）并同步更新余额；
+- 浏览和下载沿用接口原有的去抖：同一 IP 对同一内容短时间重复请求只计一次。
+
+### GET /api/activity · 活动总览
+
+游客可读；登录后 `me` 会带上当前账号的收益。返回：
+
+```json
+{
+  "activity": {
+    "id": "community-2026-11",
+    "name": "社区创作激励季",
+    "status": "active",
+    "starts_at": 1795276800,
+    "ends_at": 1796572800,
+    "timezone": "Asia/Shanghai",
+    "days_left": 12,
+    "days_to_start": 0,
+    "rewards": {
+      "post": 100, "question": 100, "resource": 500,
+      "tutorial": 500, "navigation": 500, "view": 5, "download": 20
+    }
+  },
+  "stats": {
+    "participants": 12, "threads": 20, "views": 300, "downloads": 40,
+    "publish_points": 4000, "view_points": 1500, "download_points": 800,
+    "total_points": 6300
+  },
+  "leaderboard": [
+    { "rank": 1, "points": 1200, "threads": 3,
+      "user": { "id": 7, "username": "…", "display_name": "…", "avatar": "" } }
+  ],
+  "me": {
+    "points": 125, "publish_points": 100, "view_points": 5, "download_points": 20,
+    "threads": 1, "views": 1, "downloads": 1,
+    "contents": [
+      { "thread_id": 88, "title": "…", "kind": "post", "kind_label": "帖子",
+        "board": { "slug": "general", "name": "综合讨论" },
+        "created_at": 1796000000, "views": 10, "reply_count": 2, "deleted": false,
+        "publish_points": 100, "view_points": 50, "download_points": 0,
+        "points": 150, "paid_views": 10, "paid_downloads": 0 }
+    ],
+    "recent": [
+      { "kind": "view", "amount": 5, "note": "活动奖励：帖子被浏览",
+        "created_at": 1796000100, "thread_id": 88 }
+    ]
+  }
+}
+```
+
+`activity.status`：`upcoming` 未开始 / `active` 进行中 / `ended` 已结束；
+游客访问时 `me` 为 `null`。`leaderboard` 最多 20 名，按活动收益从高到低排。
 
 ---
 
@@ -1034,6 +1215,10 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 
 标记为 `resolved` / `ignored` 时，会自动给反馈人发一条系统通知（「您的反馈有了新回复」，正文用 `reply`，为空则用固定文案）；重新打开不通知。反馈人已注销时不发。
 
+回复内容有变化时，还会把处理结果同时发到反馈人的注册邮箱（邮箱已验证才发，邮件里带反馈标题、管理员回复和反馈页链接）；同一回复重复处理不会重复发信，SMTP 未配置时只发站内通知。发信在后台进行，发信失败不影响处理结果。
+
+---
+
 ## 内容翻译
 
 启动器在线详情页（CurseForge / Modrinth 的模组、整合包、资源包、光影包等）的「创建翻译 / 完善翻译」。
@@ -1088,8 +1273,6 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 `status` 为 `approved` / `rejected`，`review_note` 最多 300 字（驳回时建议写理由）。返回 `{ "ok": true, "status": "approved" }`。
 
 审核结果会以系统通知发给提交人：通过为「您的翻译已通过审核」；驳回为「您的翻译未通过审核」，正文用 `review_note`（为空则用固定文案）。提交人已注销时不发。
-
-
 
 ---
 
@@ -1234,6 +1417,91 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 成功返回 `{ "ok": true, "removed": true }`。
 
 评论跟着房间走：房间过期下架后由数据库级联清理，不会留在大厅里。
+
+---
+
+## 游玩时长（启动器）
+
+启动器在每次游戏会话结束后，把「这一局玩了多久」上报到方块盒子账号上（`user_playtime_sessions` 表），
+统计页的云端累计和「我的 MC 年度报告」读的都是同一份数据，换电脑登录后能看到跨设备累计。
+会话 id 由客户端生成（UUID），重复上传只会被判成重复，不会把同一段时间算两次。
+
+### POST /api/playtime/sync · 同步游玩会话（需登录）
+
+一次最多 200 条，只传还没同步过的会话：
+
+```json
+{
+  "sessions": [
+    {
+      "id": "3f2a5c1e-9b6d-4a71-8e2f-0c5d7b1a4e93",
+      "day": "2026-11-22",
+      "start_at": 1795000000,
+      "seconds": 3600,
+      "instance": "1.21.9-Fabric",
+      "version": "1.21.9",
+      "save": "新世界",
+      "hour": 20,
+      "dow": 5
+    }
+  ]
+}
+```
+
+```json
+{ "ok": true, "stored": 1, "duplicates": 0, "total_seconds": 456789, "sessions": 120 }
+```
+
+- `day` 是会话结束日（客户端本地时区的 `YYYY-MM-DD`）；`start_at` 是真实开始时间（Unix 秒），
+  `hour` / `dow` 按开始时间填，`dow` 为 `0=周一 … 6=周日`。
+- 单条限制：`id` 1–80 位、只允许 `A-Za-z0-9_-`；`day` 必须是真实日期且在 `2010-01-01` ~ 明天之间；
+  `seconds` 1–259200（上限 72 小时，防系统时间跳变）；`start_at` 从 2010 年至今 +1 天；
+  `hour` 0–23、`dow` 0–6（可缺省，按 0 算）；`instance` / `version` / `save` 分别最多 80 / 40 / 60 个字。
+- 不合法的条目**直接跳过**，不会让整批同步失败；已经存在的会话 id 计入 `duplicates`，不重复计时。
+- `total_seconds` / `sessions` 是这次同步之后该账号的累计总秒数与总次数（含历史上报）。
+- 限流：同一账号每小时 120 次（`429 rate_limited`）。
+
+### GET /api/playtime/stats?year=2026 · 汇总与年度报告（需登录）
+
+```json
+{
+  "ok": true,
+  "year": 2026,
+  "lifetime": 456789,
+  "total_sessions": 120,
+  "active_days": 45,
+  "first_day": "2025-06-01",
+  "last_day": "2026-11-22",
+  "years": [2026, 2025],
+  "year_stats": {
+    "seconds": 123456,
+    "sessions": 30,
+    "active_days": 20,
+    "first_day": "2026-01-02",
+    "last_day": "2026-11-22",
+    "longest": { "seconds": 14400, "day": "2026-07-01", "instance": "1.21.9-Fabric" },
+    "monthly": [0, 0, 5400, 0, 0, 0, 14400, 0, 0, 0, 600, 0],
+    "weekdays": [0, 0, 0, 0, 0, 3600, 0],
+    "hours": [0, 0, 0, 0, 0, 0, 0, 0, 0, 14400, 0, 0, 0, 0, 0, 0, 0, 0, 0, 600, 3600, 1800, 0, 0],
+    "instances": [
+      { "name": "1.20.1-Forge", "version": "1.20.1", "seconds": 15000, "sessions": 2 },
+      { "name": "1.21.9-Fabric", "version": "1.21.9", "seconds": 5400, "sessions": 2 }
+    ]
+  },
+  "achievements": { "total": 57, "year": 20 },
+  "medals": 12
+}
+```
+
+- `lifetime` / `total_sessions` / `active_days` / `first_day` / `last_day` 是全部年份的累计，
+  `years` 是有数据的年份（新→旧）。统计页的云端累计卡片用这几个字段。
+- `year_stats` 是 `year` 这一年的明细：`monthly` 固定 12 项（1 月开始）、`weekdays` 固定 7 项（0=周一）、
+  `hours` 固定 24 项（0 点开始），没数据的格子是 0；`instances` 按秒数倒序，最多 10 个。
+- `year` 缺省为今年，非法或越界（早于 2010 / 晚于明年）时按今年算。
+- 没有数据的年份不报错：数字字段为 0、数组字段是对应长度的全 0、`first_day` / `last_day` 为空串、
+  `instances` 为空数组、`longest` 为 `{ "seconds": 0, "day": "", "instance": "" }`。
+- `achievements.total` 是账号累计的游戏成就数，`achievements.year` 是 `earned_at` 落在该年的数量；
+  `medals` 是 `user_medals` 里该年点亮的勋章数。年度报告页的「点亮成就 / 勋章」用这两个数。
 
 ---
 
@@ -1476,6 +1744,17 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 
 全站主题列表（首页用）。`tag` 可选，按标签筛选。
 
+`sort=hot` 登录后是**每个账号单独算的定制推流**（响应里 `personalized: true`）：
+按这个账号近 90 天点赞、收藏、评论过的板块和标签，以及 TA 关注的作者，对公共热榜重排；
+未登录时退回公共热榜（`personalized: false`），板块页 / 个人主页的 `hot` 仍是公共顺序。
+
+公共推流算法本身也不是简单的「浏览 + 回复」：
+
+- 互动分由浏览量、回复数、点赞、评论、收藏、打赏加权组成，各项都取对数，浏览量不会一家独大；
+- 整体按 7 天半衰，老帖自动让位，新帖有 1 分冷启动底分；
+- 打赏是单独的助推，每条按 2 天半衰、最多计 15 分；打赏的方块会转给作者；
+- 同一个作者在热榜里最多占 2 个位置（置顶帖不受限），避免刷榜。
+
 ### GET /api/tags
 
 标签云：管理员设为「推荐」的标签排在前面（`featured: true`），其余按使用次数排序，最多 20 个。
@@ -1512,6 +1791,7 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 - 挂了插件的主题多一个 `plugin` 对象，挂了投影的多一个 `schematic` 对象；
   资源帖的讨论走评论（`comment_count`），`reply_count` 只记楼层
 - `liked` / `bookmarked` 需要带登录 Cookie，未登录时是 `false`
+- `tip_points` 是这个帖子累计收到的打赏方块（打赏会转给作者，同时提升推流）
 - 同一 IP 对同一主题 10 分钟内只计一次浏览量
 
 ### POST /api/threads · 发主题
@@ -1538,6 +1818,19 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 ### POST /api/threads/:id/bookmark · 收藏 / 取消收藏
 
 不传 body 就是切换，返回 `{ "bookmarked": true }`。
+
+### POST /api/threads/:id/tip · 打赏（方块转给作者，并提升帖子推流）
+
+```json
+{ "amount": 10 }
+```
+
+- `amount` 取 2～10 的整数，从当前账号的方块余额里扣，扣掉的方块原样转给帖子作者；
+- 打赏同时给这个帖子加一段按 2 天半衰的推流助推（最多计 15 分），和以前一样；
+- 自己的帖子不能打赏自己，返回 400 `tip_self`；
+- 返回 `{ "ok": true, "amount": 10, "points": 20, "tip_points": 10 }`，
+  `points` 是扣完后的余额，`tip_points` 是这个帖子累计收到的打赏；
+- 热榜缓存会立即失效，打赏后刷新 `sort=hot` 就能看到名次变化；限流：每账号每小时 30 次。
 
 ### GET /api/me/bookmarks?page=1&per_page=20
 

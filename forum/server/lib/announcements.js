@@ -493,6 +493,20 @@ export function announcementStatus() {
 }
 
 /**
+ * 外部往公告表补了内容之后（例如活动上线自动补一条），把官网公告文件重新同步一遍。
+ * 写失败只记日志，不影响启动；管理后台之后发布公告时也会再写一次。
+ */
+export function syncAnnouncementFile() {
+  try {
+    writeAnnouncementFile(listAnnouncements());
+    return true;
+  } catch (error) {
+    console.warn(`[公告] 首页公告同步失败：${error.message}`);
+    return false;
+  }
+}
+
+/**
  * 启动时同步：
  * 1. 公告表为空时，从现有 announcement.json 导入（首次上线不丢旧公告）；
  * 2. 把数据库里的最新公告重新写回文件（部署覆盖 / 文件被改坏时自动修复）。

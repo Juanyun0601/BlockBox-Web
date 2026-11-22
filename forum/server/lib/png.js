@@ -147,6 +147,13 @@ export function decodePng(buffer) {
 
 // ------------------------------------------------------------ 编码
 
+/** zlib 只认 0-9，调用方传错值时退回默认的 9 */
+function clampLevel(level) {
+  const value = Math.round(Number(level));
+  if (!Number.isFinite(value)) return 9;
+  return value < 0 ? 0 : value > 9 ? 9 : value;
+}
+
 function chunk(type, data) {
   const length = Buffer.alloc(4);
   length.writeUInt32BE(data.length, 0);
@@ -156,8 +163,8 @@ function chunk(type, data) {
   return Buffer.concat([length, typeBuffer, data, crc]);
 }
 
-/** RGBA → PNG（每行在 None / Sub / Up 里挑压缩效果最好的） */
-export function encodePng({ width, height, data }) {
+/** RGBA → PNG（每行在 None / Sub / Up 里挑压缩效果最好的；level 越低压得越快） */
+export function encodePng({ width, height, data, level = 9 }) {
   const stride = width * 4;
   const filtered = Buffer.alloc((stride + 1) * height);
 
@@ -204,7 +211,7 @@ export function encodePng({ width, height, data }) {
   header[11] = 0;
   header[12] = 0;
 
-  const idat = zlib.deflateSync(filtered, { level: 9 });
+  const idat = zlib.deflateSync(filtered, { level: clampLevel(level) });
 
   return Buffer.concat([
     PNG_SIGNATURE,

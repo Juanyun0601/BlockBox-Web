@@ -107,6 +107,7 @@ BB.boot(async () => {
         ${friendActionHtml}
         ${isSelf ? '<a class="btn btn-ghost btn-sm" href="/points.html">我的方块</a>' : ''}
         ${isSelf ? '<a class="btn btn-ghost btn-sm" href="/gallery.html">我的相册</a>' : ''}
+        ${isSelf ? '<a class="btn btn-ghost btn-sm" href="https://skin.mcblockbox.top/" target="_blank" rel="noopener">皮肤站</a>' : ''}
         ${isSelf ? '<button class="btn btn-ghost btn-sm" id="editProfileBtn">编辑资料</button>' : ''}
         ${isSelf && (user.role === 'admin' || user.role === 'moderator') ? '<a class="btn btn-ghost btn-sm" href="/admin.html">管理后台</a>' : ''}
       </div>

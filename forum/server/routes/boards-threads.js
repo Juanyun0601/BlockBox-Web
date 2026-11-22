@@ -15,6 +15,7 @@ import {
 import { guardBannedWords } from '../lib/banned-words.js';
 import { cdnBase } from '../lib/cdn.js';
 import { config } from '../config.js';
+import { awardPublish, awardThreadDownload, awardThreadView } from '../lib/activity.js';
 import {
   acceptAnswer,
   lockBounty,
@@ -39,10 +40,18 @@ import {
   listBookmarkedThreads,
   countBookmarkedThreads,
   popularTags,
+  invalidateHotRanking,
+  invalidateUserFeed,
+  threadHotScoreSql,
 } from '../lib/queries.js';
 
 const VALID_SLUG = /^[a-z0-9][a-z0-9-]{1,30}$/;
 const viewSeen = new Map();
+
+// 导航帖的两个固定板块：导航→网站 发「网站导航」、导航→服务器 发「服务器导航」，
+// 普通发帖的板块下拉里不提供（与插件分享 / 投影分享 / 教程分享同一口径）
+const WEBSITE_NAV_BOARD_SLUG = 'website-nav';
+const SERVER_NAV_BOARD_SLUG = 'server-nav';
 
 /** 标签：数组或逗号/空格分隔的字符串，最多 4 个，每个最多 12 字 */
 function parseTags(input) {
@@ -113,6 +122,132 @@ function parseResourceLinks(input) {
 
 function stringifyResourceLinks(links) {
   return JSON.stringify(links || []);
+}
+
+/** 轮播图一帖最多几条（和投影文件、资料附件同一量级） */
+const MAX_CAROUSEL_ITEMS = 8;
+
+/** 从链接里提取 B 站 BV 号（只认 bilibili.com/video/BV…，b23.tv 短链不支持） */
+function bilibiliBvOf(url) {
+  const match = /bilibili\.com\/video\/(BV[0-9A-Za-z]+)/i.exec(String(url || '').trim());
+  return match ? match[1] : '';
+}
+
+/**
+ * 轮播图：[{type:'image', upload_id | url} | {type:'bilibili', url}]，最多 8 条。
+ * 图片两种给法：带 upload_id（必须是本人上传的图床图，kind=img、未删除），
+ * 或直接带外链 url（完整 http(s) 地址，≤500 字）；同一张图 / 同一条外链在同一帖轮播里只算一条；
+ * B 站视频提取 BV 号后统一存成 https://www.bilibili.com/video/BV… 的规范链接。
+ * 发布体没带 carousel 就当没有轮播。
+ */
+function parseCarouselItems(input, userId) {
+  if (input === undefined || input === null) return [];
+  if (!Array.isArray(input)) throw badRequest('轮播图格式不正确');
+  if (input.length > MAX_CAROUSEL_ITEMS) {
+    throw badRequest(`轮播图最多 ${MAX_CAROUSEL_ITEMS} 条`, 'carousel_limit');
+  }
+  const items = [];
+  const pushItem = (item) => {
+    if (items.length >= MAX_CAROUSEL_ITEMS) {
+      throw badRequest(`轮播图最多 ${MAX_CAROUSEL_ITEMS} 条`, 'carousel_limit');
+    }
+    items.push(item);
+  };
+  const seenUploadIds = new Set();
+  const seenUrls = new Set();
+  for (const item of input) {
+    if (!item || typeof item !== 'object') throw badRequest('轮播图格式不正确');
+    const type = String(item.type || 'image').trim();
+    if (type === 'image') {
+      const uploadId = Number(item.upload_id);
+      if (Number.isInteger(uploadId) && uploadId > 0) {
+        if (seenUploadIds.has(uploadId)) continue; // 同一张图重复提交只当一条
+        seenUploadIds.add(uploadId);
+        const upload = db.prepare('SELECT * FROM uploads WHERE id = ? AND user_id = ?').get(uploadId, userId);
+        if (!upload || upload.deleted) throw notFound('轮播图片上传不存在，请重新上传');
+        if (upload.kind !== 'img') throw badRequest('轮播图只能用图片上传接口传的图片', 'carousel_not_image');
+        pushItem({ kind: 'image', upload_id: upload.id, url: upload.url, thumb: upload.thumb || '' });
+      } else {
+        // 外链图片：直接存完整地址，图床 id 留空
+        const rawUrl = String(item.url || '').trim().slice(0, 500);
+        const dedupeKey = rawUrl.toLowerCase();
+        if (seenUrls.has(dedupeKey)) continue;
+        if (!/^https?:\/\/\S+$/i.test(rawUrl)) {
+          throw badRequest('轮播外链图片要填完整地址（以 http:// 或 https:// 开头）', 'carousel_url_invalid');
+        }
+        seenUrls.add(dedupeKey);
+        pushItem({ kind: 'image', upload_id: null, url: rawUrl, thumb: '' });
+      }
+    } else if (type === 'bilibili') {
+      const bv = bilibiliBvOf(item.url);
+      if (!bv) {
+        throw badRequest('轮播视频要填 B 站视频链接（bilibili.com/video/BV…）', 'carousel_bv_invalid');
+      }
+      const normalized = `https://www.bilibili.com/video/${bv}`;
+      if (seenUrls.has(normalized.toLowerCase())) continue;
+      seenUrls.add(normalized.toLowerCase());
+      pushItem({ kind: 'bilibili', upload_id: null, url: normalized, thumb: '' });
+    } else {
+      throw badRequest('轮播图类型只能是图片或 B 站视频', 'carousel_kind_invalid');
+    }
+  }
+  return items;
+}
+
+/** 轮播落库：整体替换式（编辑时传新清单 = 增删调序一步到位），空数组 = 清空 */
+function saveCarouselItems(threadId, items, timestamp) {
+  db.prepare('DELETE FROM thread_carousel WHERE thread_id = ?').run(threadId);
+  const insert = db.prepare(
+    `INSERT INTO thread_carousel (thread_id, kind, upload_id, url, thumb, sort_order, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  items.forEach((item, index) => {
+    insert.run(threadId, item.kind, item.upload_id, item.url, item.thumb, index, timestamp);
+  });
+}
+
+/** 一条主题的全部轮播（按用户排的顺序）；只在详情接口输出，列表不带 */
+function carouselOf(threadId) {
+  return db
+    .prepare(
+      `SELECT id, kind, url, thumb
+         FROM thread_carousel
+        WHERE thread_id = ?
+        ORDER BY sort_order, id`,
+    )
+    .all(threadId)
+    .map((row) => ({ id: row.id, kind: row.kind, url: row.url || '', thumb: row.thumb || '' }));
+}
+
+/**
+ * 封面：教程 / 资源 / 导航帖作者自己上传的展示图（先 POST /api/upload 拿 upload_id）。
+ * 和轮播图同一口径：必须是本人上传、kind=img、未删除；只存站内路径，
+ * 列表瀑布流用缩略图（thumb），配了 CDN 时接口里会多给一个完整 CDN 地址。
+ * 传空 / 0 表示不要封面（编辑时用来清掉）。
+ */
+function coverFromUploadId(raw, userId) {
+  if (raw === undefined || raw === null || raw === '' || raw === 0) return null;
+  const uploadId = Number(raw);
+  if (!Number.isInteger(uploadId) || uploadId <= 0) throw badRequest('封面记录不正确');
+  const upload = db.prepare('SELECT * FROM uploads WHERE id = ? AND user_id = ?').get(uploadId, userId);
+  if (!upload || upload.deleted) throw notFound('封面图片不存在，请重新上传');
+  if (upload.kind !== 'img') throw badRequest('封面只能用图片上传接口传的图片', 'cover_not_image');
+  return { url: upload.url, thumb: upload.thumb || '' };
+}
+
+/**
+ * 作品来源：original（原创）/ repost（转载）。
+ * 转载必须带原链接（http(s) 开头，≤500 字）和转载说明（≤300 字，告诉读者原作者是谁），
+ * 原创时两栏一律清空。发布体里没带 source_type 就当原创，老客户端照常能用。
+ */
+function parseThreadSource(body) {
+  const type = String(body.source_type || 'original').trim() === 'repost' ? 'repost' : 'original';
+  if (type === 'original') return { type: 'original', url: '', note: '' };
+  const url = String(body.source_url || '').trim().slice(0, 500);
+  const note = String(body.source_note || '').trim().slice(0, 300);
+  if (!/^https?:\/\/\S+$/i.test(url)) throw badRequest('转载要填原链接（以 http:// 或 https:// 开头）', 'source_url_missing');
+  if (!note) throw badRequest('转载要填转载说明', 'source_note_missing');
+  return { type, url, note };
 }
 
 function boardBySlug(slug) {
@@ -197,7 +332,7 @@ export default function register(router) {
     const tag = String(ctx.url.searchParams.get('tag') || '').trim().slice(0, 20);
 
     const rows = listThreads({ boardId: board.id, tag, sort, limit: perPage, offset });
-    const total = countThreads({ boardId: board.id, tag });
+    const total = countThreads({ boardId: board.id, tag, sort });
 
     return {
       board: boardOut(board),
@@ -215,10 +350,13 @@ export default function register(router) {
       ? ctx.url.searchParams.get('sort')
       : 'latest';
     const tag = String(ctx.url.searchParams.get('tag') || '').trim().slice(0, 20);
-    const rows = listThreads({ tag, sort, limit: perPage, offset });
-    const total = countThreads({ tag });
+    // 登录后「热门」按自己的兴趣重排（定制推流），未登录仍是全局热榜
+    const userId = ctx.user?.id || 0;
+    const rows = listThreads({ tag, sort, limit: perPage, offset, userId });
+    const total = countThreads({ tag, sort, userId });
     return {
       threads: rows.map((row) => threadOut(row)),
+      personalized: sort === 'hot' && !!userId,
       pagination: { page, per_page: perPage, total, pages: Math.max(1, Math.ceil(total / perPage)) },
     };
   });
@@ -337,7 +475,69 @@ export default function register(router) {
       db.prepare('DELETE FROM bookmarks WHERE user_id = ? AND thread_id = ?').run(user.id, thread.id);
     }
 
+    // 收藏会改变这个人的兴趣画像和帖子的推流分，缓存直接作废
+    invalidateHotRanking();
+    invalidateUserFeed(user.id);
     return { bookmarked: want };
+  });
+
+  // ---------------- 帖子打赏（推流加速） ----------------
+
+  /**
+   * 单次打赏范围（方块）。打赏的方块直接转给作者，同时给帖子加一段会随时间衰减的推流助推；
+   * 自己的帖子不能打赏自己：钱转一圈回到自己手上，等于白拿推流。
+   */
+  const TIP_MIN = 2;
+  const TIP_MAX = 10;
+
+  router.post('/api/threads/:id/tip', async (ctx) => {
+    const user = requireUser(ctx.user);
+    enforce(`tip:${user.id}`, 30, 60 * 60 * 1000, '打赏太频繁');
+
+    const thread = db
+      .prepare('SELECT id, title, author_id, deleted FROM threads WHERE id = ?')
+      .get(Number(ctx.params.id));
+    if (!thread || thread.deleted) throw notFound('主题不存在或已被删除');
+    if (thread.author_id === user.id) throw badRequest('不能打赏自己的帖子', 'tip_self');
+
+    const body = await ctx.json().catch(() => ({}));
+    const amount = Math.floor(Number(body.amount));
+    if (!Number.isInteger(amount) || amount < TIP_MIN || amount > TIP_MAX) {
+      throw badRequest(`一次打赏 ${TIP_MIN}~${TIP_MAX} 个方块`, 'bad_tip_amount');
+    }
+
+    const points = transaction(() => {
+      const account = db.prepare('SELECT points FROM users WHERE id = ?').get(user.id);
+      const balance = Number(account?.points) || 0;
+      if (balance < amount) {
+        throw badRequest(`方块不够：打赏要 ${amount} 个，你现在只有 ${balance} 个`, 'not_enough_points');
+      }
+      db.prepare('UPDATE users SET points = points - ? WHERE id = ?').run(amount, user.id);
+      db.prepare(
+        `INSERT INTO point_transactions (user_id, amount, kind, note, created_at)
+         VALUES (?, ?, 'spend', ?, ?)`,
+      ).run(user.id, -amount, `打赏帖子「${snippetOf(thread.title, 24)}」`, now());
+      // 打赏的方块原样转给作者（和赠送同一种流水），帖子照样获得推流助推
+      db.prepare('UPDATE users SET points = points + ? WHERE id = ?').run(amount, thread.author_id);
+      db.prepare(
+        `INSERT INTO point_transactions (user_id, amount, kind, note, created_at)
+         VALUES (?, ?, 'gift', ?, ?)`,
+      ).run(thread.author_id, amount, `收到打赏：帖子「${snippetOf(thread.title, 24)}」`, now());
+      db.prepare('INSERT INTO thread_tips (thread_id, user_id, amount, created_at) VALUES (?, ?, ?, ?)').run(
+        thread.id,
+        user.id,
+        amount,
+        now(),
+      );
+      return balance - amount;
+    });
+
+    // 打赏要立刻影响热榜，不等 30 秒缓存过期
+    invalidateHotRanking();
+    const tipPoints = db
+      .prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM thread_tips WHERE thread_id = ?')
+      .get(thread.id).n;
+    return { ok: true, points, tip_points: Number(tipPoints) || 0, amount };
   });
 
   // ---------------- 资源收藏（启动器在线资源） ----------------
@@ -463,6 +663,9 @@ export default function register(router) {
       db.prepare('DELETE FROM post_likes WHERE user_id = ? AND post_id = ?').run(user.id, post.id);
     }
 
+    // 点赞既改帖子的推流分，也改这个人的兴趣画像：缓存作废，下一次刷新就能看到变化
+    invalidateHotRanking();
+    invalidateUserFeed(user.id);
     const likes = db.prepare('SELECT COUNT(*) AS n FROM post_likes WHERE post_id = ?').get(post.id).n;
     return { liked: want, likes };
   });
@@ -492,6 +695,12 @@ export default function register(router) {
       db.prepare('UPDATE threads SET views = views + 1 WHERE id = ?').run(threadId);
       thread.views += 1;
       if (viewSeen.size > 5000) viewSeen.clear();
+      // 社区活动：有效浏览一次，活动内容作者加 5 方块；自己看自己的不算
+      try {
+        awardThreadView({ threadId, viewerId: ctx.user?.id || 0 });
+      } catch (error) {
+        console.error('[论坛] 活动浏览奖励发放失败（不影响看帖）：', error.message);
+      }
     }
 
     const { page, perPage, offset } = paginate(ctx.url.searchParams, 20);
@@ -572,6 +781,9 @@ export default function register(router) {
       detail.schematic.files = schematicFilesOf(threadId);
     }
 
+    // 轮播图：资源帖 / 导航帖的展示图（图片 + B 站视频），只在详情给全，列表不带
+    detail.carousel = carouselOf(threadId);
+
     const posts = rows.map((row) => {
       const item = postOut({ ...row, liked: liked.has(row.id) });
       const children = childrenByParent.get(row.id) || [];
@@ -607,6 +819,8 @@ export default function register(router) {
     const tags = parseTags(body.tags);
     // 相关链接：插件帖 / 投影帖可绑定官网、仓库、反馈等入口（普通帖忽略）
     const links = parseResourceLinks(body.links) || [];
+    // 作品来源：原创 / 转载（转载必须带原链接和转载说明），发布体没带就按原创
+    const source = parseThreadSource(body);
     const timestamp = now();
 
     // 插件帖：带 plugin_upload_id 就把该上传绑定到这条主题（一帖一个，仅发帖时）。
@@ -743,13 +957,73 @@ export default function register(router) {
       board = qaBoard;
     }
 
+    // 导航帖：和帖子 / 资源 / 教程 / 问答并列的第五个大类，分享一个网址。
+    // 类型固定板块：网站发「网站导航」、服务器发「服务器导航」，讨论走平铺评论。
+    const isNavigation = body.navigation === true || body.navigation === 1;
+    let navigationKind = '';
+    let navigationUrl = '';
+    if (isNavigation) {
+      if (pluginUpload || schematicUpload) {
+        throw badRequest('导航帖不能同时挂插件或投影附件', 'resource_conflict');
+      }
+      if (isTutorial) throw badRequest('导航帖和教程只能选一种发布', 'resource_conflict');
+      if (isQuestion) throw badRequest('导航帖和有奖问答只能选一种发布', 'resource_conflict');
+      navigationKind = String(body.navigation_kind || 'website');
+      if (!['website', 'server'].includes(navigationKind)) {
+        throw badRequest('导航类型只能是网站或服务器', 'navigation_kind_invalid');
+      }
+      navigationUrl = String(body.navigation_url || '').trim();
+      if (!navigationUrl) throw badRequest('请填写要分享的网址', 'navigation_url_missing');
+      if (navigationUrl.length > 500) {
+        throw badRequest('网址太长了，最多 500 字', 'navigation_url_too_long');
+      }
+      const navBoard = boardBySlug(
+        navigationKind === 'server' ? SERVER_NAV_BOARD_SLUG : WEBSITE_NAV_BOARD_SLUG,
+      );
+      if (!navBoard) throw badRequest('导航板块暂未开放', 'navigation_board_missing');
+      board = navBoard;
+    }
+
+    // 轮播图：资源帖 / 导航帖可带的展示图（图片 + B 站视频），随帖子一起绑定
+    const carouselItems = parseCarouselItems(body.carousel, user.id);
+
+    // 封面：教程 / 资源 / 导航三个大分类才带封面（帖子 / 问答忽略这个字段），
+    // 列表瀑布流只加载它的小图，作者不传就显示类型渐变占位
+    const allowsCover = Boolean(pluginUpload || schematicUpload || isTutorial || isNavigation);
+    const cover = allowsCover ? coverFromUploadId(body.cover_upload_id, user.id) : null;
+
+    // 社区活动：按发布的大类算奖励（资源 / 教程 / 导航 500，帖子 / 问答 100）
+    const activityKind =
+      pluginUpload || schematicUpload
+        ? 'resource'
+        : isTutorial
+          ? 'tutorial'
+          : isNavigation
+            ? 'navigation'
+            : isQuestion
+              ? 'question'
+              : 'post';
+
     const created = transaction(() => {
       const inserted = db
         .prepare(
-          `INSERT INTO threads (board_id, author_id, title, created_at, last_post_at, last_post_user_id)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO threads (board_id, author_id, title, created_at, last_post_at, last_post_user_id,
+                                source_type, source_url, source_note, cover, cover_thumb)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(board.id, user.id, title, timestamp, timestamp, user.id);
+        .run(
+          board.id,
+          user.id,
+          title,
+          timestamp,
+          timestamp,
+          user.id,
+          source.type,
+          source.url,
+          source.note,
+          cover ? cover.url : '',
+          cover ? cover.thumb : '',
+        );
       const id = Number(inserted.lastInsertRowid);
       const firstPost = db
         .prepare(
@@ -780,6 +1054,14 @@ export default function register(router) {
       saveTags(id, tags);
       // 有奖问答：赏金和帖子在同一个事务里落地 —— 帖子没建成，方块也不会被扣走
       if (isQuestion) lockBounty({ threadId: id, authorId: user.id, bounty, timestamp });
+      // 导航帖：网址随帖子一起落地，详情接口按这行渲染「一键打开」卡片
+      if (isNavigation) {
+        db.prepare(
+          'INSERT INTO thread_navigations (thread_id, kind, url, created_at) VALUES (?, ?, ?, ?)',
+        ).run(id, navigationKind, navigationUrl, timestamp);
+      }
+      // 轮播图：按用户排的顺序落地，详情接口按这份清单渲染轮播
+      if (carouselItems.length) saveCarouselItems(id, carouselItems, timestamp);
       if (isTutorial) {
         db.prepare('INSERT INTO thread_tutorials (thread_id, created_at) VALUES (?, ?)').run(id, timestamp);
         for (const attachment of tutorialAttachments) {
@@ -845,6 +1127,12 @@ export default function register(router) {
       post: { id: created.postId, content },
       actor: user,
     });
+    // 社区活动：活动期间发布即到账（帖子 / 问答 100，资源 / 教程 / 导航 500）
+    try {
+      awardPublish({ userId: user.id, threadId: created.threadId, kind: activityKind, title });
+    } catch (error) {
+      console.error('[论坛] 活动发布奖励发放失败（不影响发帖）：', error.message);
+    }
     return { thread: threadOut(getThread(created.threadId)), id: created.threadId };
   });
 
@@ -864,7 +1152,8 @@ export default function register(router) {
 
     const orderBy = {
       latest: 't.last_post_at DESC',
-      hot: '(t.reply_count * 4 + t.views) DESC',
+      // 和帖子热榜用同一套推流评分，插件页的「最热」不再只看浏览和回复
+      hot: `${threadHotScoreSql} DESC, t.last_post_at DESC`,
       downloads: 'tp.downloads DESC',
     }[sort];
 
@@ -948,6 +1237,12 @@ export default function register(router) {
         plugin.upload_id,
       );
       if (pluginDownloadSeen.size > 5000) pluginDownloadSeen.clear();
+      // 社区活动：作品被下载一次，作者 +20 方块；自己下自己的不算
+      try {
+        awardThreadDownload({ threadId, viewerId: ctx.user?.id || 0 });
+      } catch (error) {
+        console.error('[论坛] 活动下载奖励发放失败（不影响下载）：', error.message);
+      }
     }
 
     const [, pathname] = plugin.url.match(/^\/uploads\/(.+)$/) || [];
@@ -1014,6 +1309,12 @@ export default function register(router) {
       // 帖子的总下载数（老客户端与列表卡片看这一个）
       db.prepare('UPDATE thread_schematics SET downloads = downloads + 1 WHERE thread_id = ?').run(threadId);
       if (pluginDownloadSeen.size > 5000) pluginDownloadSeen.clear();
+      // 社区活动：投影被下载一次，作者 +20 方块
+      try {
+        awardThreadDownload({ threadId, viewerId: ctx.user?.id || 0 });
+      } catch (error) {
+        console.error('[论坛] 活动下载奖励发放失败（不影响下载）：', error.message);
+      }
     }
 
     const [, pathname] = file.url.match(/^\/uploads\/(.+)$/) || [];
@@ -1204,6 +1505,12 @@ export default function register(router) {
       pluginDownloadSeen.set(key, Date.now());
       db.prepare('UPDATE thread_attachments SET downloads = downloads + 1 WHERE id = ?').run(attachment.id);
       if (pluginDownloadSeen.size > 5000) pluginDownloadSeen.clear();
+      // 社区活动：教程资料被下载一次，作者 +20 方块
+      try {
+        awardThreadDownload({ threadId, viewerId: ctx.user?.id || 0 });
+      } catch (error) {
+        console.error('[论坛] 活动下载奖励发放失败（不影响下载）：', error.message);
+      }
     }
 
     const [, pathname] = attachment.url.match(/^\/uploads\/(.+)$/) || [];
@@ -1371,12 +1678,39 @@ export default function register(router) {
     if (title !== thread.title) guardBannedWords(user, title, { action: '修改标题' });
     db.prepare('UPDATE threads SET title = ? WHERE id = ?').run(title, thread.id);
     if (body.tags !== undefined) saveTags(thread.id, parseTags(body.tags));
+    // 作品来源：作者（或管理员）改原创 / 转载设置；url、说明没带就用帖子上已有的
+    if (body.source_type !== undefined) {
+      const source = parseThreadSource({
+        ...body,
+        source_url: body.source_url === undefined ? thread.source_url : body.source_url,
+        source_note: body.source_note === undefined ? thread.source_note : body.source_note,
+      });
+      db.prepare('UPDATE threads SET source_type = ?, source_url = ?, source_note = ? WHERE id = ?').run(
+        source.type,
+        source.url,
+        source.note,
+        thread.id,
+      );
+    }
     // 相关链接：作者（或管理员）改绑插件帖 / 投影帖的链接；空数组 = 全部清掉
     if (body.links !== undefined) {
       const links = parseResourceLinks(body.links) || [];
       const resourceLinks = stringifyResourceLinks(links);
       db.prepare('UPDATE thread_plugins SET links = ? WHERE thread_id = ?').run(resourceLinks, thread.id);
       db.prepare('UPDATE thread_schematics SET links = ? WHERE thread_id = ?').run(resourceLinks, thread.id);
+    }
+    // 轮播图：作者（或管理员）整体替换轮播（增删调序一次到位）；空数组 = 全部清掉，不带就不动
+    if (body.carousel !== undefined) {
+      saveCarouselItems(thread.id, parseCarouselItems(body.carousel, user.id), now());
+    }
+    // 封面：换一张或清掉（传空 / 0）；不带这个字段就不动
+    if (body.cover_upload_id !== undefined) {
+      const cover = coverFromUploadId(body.cover_upload_id, user.id);
+      db.prepare('UPDATE threads SET cover = ?, cover_thumb = ? WHERE id = ?').run(
+        cover ? cover.url : '',
+        cover ? cover.thumb : '',
+        thread.id,
+      );
     }
     indexThread(thread.id);
     return { thread: threadOut(getThread(thread.id)) };

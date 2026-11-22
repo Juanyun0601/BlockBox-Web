@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
-import { db } from './db.js';
+import { db, ensureForumOAuthApp } from './db.js';
 import {
   HttpError,
   applySecurityHeaders,
@@ -127,8 +127,10 @@ async function handle(req, res) {
 
   const routable =
     pathname.startsWith('/api/') ||
+    pathname.startsWith('/oauth/') ||
     pathname === '/login' ||
     pathname === '/logout' ||
+    pathname === '/favicon.ico' ||
     pathname.startsWith('/textures/');
 
   if (routable) {
@@ -194,6 +196,9 @@ async function handle(req, res) {
 // ---------------------------------------------------------------- 启动
 
 export function createServer() {
+  // 启动时确保论坛里有「方块盒子皮肤站」这个官方 OAuth 应用；
+  // 论坛太旧 / 没有开发者平台表时这里只打印提示并禁用 OAuth，不会影响皮肤站启动。
+  ensureForumOAuthApp();
   return http.createServer((req, res) => {
     handle(req, res).catch((error) => {
       if (res.writableEnded) return;

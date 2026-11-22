@@ -45,6 +45,9 @@
 1920 宽、单张 200～450 KB），这些图不再打进安装包，由客户端首页的「下载预设图」按需下载到本机。
 换图时保持文件名和顺序不变（客户端按 `preset_1…8` 依次请求，8 张全部下到才算完成）；要加减张数则需同时改客户端。
 
+这两类图线上都通过 `cdn.mcblockbox.top` 分发（回源 nginx 直接从 `/var/www/blockbox` 发，
+见 `forum/docs/部署.md` 第 9 节）；换图后记得在 CDN 控制台刷新对应 URL，否则最多 30 天还是旧图。
+
 ## 搜索引擎优化
 
 `robots.txt`、`sitemap.xml`、四页的 canonical / Open Graph / JSON-LD 结构化数据、首页常见问题区块都已内置；

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>使用论坛账号登录 · 方块盒子开发者平台</title>
+<meta name="description" content="使用方块盒子论坛账号安全登录开发者平台。">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/img/icon.ico">
+<link rel="stylesheet" href="/dev/assets/dev.css?v=20261122c">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbf-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-dev-page="oauth-login">
+<div id="devNav"></div>
+
+<main class="dev-main">
+  <div class="dev-wrap">
+    <div id="oauthLoginBody">
+      <div class="card skeleton">正在准备登录…</div>
+    </div>
+  </div>
+</main>
+
+<footer class="dev-footer" id="devFooter"></footer>
+<script src="/dev/assets/dev.js?v=20261122c"></script>
+</body>
+</html>

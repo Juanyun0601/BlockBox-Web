@@ -1,6 +1,8 @@
 import { db, now, paginate } from '../db.js';
+import { config } from '../config.js';
 import { badRequest, notFound } from '../lib/http.js';
 import { assertCanPost, isAdminRole, requireAdmin, requireUser } from '../lib/auth.js';
+import { sendMail } from '../lib/mail.js';
 import { notifyAdminMessage } from '../lib/notify.js';
 import { enforce } from '../lib/rate-limit.js';
 import { text } from '../lib/validate.js';
@@ -43,6 +45,42 @@ function deriveTitle(content) {
   const match = content.match(/^### (?:问题描述|建议内容)\n(.+)$/m);
   const line = (match ? match[1] : content.split('\n').find((l) => l.trim() && !l.startsWith('### ')) || '').trim();
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
+}
+
+/** 处理结果邮件的正文：先说是哪条反馈、处理成什么样，再贴上管理员回复 */
+function feedbackReplyMailText(user, feedback, reply, status) {
+  const title = deriveTitle(String(feedback.content || '')) || '（无标题）';
+  const name = user.display_name || user.username || '你好';
+  const state = status === 'resolved' ? '已解决' : '已处理';
+  const lines = [
+    `${name}，你好：`,
+    '',
+    `你提交的反馈「${title}」${state}，管理员回复如下：`,
+    '',
+    reply,
+    '',
+  ];
+  if (config.publicOrigin) lines.push(`查看这条反馈：${config.publicOrigin}/feedback.html`);
+  lines.push('', `—— ${config.siteName}`);
+  return lines.join('\n');
+}
+
+/**
+ * 把反馈的处理结果发到提交人邮箱。
+ * 只在写了新回复、且邮箱已验证时发；SMTP 没配置就静默跳过，
+ * 发送失败只记日志，不能影响管理员这一次处理。
+ */
+async function mailFeedbackReply(feedback, reply, status) {
+  if (!config.smtpHost || !config.mailFrom) return;
+  const user = db
+    .prepare('SELECT username, display_name, email, email_verified_at FROM users WHERE id = ?')
+    .get(feedback.user_id);
+  if (!user || !user.email || !user.email_verified_at) return;
+  await sendMail({
+    to: user.email,
+    subject: `【${config.siteName}】您的反馈有了回复`,
+    text: feedbackReplyMailText(user, feedback, reply, status),
+  });
 }
 
 export default function register(router) {
@@ -344,6 +382,8 @@ export default function register(router) {
     const body = await ctx.json();
     const status = ['resolved', 'ignored', 'open'].includes(String(body.status)) ? String(body.status) : 'resolved';
     const reply = text(body.reply, { field: '回复内容', max: 500, optional: true }) || '';
+    // 记下处理前的回复，重新打开会把回复清空，用来判断这次是不是写了新的回复
+    const previousReply = String(feedback.reply || '');
 
     db.prepare('UPDATE feedbacks SET status = ?, reply = ?, handled_by = ?, handled_at = ? WHERE id = ?').run(
       status,
@@ -360,6 +400,14 @@ export default function register(router) {
         '您的反馈有了新回复',
         reply || '您提交的反馈已处理，感谢您的支持。',
       );
+    }
+
+    // 回复内容有变化时，处理结果同时发到反馈人邮箱。放后台发送：
+    // SMTP 慢或出错都不该拖住、弄坏管理员这次操作，失败只在服务端日志里记一笔
+    if (feedback.user_id && status !== 'open' && reply && reply !== previousReply) {
+      mailFeedbackReply(feedback, reply, status).catch((error) => {
+        console.error('[论坛] 反馈回复邮件发送失败：', error instanceof Error ? error.message : error);
+      });
     }
     return { ok: true, status };
   });

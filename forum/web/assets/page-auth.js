@@ -1,12 +1,85 @@
+// 登录表单在 BB.boot 绑定 submit 监听之前就被回车提交时，浏览器会按原生 GET 提交，
+// 把账号密码带进 URL 和访问日志。这里先挂一个捕获阶段的拦截；正式登录仍由下面的
+// submit 监听处理，正常点击/回车都不受影响。
+(function guardEarlySubmit() {
+  const form = document.getElementById('authForm');
+  if (!form) return;
+  form.addEventListener('submit', (event) => event.preventDefault(), true);
+})();
+
 BB.boot(async () => {
-  const next = BB.param('next') || '/';
+  // 登录回跳加固（统一登录设计 §2.5）：next 只接受站内相对路径，或服务端注入的
+  // window.__BBF_LOGIN_NEXT_ALLOW__ 里登记的源；进入登录页时写入 sessionStorage，
+  // 登录后查询参数丢失时用它兜底。allowlist 为空时保持原来的站内行为。
+  const NEXT_KEY = 'bbf-next';
+  const ALLOWED_ORIGINS = Array.isArray(window.__BBF_LOGIN_NEXT_ALLOW__)
+    ? window.__BBF_LOGIN_NEXT_ALLOW__.map((item) => String(item || '').trim()).filter(Boolean)
+    : [];
+
+  function isAllowedOrigin(target) {
+    let origin = '';
+    try {
+      origin = new URL(target, location.origin).origin;
+    } catch {
+      return false;
+    }
+    return ALLOWED_ORIGINS.some((entry) => {
+      try {
+        return new URL(entry, location.origin).origin === origin;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  function normalizeNext(value) {
+    const raw = String(value == null ? '' : value).trim();
+    if (!raw) return '';
+    if (raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\') && !raw.includes('\\')) {
+      return raw;
+    }
+    return isAllowedOrigin(raw) ? raw : '';
+  }
+
+  let storedNext = '';
+  try {
+    storedNext = sessionStorage.getItem(NEXT_KEY) || '';
+  } catch {
+    storedNext = '';
+  }
+
+  const clearStoredNext = () => {
+    try {
+      sessionStorage.removeItem(NEXT_KEY);
+    } catch {
+      /* 隐私模式忽略 */
+    }
+  };
+
+  const rawQueryNext = BB.param('next');
+  const queryNext = normalizeNext(rawQueryNext);
+  // 查询参数缺失才用 sessionStorage 兜底；参数存在但不合法时直接回首页，并清掉旧值，避免被带偏
+  const next = queryNext || (rawQueryNext ? '' : normalizeNext(storedNext)) || '/';
+  if (queryNext) {
+    try {
+      sessionStorage.setItem(NEXT_KEY, queryNext);
+    } catch {
+      /* 隐私模式忽略 */
+    }
+  } else if (rawQueryNext) {
+    clearStoredNext();
+  }
+
   let mode = BB.param('tab') === 'register' ? 'register' : 'login';
 
   if (BB.state.me) {
     document.getElementById('authNotice').innerHTML = `<div class="notice">你已经以「${BB.esc(
       BB.state.me.display_name || BB.state.me.username,
     )}」的身份登录。正在返回…</div>`;
-    setTimeout(() => location.replace(next), 800);
+    setTimeout(() => {
+      clearStoredNext();
+      location.replace(next);
+    }, 800);
     return;
   }
 
@@ -173,6 +246,7 @@ BB.boot(async () => {
       if (registering && data.first_user) {
         BB.toast('已创建管理员账号，欢迎！', 'ok');
       }
+      clearStoredNext();
       location.replace(next);
     } catch (error) {
       BB.showError(errorHost, error.message);

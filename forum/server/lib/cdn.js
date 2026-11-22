@@ -14,14 +14,19 @@ export const cdnBase = config.cdnBase;
 /**
  * 页面 HTML 发出前改写：
  * 1. <link href="/assets/…">、<script src="/assets/…">、图片地址等改走 CDN；
- * 2. 把 CDN 域名注入给前端，core.js 拿它拼正文图片、头像这些地址。
- * 改写发生在内存里，磁盘上的 HTML 不动。
+ * 2. 把 CDN 域名注入给前端，core.js 拿它拼正文图片、头像这些地址；
+ * 3. 把登录回跳 allowlist 注入给前端（LOGIN_NEXT_ALLOW），登录页据此放行外部 next。
+ * 改写只发生在内存里，磁盘上的 HTML 不动；没配 CDN 时只做第 3 步。
  */
 export function rewritePageHtml(html) {
-  if (!cdnBase) return html;
   const source = String(html == null ? '' : html);
-  const boot = `<script>window.__BBF_CDN__=${JSON.stringify(cdnBase)};</script>`;
-  const rewritten = source.replace(/(\s(?:href|src)=["'])\/(assets|uploads)\//g, `$1${cdnBase}/$2/`);
+  const allow = Array.isArray(config.loginNextAllow) ? config.loginNextAllow : [];
+  const bootParts = [`window.__BBF_LOGIN_NEXT_ALLOW__=${JSON.stringify(allow)};`];
+  if (cdnBase) bootParts.push(`window.__BBF_CDN__=${JSON.stringify(cdnBase)};`);
+  const boot = `<script>${bootParts.join('')}</script>`;
+  const rewritten = cdnBase
+    ? source.replace(/(\s(?:href|src)=["'])\/(assets|uploads)\//g, `$1${cdnBase}/$2/`)
+    : source;
   if (rewritten.includes('</head>')) return rewritten.replace('</head>', `  ${boot}\n</head>`);
   return boot + rewritten;
 }

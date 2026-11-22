@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>社区创作激励季 · 方块盒子论坛</title>
+<meta name="description" content="方块盒子社区创作激励季：11 月 22 日至 12 月 6 日，发帖子和问答得 100 方块，发资源、教程和导航得 500 方块，活动期间每次浏览再加 5 方块、每次下载再加 20 方块。">
+<link rel="icon" href="/assets/img/icon.ico">
+<script src="/assets/i18n.js?v=20261121a"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261122d">
+<link rel="stylesheet" href="/assets/activity.css?v=20261121b">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbf-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="activity">
+<div id="siteNav"></div>
+
+<main class="page">
+  <div class="wrap event-wrap">
+    <div class="crumbs"><a href="/">首页</a><span>›</span><span>社区创作激励季</span></div>
+
+    <section class="event-hero">
+      <div class="event-hero-main">
+        <div class="event-eyebrow">
+          <span class="event-badge">社区活动</span>
+          <span class="event-status" id="eventStatus">活动加载中…</span>
+        </div>
+        <h1>社区创作激励季</h1>
+        <p class="event-lead">发帖、问答、资源、教程、导航，活动期间发什么都有方块拿；发得越多、被看得越多，赚得越多。</p>
+        <div class="event-date-row">
+          <span class="event-date">11 月 22 日 — 12 月 6 日</span>
+          <span class="event-date-note">北京时间 · 共 15 天</span>
+        </div>
+        <div class="event-countdown" id="eventCountdown"></div>
+        <div class="event-actions">
+          <a class="btn btn-primary" href="/new.html">去发帖</a>
+          <a class="btn btn-ghost" href="/new.html?mode=question">去提问</a>
+          <a class="btn btn-ghost" href="/new.html?mode=tutorial">写教程</a>
+          <a class="btn btn-ghost" href="/points.html">我的方块</a>
+        </div>
+      </div>
+      <aside class="event-hero-side">
+        <div class="event-ticket">
+          <span class="event-ticket-label">活动已发放方块</span>
+          <b class="event-ticket-total" id="eventTotalPoints">0</b>
+          <div class="event-ticket-rows">
+            <div><span>参与玩家</span><b id="eventParticipants">0</b></div>
+            <div><span>活动内容</span><b id="eventThreads">0</b></div>
+            <div><span>被浏览</span><b id="eventViews">0</b></div>
+            <div><span>被下载</span><b id="eventDownloads">0</b></div>
+          </div>
+          <p class="event-ticket-note">奖励实时到账，可在「我的方块」里查看余额。</p>
+        </div>
+      </aside>
+    </section>
+
+    <section class="event-reward-section">
+      <div class="section-head">
+        <h2>怎么拿方块</h2>
+        <span class="muted small">活动期间发布即到账，浏览和下载继续加</span>
+      </div>
+      <div class="event-reward-grid">
+        <article class="event-reward-card event-reward-post">
+          <span class="event-reward-icon">💬</span>
+          <div class="event-reward-body">
+            <span class="event-reward-label">发帖子 / 问答</span>
+            <p>交流讨论、求助、分享日常，或者带悬赏提问。</p>
+          </div>
+          <span class="event-reward-points"><b>100</b><i>方块</i></span>
+        </article>
+        <article class="event-reward-card event-reward-create">
+          <span class="event-reward-icon">🔌</span>
+          <div class="event-reward-body">
+            <span class="event-reward-label">发资源 / 教程 / 导航</span>
+            <p>插件、投影、图文教程，或者分享一个好用的网址。</p>
+          </div>
+          <span class="event-reward-points"><b>500</b><i>方块</i></span>
+        </article>
+        <article class="event-reward-card event-reward-view">
+          <span class="event-reward-icon">👀</span>
+          <div class="event-reward-body">
+            <span class="event-reward-label">每被浏览一次</span>
+            <p>活动内容每多一个人点开看，作者就多拿一份。</p>
+          </div>
+          <span class="event-reward-points"><b>5</b><i>方块 / 次</i></span>
+        </article>
+        <article class="event-reward-card event-reward-download">
+          <span class="event-reward-icon">⬇️</span>
+          <div class="event-reward-body">
+            <span class="event-reward-label">每被下载一次</span>
+            <p>插件、投影和教程资料附件，下载一次算一次。</p>
+          </div>
+          <span class="event-reward-points"><b>20</b><i>方块 / 次</i></span>
+        </article>
+      </div>
+      <p class="event-reward-note">发布奖励每个作品只发一次；浏览和下载奖励在活动期间实时发放，活动结束后自动停止。</p>
+    </section>
+
+    <div class="event-columns">
+      <div class="event-main-col">
+        <section class="card event-card" id="eventRules">
+          <div class="event-card-head">
+            <h2>活动规则</h2>
+            <span class="muted small">看完再发，拿得更稳</span>
+          </div>
+          <ol class="event-rules">
+            <li><b>活动时间</b>：11 月 22 日 00:00 — 12 月 6 日 23:59（北京时间），以服务器时间为准。</li>
+            <li><b>怎么参加</b>：登录方块盒子社区账号，在活动期间正常发布内容就行，不用报名。</li>
+            <li><b>发布奖励</b>：帖子和问答 +100 方块；资源（插件、投影）、教程、导航 +500 方块。</li>
+            <li><b>浏览奖励</b>：活动期间发布的内容每被浏览一次，作者 +5 方块；同一访客的短时间重复刷新只算一次。</li>
+            <li><b>下载奖励</b>：插件、投影、教程资料附件每被下载一次，作者 +20 方块；同一访客短时间重复下载只算一次。</li>
+            <li><b>自己不算</b>：看自己的帖子、下自己的作品不产生活动奖励。</li>
+            <li><b>只算活动期</b>：活动开始前发布的老帖不参加；活动结束后，浏览和下载奖励也一起停止。</li>
+            <li><b>诚信参与</b>：刷浏览、刷下载、批量灌水等异常数据会被人工复查，情节严重的取消活动收益。</li>
+          </ol>
+          <p class="event-rules-note">问答的悬赏方块由提问者自己托管，和活动奖励互不冲突；活动方块的余额和签到、充值得到的是同一种。</p>
+        </section>
+
+        <section class="card event-card event-mine" id="eventMine">
+          <div class="event-card-head">
+            <h2>我的活动收益</h2>
+            <span class="muted small" id="eventMineHint"></span>
+          </div>
+          <div id="eventMineBody">
+            <div class="skeleton">正在加载活动收益…</div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="event-side-col">
+        <section class="card event-card event-board" id="eventLeaderboard">
+          <div class="event-card-head">
+            <h2>活动排行榜</h2>
+            <span class="muted small">按活动收益排序</span>
+          </div>
+          <div id="eventTop">
+            <div class="skeleton">正在加载排行榜…</div>
+          </div>
+        </section>
+
+        <section class="card event-card event-how">
+          <h2>参与方式</h2>
+          <a class="event-how-row" href="/new.html">
+            <span class="event-how-icon">💬</span>
+            <span><b>发一个帖子</b><i>讨论、求助、分享都可以</i></span>
+            <em>+100</em>
+          </a>
+          <a class="event-how-row" href="/new.html?mode=question">
+            <span class="event-how-icon">🎁</span>
+            <span><b>提一个有奖问答</b><i>带悬赏提问，等社区来答</i></span>
+            <em>+100</em>
+          </a>
+          <a class="event-how-row" href="/new.html?mode=tutorial">
+            <span class="event-how-icon">📚</span>
+            <span><b>写一篇教程</b><i>图文、视频、资料附件都行</i></span>
+            <em>+500</em>
+          </a>
+          <a class="event-how-row" href="/board.html?slug=plugin-share">
+            <span class="event-how-icon">🔌</span>
+            <span><b>发资源 / 导航帖</b><i>在方块盒子客户端「发布」里上传</i></span>
+            <em>+500</em>
+          </a>
+          <p class="event-how-note">资源（插件 / 投影）和导航帖需要在方块盒子客户端「发布」里上传；网页端可以直接发帖子、问答和教程。</p>
+        </section>
+      </aside>
+    </div>
+
+    <section class="card event-card event-faq">
+      <div class="event-card-head">
+        <h2>常见问题</h2>
+      </div>
+      <div class="event-faq-grid">
+        <div>
+          <h3>方块什么时候到账？</h3>
+          <p>发布、被浏览、被下载的奖励都是实时到账，右上角余额和「我的方块」页面会同步更新。</p>
+        </div>
+        <div>
+          <h3>老帖子还能拿浏览奖励吗？</h3>
+          <p>不能。只有活动期间新发布的内容才参加，老帖的浏览和下载不计入活动收益。</p>
+        </div>
+        <div>
+          <h3>活动结束后还能继续拿吗？</h3>
+          <p>活动结束后浏览和下载奖励会停止，已经到账的方块不会收回，可以正常使用。</p>
+        </div>
+        <div>
+          <h3>同一篇内容可以重复拿发布奖励吗？</h3>
+          <p>不可以。每个作品只发一次发布奖励；编辑帖子、补传文件也不会重复发放。</p>
+        </div>
+      </div>
+      <p class="event-faq-foot">活动解释权归方块盒子社区所有；遇到异常到账或刷量疑问，可以在<a href="/feedback.html">意见反馈</a>里说明，或联系官方客服。</p>
+    </section>
+  </div>
+</main>
+
+<footer class="footer" id="siteFooter"></footer>
+<script src="/assets/core.js?v=20261122c"></script>
+<script src="/assets/page-activity.js?v=20261121b"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>应用详情 · 方块盒子开发者平台</title>
+<meta name="description" content="编辑应用信息、回调地址与密钥，申请论坛能力，配置网站链接专属卡片。">
+<link rel="icon" href="/assets/img/icon.ico">
+<link rel="stylesheet" href="/dev/assets/dev.css?v=20261122c">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbf-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-dev-page="app">
+<div id="devNav"></div>
+
+<main class="dev-main">
+  <div class="dev-wrap">
+    <div id="appBody">
+      <div class="card skeleton">正在加载应用…</div>
+    </div>
+  </div>
+</main>
+
+<footer class="dev-footer" id="devFooter"></footer>
+<script src="/dev/assets/dev.js?v=20261122c"></script>
+</body>
+</html>

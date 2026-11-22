@@ -22,8 +22,17 @@ BB.boot(async () => {
   // 注意别把「教程分享」板块算进资源板块：两者都不盖楼，但资源帖才有下载与相关链接。
   const isTutorialThread = (thread) => !!(thread && (thread.tutorial || (thread.attachments || []).length));
 
-  // 资源帖 / 教程帖共用一套平铺评论
-  const isCommentThread = (thread) => isResourceThread(thread) || isTutorialThread(thread);
+  // 导航帖：分享一个网址（thread_navigations 里有行），标题下面一张地址卡，
+  // 一键打开 + 复制地址，讨论同样走平铺的评论区。
+  const isNavigationThread = (thread) =>
+    !!(thread && thread.navigation && thread.navigation.url) ||
+    !!(thread &&
+       thread.board &&
+       ['website-nav', 'server-nav'].includes(thread.board.slug));
+
+  // 资源帖 / 教程帖 / 导航帖共用一套平铺评论
+  const isCommentThread = (thread) =>
+    isResourceThread(thread) || isTutorialThread(thread) || isNavigationThread(thread);
 
   // 有奖问答：回复照常盖楼，赏金由服务端托管，作者采纳任意一层后当场发放
   const isQuestionThread = (thread) => !!(thread && thread.question);
@@ -83,6 +92,175 @@ BB.boot(async () => {
       </div>
       ${authorHint}
     </div>`;
+  }
+
+  /** 导航帖的地址卡：类型徽章 + 完整网址 + 一键打开 / 复制地址。
+   *  域名命中开发者平台已审核的链接卡片时（thread.navigation.card），
+   *  换成品牌色描边、图标、徽章与卡片标题；没有 card 时保持原来的紫色地址卡。 */
+  function navigationCardHtml(thread) {
+    const nav = thread.navigation || {};
+    const url = String(nav.url || '');
+    const isServer = nav.kind === 'server';
+    const canOpen = /^https?:\/\//i.test(url);
+    const card = nav.card && typeof nav.card === 'object' ? nav.card : null;
+
+    if (card) {
+      const color = /^#[0-9a-f]{6}$/i.test(String(card.color || '')) ? String(card.color) : '#2e7d32';
+      const channels = [1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16));
+      const rgba = (alpha) => `rgba(${channels[0]}, ${channels[1]}, ${channels[2]}, ${alpha})`;
+      // 深色模式下把品牌色往白色方向提亮，保证标题在小卡片上仍然清楚
+      const isDark = document.documentElement.dataset.theme === 'dark';
+      const ink = isDark
+        ? `rgb(${channels.map((value) => Math.round(value + (255 - value) * 0.5)).join(', ')})`
+        : color;
+      const icon = /^https:\/\//i.test(String(card.icon || '')) ? String(card.icon) : '';
+      const title = String(card.title || '').trim() || url;
+      const description = String(card.description || '').trim();
+      const badge = String(card.badge || '').trim();
+      const domain = String(card.domain || '').trim();
+      return `<div class="nav-card has-card" style="--navc: ${color}; --navc-ink: ${ink}; --navc-soft: ${rgba(0.14)}; --navc-line: ${rgba(0.36)}">
+        <div class="nav-main">
+          <span class="nav-gift nav-brand-icon" aria-hidden="true">${
+            icon
+              ? `<img class="nav-brand-img" src="${BB.esc(icon)}" alt="" loading="lazy">`
+              : isServer
+                ? '🖥️'
+                : '🌐'
+          }</span>
+          <div class="nav-text">
+            <div class="nav-line">
+              <span class="nav-label">${isServer ? '服务器地址' : '网站'}</span>
+              <a class="nav-url nav-brand-title" href="${canOpen ? BB.esc(url) : 'javascript:void 0'}"${
+                canOpen ? ' target="_blank" rel="noopener noreferrer"' : ''
+              }>${BB.esc(title)}</a>
+              ${badge ? `<span class="nav-brand-badge">${BB.esc(badge)}</span>` : ''}
+            </div>
+            ${description ? `<p class="nav-brand-desc">${BB.esc(description)}</p>` : ''}
+            <div class="nav-state">${
+              domain ? `${BB.esc(domain)} · ` : ''
+            }${canOpen ? '点「一键打开」直达这个网站' : '地址暂时打不开'}</div>
+          </div>
+        </div>
+        <div class="nav-actions">
+          ${canOpen ? '<button type="button" class="btn btn-primary btn-sm" data-act="nav-open">🔗 一键打开</button>' : ''}
+          <button type="button" class="btn btn-ghost btn-sm" data-act="nav-copy">📋 复制地址</button>
+        </div>
+      </div>`;
+    }
+
+    return `<div class="nav-card${isServer ? ' server' : ''}">
+      <div class="nav-main">
+        <span class="nav-gift" aria-hidden="true">${isServer ? '🖥️' : '🌐'}</span>
+        <div class="nav-text">
+          <div class="nav-line">
+            <span class="nav-label">${isServer ? '服务器地址' : '网址'}</span>
+            <a class="nav-url" href="${canOpen ? BB.esc(url) : 'javascript:void 0'}"${
+              canOpen ? ' target="_blank" rel="noopener noreferrer"' : ''
+            }>${BB.esc(url)}</a>
+          </div>
+          <div class="nav-state">${
+            isServer ? '进游戏添加服务器时粘贴这个地址就能加入' : '点「一键打开」就能在浏览器里直达这个网站'
+          }</div>
+        </div>
+      </div>
+      <div class="nav-actions">
+        ${canOpen ? '<button type="button" class="btn btn-primary btn-sm" data-act="nav-open">🔗 一键打开</button>' : ''}
+        <button type="button" class="btn btn-ghost btn-sm" data-act="nav-copy">📋 复制地址</button>
+      </div>
+    </div>`;
+  }
+
+  /** 帖子轮播：thread.carousel 里的图片与 B 站视频（服务端按顺序给全，最多 8 条）。
+   *  图片点开灯箱，B 站视频点击后原位换成官方播放器 iframe（不点不加载，省流量）。 */
+  function carouselHtml(thread) {
+    const items = thread.carousel || [];
+    if (!items.length) return '';
+    const slides = items
+      .map((item, index) => {
+        if (item.kind === 'bilibili') {
+          const bv = (String(item.url || '').match(/BV[0-9A-Za-z]+/) || [''])[0];
+          return `<div class="carousel-slide" data-index="${index}">
+            <div class="carousel-video">
+              <button type="button" class="btn btn-ghost carousel-play" data-act="car-play" data-bv="${BB.esc(bv)}">▶ 播放 B 站视频</button>
+              <span class="carousel-video-hint">${BB.esc(bv)}</span>
+            </div>
+          </div>`;
+        }
+        const src = item.thumb || item.url;
+        return `<div class="carousel-slide" data-index="${index}">
+          <a class="img-link" data-full="${BB.esc(item.url)}" href="javascript:void 0">
+            <img src="${BB.esc(src)}" loading="lazy" alt="轮播图 ${index + 1}">
+          </a>
+        </div>`;
+      })
+      .join('');
+    const dots = items
+      .map(
+        (_, index) =>
+          `<button type="button" class="carousel-dot${index === 0 ? ' active' : ''}" data-dot="${index}" aria-label="第 ${index + 1} 张"></button>`,
+      )
+      .join('');
+    return `<div class="carousel" data-carousel data-count="${items.length}">
+      <div class="carousel-frame">
+        <div class="carousel-track" data-track>${slides}</div>
+        ${items.length > 1 ? '<button type="button" class="carousel-nav prev" data-act="car-prev" aria-label="上一张">‹</button><button type="button" class="carousel-nav next" data-act="car-next" aria-label="下一张">›</button>' : ''}
+      </div>
+      ${items.length > 1 ? `<div class="carousel-footer"><div class="carousel-dots" data-dots>${dots}</div><span class="carousel-counter" data-counter>1 / ${items.length}</span></div>` : ''}
+    </div>`;
+  }
+
+  /** 轮播交互：翻页 / 圆点跳转 / 自动轮播（悬停暂停） / B 站视频点击换成播放器 */
+  function bindCarousel(head, thread) {
+    const carousel = head.querySelector('[data-carousel]');
+    if (!carousel) return;
+    const count = Number(carousel.dataset.count) || 0;
+    if (count <= 0) return;
+    const track = carousel.querySelector('[data-track]');
+    const counter = carousel.querySelector('[data-counter]');
+    let index = 0;
+    let timer = null;
+
+    const apply = () => {
+      if (track) track.style.transform = `translateX(-${index * 100}%)`;
+      carousel.querySelectorAll('.carousel-dot').forEach((dot, dotIndex) => {
+        dot.classList.toggle('active', dotIndex === index);
+      });
+      if (counter) counter.textContent = `${index + 1} / ${count}`;
+    };
+    const goTo = (target) => {
+      index = ((target % count) + count) % count;
+      apply();
+    };
+
+    const stopAuto = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    const startAuto = () => {
+      stopAuto();
+      if (count > 1) timer = setInterval(() => goTo(index + 1), 5000);
+    };
+
+    carousel.querySelector('[data-act="car-prev"]')?.addEventListener('click', () => goTo(index - 1));
+    carousel.querySelector('[data-act="car-next"]')?.addEventListener('click', () => goTo(index + 1));
+    carousel.querySelectorAll('[data-dot]').forEach((dot) => {
+      dot.addEventListener('click', () => goTo(Number(dot.dataset.dot) || 0));
+    });
+    // B 站视频：点击后原位换成官方播放器 iframe（与正文里 B 站链接同一套拼法）
+    carousel.querySelectorAll('[data-act="car-play"]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const bv = button.dataset.bv || '';
+        const holder = button.closest('.carousel-video');
+        if (!holder || !bv) return;
+        holder.innerHTML =
+          `<iframe class="carousel-video-frame" src="https://player.bilibili.com/player.html?bvid=${BB.esc(bv)}&autoplay=0&danmaku=0" loading="lazy" allowfullscreen scrolling="no" frameborder="0"></iframe>`;
+      });
+    });
+    carousel.addEventListener('mouseenter', stopAuto);
+    carousel.addEventListener('mouseleave', startAuto);
+    startAuto();
   }
 
   // ---------------------------------------------------------------- 渲染
@@ -423,6 +601,21 @@ BB.boot(async () => {
       ? `<span>${BB.num(thread.comment_count || 0)} 条评论</span>`
       : `<span>${BB.num(thread.reply_count || 0)} 条回复</span>`;
 
+    // 转载作品：亮出转载徽章和原作品链接，说明也一并交代（服务端只在转载帖上带 source）
+    const sourceBlock =
+      thread.source && thread.source.type === 'repost' && thread.source.url
+        ? `<div class="thread-source">
+            <span class="chip chip-grey">转载</span>
+            <span>原作品：<a href="${BB.esc(thread.source.url)}" target="_blank" rel="noopener noreferrer">${BB.esc(
+              thread.source.url,
+            )}</a></span>${
+            thread.source.note
+              ? `<span class="thread-source-note">转载说明：${BB.esc(thread.source.note)}</span>`
+              : ''
+          }
+           </div>`
+        : '';
+
     document.getElementById('threadHead').innerHTML = `
       ${flags ? `<div class="thread-flags">${flags}</div>` : ''}
       <h1>${BB.esc(thread.title)}</h1>
@@ -441,7 +634,10 @@ BB.boot(async () => {
         ${bookmark}
       </div>
       ${tags ? `<div class="post-tags">${tags}</div>` : ''}
+      ${sourceBlock}
       ${isQuestionThread(thread) ? questionCardHtml(thread) : ''}
+      ${thread.navigation && thread.navigation.url ? navigationCardHtml(thread) : ''}
+      ${carouselHtml(thread)}
       ${adminActions}`;
 
     const head = document.getElementById('threadHead');
@@ -476,6 +672,52 @@ BB.boot(async () => {
         }
       });
     });
+
+    // 导航帖地址卡：一键打开交给浏览器新标签，复制地址写进剪贴板
+    const navUrl = thread.navigation ? String(thread.navigation.url || '') : '';
+    if (navUrl) {
+      const openButton = head.querySelector('[data-act="nav-open"]');
+      if (openButton) {
+        openButton.addEventListener('click', () => {
+          window.open(navUrl, '_blank', 'noopener,noreferrer');
+        });
+      }
+      const copyButton = head.querySelector('[data-act="nav-copy"]');
+      if (copyButton) {
+        copyButton.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(navUrl);
+            BB.toast('地址已复制', 'ok');
+          } catch {
+            // 剪贴板权限被拒时退回手工复制：选中文本让用户 Ctrl + C
+            const selection = window.getSelection();
+            const range = document.createRange();
+            const urlAnchor = head.querySelector('.nav-url');
+            if (urlAnchor) {
+              range.selectNodeContents(urlAnchor);
+              selection.removeAllRanges();
+              selection.addRange(range);
+            }
+            BB.toast('复制失败，请手动选中地址按 Ctrl + C', 'error');
+          }
+        });
+      }
+
+      // 专属卡片的图标是开发者填的外链，加载失败就退回类型图标，别留一个破图
+      head.querySelectorAll('.nav-brand-img').forEach((img) => {
+        const fallback = () => {
+          const iconHost = img.parentElement;
+          if (iconHost) {
+            iconHost.textContent = thread.navigation && thread.navigation.kind === 'server' ? '🖥️' : '🌐';
+          }
+        };
+        img.addEventListener('error', fallback);
+        if (img.complete && img.naturalWidth === 0) fallback();
+      });
+    }
+
+    // 轮播：翻页、圆点、B 站播放与自动轮播都在这里接上事件
+    bindCarousel(head, thread);
   }
 
   // ---------------------------------------------------------------- 右侧栏
@@ -1000,6 +1242,8 @@ BB.boot(async () => {
       const comments = await BB.api(`/api/threads/${threadId}/comments?page=${page}&per_page=20`);
       const list = comments.comments || [];
       if (firstPost) postCache.set(firstPost.id, firstPost);
+      const navigation = isNavigationThread(thread);
+      const navServer = !!thread.navigation && thread.navigation.kind === 'server';
       const bodyHtml = firstPost
         ? `<article class="card thread-body" id="post-${firstPost.id}" data-post-id="${firstPost.id}">
              <div class="thread-body-head">
@@ -1017,10 +1261,15 @@ BB.boot(async () => {
              <b>还没有评论</b>
              <p class="muted small">看完有什么想法、哪一段没讲清楚，都可以写在下面。</p>
            </div>`
-        : `<div class="card comment-empty">
-             <b>还没有评论</b>
-             <p class="muted small">用过的感受、遇到的问题、想提的建议，都可以写在下面。</p>
-           </div>`;
+        : navigation
+          ? `<div class="card comment-empty">
+               <b>还没有评论</b>
+               <p class="muted small">去过这个${navServer ? '服务器' : '网站'}的话，说说你的感受或建议。</p>
+             </div>`
+          : `<div class="card comment-empty">
+               <b>还没有评论</b>
+               <p class="muted small">用过的感受、遇到的问题、想提的建议，都可以写在下面。</p>
+             </div>`;
       document.getElementById('postList').innerHTML =
         bodyHtml + (list.length ? list.map((comment) => commentHtml(comment)).join('') : emptyHtml);
       document.getElementById('pager').innerHTML = BB.pagination(

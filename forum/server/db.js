@@ -139,11 +139,12 @@ export function migrate() {
     console.log('[论坛] 数据库已升级：用户角色支持次级管理员（moderator）');
   }
 
-  // 有奖问答：积分流水多三种类型（托管 / 发放 / 退回）；方块充值再多一种（充值）。
+  // 有奖问答：积分流水多三种类型（托管 / 发放 / 退回）；方块充值再多一种（充值）；
+  // 社区活动奖励再多一种（activity）。
   // 老库的 CHECK 约束没有这几档，需要重建 point_transactions（没有别的表引用它，可以安全重建）。
   const txSql =
     db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'point_transactions'").get()?.sql || '';
-  if (txSql && !txSql.includes('recharge')) {
+  if (txSql && (!txSql.includes('recharge') || !txSql.includes("'activity'"))) {
     transaction(() => {
       db.exec(
         `CREATE TABLE point_transactions_new (
@@ -152,7 +153,7 @@ export function migrate() {
           amount     INTEGER NOT NULL,
           kind       TEXT    NOT NULL DEFAULT 'checkin'
                      CHECK (kind IN ('checkin', 'gift', 'admin', 'spend', 'recharge',
-                                     'bounty_lock', 'bounty_award', 'bounty_refund')),
+                                     'bounty_lock', 'bounty_award', 'bounty_refund', 'activity')),
           note       TEXT    NOT NULL DEFAULT '',
           created_at INTEGER NOT NULL
         )`,
@@ -167,7 +168,7 @@ export function migrate() {
         'CREATE INDEX IF NOT EXISTS idx_point_transactions_user ON point_transactions(user_id, created_at DESC)',
       );
     });
-    console.log('[论坛] 数据库已升级：积分流水支持方块充值（recharge）');
+    console.log('[论坛] 数据库已升级：积分流水支持方块充值与活动奖励（recharge / activity）');
   }
 
   // 有奖问答板块：和「插件分享 / 投影分享 / 教程分享」一样是固定板块，老库没有就补一个
@@ -195,6 +196,11 @@ export function migrate() {
   // 第三方登录自动创建的账号没有密码，可首次设置；老账号默认都有密码
   const addedPasswordSet = ensureColumn('users', 'password_set', 'INTEGER NOT NULL DEFAULT 1');
   if (addedPasswordSet) console.log('[论坛] 数据库已升级：users 增加 password_set（是否设置过密码）');
+
+  // 开发者平台：trusted 标记（官方站点应用，授权页对已登录用户自动同意）；老库补列。
+  // 老库的 dev_apps 由 schema.sql 先建出来，这里只补列，控制台接口不允许开发者改这个值。
+  const addedDevTrusted = ensureColumn('dev_apps', 'trusted', 'INTEGER NOT NULL DEFAULT 0');
+  if (addedDevTrusted) console.log('[论坛] 数据库已升级：dev_apps 增加 trusted（可信应用）');
 
   // 插件帖：uploads 增加 meta（插件包的清单快照与 sha256，图片类上传恒为 '{}'）
   const addedUploadMeta = ensureColumn('uploads', 'meta', "TEXT NOT NULL DEFAULT '{}'");
@@ -236,6 +242,21 @@ export function migrate() {
   const addedSchematicLinks = ensureColumn('thread_schematics', 'links', "TEXT NOT NULL DEFAULT '[]'");
   if (addedPluginLinks || addedSchematicLinks) {
     console.log('[论坛] 数据库已升级：thread_plugins / thread_schematics 增加 links（相关链接）');
+  }
+
+  // 作品来源：原创 / 转载（转载必须带原链接和转载说明），老帖一律按原创算
+  const addedSourceType = ensureColumn('threads', 'source_type', "TEXT NOT NULL DEFAULT 'original'");
+  const addedSourceUrl = ensureColumn('threads', 'source_url', "TEXT NOT NULL DEFAULT ''");
+  const addedSourceNote = ensureColumn('threads', 'source_note', "TEXT NOT NULL DEFAULT ''");
+  if (addedSourceType || addedSourceUrl || addedSourceNote) {
+    console.log('[论坛] 数据库已升级：threads 增加 source_type / source_url / source_note（作品来源）');
+  }
+
+  // 封面：教程 / 资源 / 导航帖的作者上传的展示图（列表瀑布流用缩略图，封面走 CDN）
+  const addedThreadCover = ensureColumn('threads', 'cover', "TEXT NOT NULL DEFAULT ''");
+  const addedThreadCoverThumb = ensureColumn('threads', 'cover_thumb', "TEXT NOT NULL DEFAULT ''");
+  if (addedThreadCover || addedThreadCoverThumb) {
+    console.log('[论坛] 数据库已升级：threads 增加 cover / cover_thumb（内容封面）');
   }
 
   // 投影帖多版本：老帖的投影文件补进 thread_schematic_files（表由 schema.sql 建好）。
@@ -306,4 +327,18 @@ export function purgeExpiredOAuth() {
   const timestamp = now();
   db.prepare('DELETE FROM oauth_states WHERE expires_at <= ?').run(timestamp);
   db.prepare('DELETE FROM oauth_devices WHERE expires_at <= ?').run(timestamp);
+}
+
+/**
+ * 清理开发者平台的过期数据（启动时与定时任务调用）：
+ * 授权码过期即删；令牌过期即删，已撤销的留 7 天便于排查后也删掉。
+ */
+export function purgeExpiredDevAuth() {
+  const timestamp = now();
+  db.prepare('DELETE FROM dev_oauth_codes WHERE expires_at <= ?').run(timestamp);
+  db.prepare('DELETE FROM dev_sso_states WHERE expires_at <= ?').run(timestamp);
+  db.prepare('DELETE FROM dev_tokens WHERE expires_at <= ? OR (revoked_at > 0 AND revoked_at <= ?)').run(
+    timestamp,
+    timestamp - 7 * 86400,
+  );
 }

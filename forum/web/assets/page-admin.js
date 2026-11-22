@@ -1607,7 +1607,7 @@ BB.boot(async () => {
           ${item.reply ? `<div class="feedback-reply"><b>已回复</b>：${BB.esc(item.reply)}</div>` : ''}
         </div>
         <div class="feedback-admin-actions">
-          <input class="input" placeholder="回复（将以系统通知发给用户，可选）" data-reply="${item.id}">
+          <input class="input" placeholder="回复（会以系统通知和邮件发给用户，可选）" data-reply="${item.id}">
           <div class="btn-row">
             ${
               item.status === 'open'

@@ -62,8 +62,13 @@ BB.boot(async () => {
       `${BB.num(board.thread_count)} 个主题 · ${BB.num(board.post_count)} 条回复`;
 
     const threads = data.threads || [];
+    // 教程 / 资源 / 导航：有封面的内容排成瀑布流，封面走 CDN、只加载小图；
+    // 没传封面的用类型渐变占位，不再额外拉图片
+    const coverFlow = BB.usesCoverFlow(slug);
     document.getElementById('threadList').innerHTML = threads.length
-      ? threads.map((thread) => BB.threadRow(thread, { showBoard: false })).join('')
+      ? coverFlow
+        ? `<div class="cover-flow">${threads.map((thread) => BB.threadCard(thread)).join('')}</div>`
+        : threads.map((thread) => BB.threadRow(thread, { showBoard: false })).join('')
       : `<div class="empty">${tag ? `没有带「#${BB.esc(tag)}」标签的主题` : '这个板块还没有主题，来发第一帖？'}</div>`;
   }
 

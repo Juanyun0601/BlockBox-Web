@@ -51,6 +51,17 @@ server {
         root $ACME_ROOT;
     }
 
+    # 官网静态图片（启动器首页轮播封面 / 旋转全景图）：直接由本机官网目录发，
+    # 让客户端下载这些图也走 CDN（面板的缓存规则按 jpg 扩展名命中）
+    location ^~ /assets/home-covers/ {
+        root /var/www/blockbox;
+        add_header Cache-Control "public, max-age=2592000, immutable";
+    }
+    location ^~ /assets/panorama/ {
+        root /var/www/blockbox;
+        add_header Cache-Control "public, max-age=2592000, immutable";
+    }
+
     # 很多 CDN 面板的「回源协议」只能选 http，而且不回跟 301，所以这里直接回源，
     # 不跳 https；真正的 https 由 CDN 边缘负责。
     location / {
@@ -72,6 +83,17 @@ server {
     ssl_certificate     /etc/letsencrypt/live/$CDN_DOMAIN/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/$CDN_DOMAIN/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
+
+    # 官网静态图片（启动器首页轮播封面 / 旋转全景图）：直接由本机官网目录发，
+    # 让客户端下载这些图也走 CDN（面板的缓存规则按 jpg 扩展名命中）
+    location ^~ /assets/home-covers/ {
+        root /var/www/blockbox;
+        add_header Cache-Control "public, max-age=2592000, immutable";
+    }
+    location ^~ /assets/panorama/ {
+        root /var/www/blockbox;
+        add_header Cache-Control "public, max-age=2592000, immutable";
+    }
 
     # 与论坛主域同一套回源逻辑：/assets、/uploads 由论坛进程直接发，
     # 它已经带上 30 天 immutable 缓存和 Access-Control-Allow-Origin: *

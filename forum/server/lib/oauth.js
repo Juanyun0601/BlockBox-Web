@@ -26,12 +26,28 @@ const USER_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const USERNAME_MAX = 20;
 const DISPLAY_NAME_MAX = 24;
 
-/** 只允许站内相对路径，防止授权完成后被带去站外 */
+/**
+ * 登录完成后的回跳地址：
+ * - 默认只允许站内相对路径，防止被带去站外；
+ * - 配了 LOGIN_NEXT_ALLOW 时，allowlist 源站可以用绝对地址（皮肤站 / 开发者平台统一登录）；
+ * - 校验不过一律回首页。
+ */
 export function safeNext(target) {
   const value = String(target || '');
-  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
-  if (value.startsWith('/verify.html')) return '/';
-  return value;
+  if (!value) return '/';
+  if (value.startsWith('/')) {
+    if (value.startsWith('//') || value.includes('\\')) return '/';
+    if (value.startsWith('/verify.html')) return '/';
+    return value;
+  }
+  if (!/^https?:\/\//i.test(value)) return '/';
+  try {
+    const parsed = new URL(value);
+    if (!config.loginNextAllow.includes(parsed.origin)) return '/';
+    return parsed.href;
+  } catch {
+    return '/';
+  }
 }
 
 export function providerMeta(provider) {

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方块盒子开发者平台 · 把方块盒子的能力接进你的站点</title>
+<meta name="description" content="方块盒子开发者平台：创建应用、申请论坛能力，用 OAuth 登录、发布作品与联机大厅、读取投影和联机房间数据。">
+<link rel="icon" href="/assets/img/icon.ico">
+<link rel="stylesheet" href="/dev/assets/dev.css?v=20261122c">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbf-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-dev-page="home">
+<div id="devNav"></div>
+
+<main class="dev-main">
+  <div class="dev-wrap">
+    <section class="dev-hero" aria-labelledby="devHeroTitle">
+      <span class="dev-hero-eyebrow">DEVELOPER PLATFORM · 开放能力</span>
+      <h1 id="devHeroTitle">方块盒子开发者平台</h1>
+      <p>把插件、工具站和联机服务接到方块盒子：用论坛账号登录，以玩家自己的身份发布作品与房间，读取投影和联机大厅数据。</p>
+      <div class="dev-hero-actions">
+        <a class="btn btn-primary" href="/dev/console.html">创建应用</a>
+        <a class="btn btn-ghost" href="/dev/docs.html">查看开发文档</a>
+      </div>
+      <div class="dev-hero-note" id="heroNote"></div>
+    </section>
+
+    <section class="dev-section" aria-labelledby="capTitle">
+      <div class="dev-section-head">
+        <h2 id="capTitle">六项论坛能力</h2>
+        <p>每项能力单独申请，管理员审核通过后才会写进令牌。</p>
+        <a class="more" href="/dev/docs.html">能力文档 →</a>
+      </div>
+      <div class="cap-grid" id="capGrid">
+        <div class="card skeleton">正在加载能力目录…</div>
+      </div>
+    </section>
+
+    <section class="dev-section" aria-labelledby="stepsTitle">
+      <div class="dev-section-head">
+        <h2 id="stepsTitle">接入三步</h2>
+        <p>从创建应用到跑通第一个请求，通常不超过十分钟。</p>
+      </div>
+      <div class="steps-grid">
+        <div class="step-list">
+          <article class="step">
+            <span class="step-num" aria-hidden="true">1</span>
+            <div class="step-body">
+              <h3>创建应用</h3>
+              <p>登录后到 <a href="/dev/console.html">应用控制台</a> 创建应用，拿到 <code>client_id</code>；<code>client_secret</code> 只在创建和重置时显示一次，记得立刻保存到服务器。</p>
+            </div>
+          </article>
+          <article class="step">
+            <span class="step-num" aria-hidden="true">2</span>
+            <div class="step-body">
+              <h3>申请能力</h3>
+              <p>在应用详情里按需申请六项能力，并写清用途。管理员在审核台通过后，对应 scope 才会出现在令牌里。</p>
+            </div>
+          </article>
+          <article class="step">
+            <span class="step-num" aria-hidden="true">3</span>
+            <div class="step-body">
+              <h3>按文档调用</h3>
+              <p>走授权码流程拿 <code>access_token</code>，再调用 <code>/api/dev/v1/*</code>。服务端应用也可以直接用 <code>client_credentials</code> 拿只读令牌。</p>
+            </div>
+          </article>
+        </div>
+
+        <div class="code-panel">
+          <div class="code-head">
+            <span class="code-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="code-name">oauth-minimal.js</span>
+            <button class="code-copy" type="button" id="copySample">复制</button>
+          </div>
+          <pre class="code-body"><code id="sampleCode">正在加载示例…</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="dev-section" aria-labelledby="statsTitle">
+      <div class="dev-section-head">
+        <h2 id="statsTitle">平台数据</h2>
+        <p>来自公开统计接口，只展示汇总数字。</p>
+      </div>
+      <div class="stats-row" id="statsRow">
+        <div class="stat"><b>—</b><span>开发者应用</span></div>
+        <div class="stat"><b>—</b><span>已通过能力</span></div>
+        <div class="stat"><b>—</b><span>在线联机房间</span></div>
+        <div class="stat"><b>—</b><span>投影作品</span></div>
+      </div>
+    </section>
+
+    <section class="dev-section" aria-labelledby="faqTitle">
+      <div class="dev-section-head">
+        <h2 id="faqTitle">常见问题</h2>
+        <p>没有找到答案？去 <a class="more" href="https://forum.mcblockbox.top/feedback.html">论坛反馈</a> 问一句。</p>
+      </div>
+      <div class="faq-list">
+        <details class="faq">
+          <summary>使用开发者平台要付费吗？</summary>
+          <div class="faq-body">不用。创建应用、申请能力和调用接口都是免费的；平台暂时也没有按用量计费的计划。</div>
+        </details>
+        <details class="faq">
+          <summary>client_secret 丢了怎么办？</summary>
+          <div class="faq-body">到应用详情点「重置密钥」。旧密钥会立即失效，新的密钥只显示一次；正在用旧密钥的服务需要同步更新。</div>
+        </details>
+        <details class="faq">
+          <summary>为什么授权页只显示一部分权限？</summary>
+          <div class="faq-body">授权时只会授予应用<strong>已通过审核</strong>的能力对应的 scope，并且必须包含 <code>user:read</code>。没通过的能力不会出现在授权范围里。</div>
+        </details>
+        <details class="faq">
+          <summary>回调地址有什么要求？</summary>
+          <div class="faq-body">必须是 <code>https://</code>，本地开发可以用 <code>http://127.0.0.1</code> 或 <code>http://localhost</code>。授权时要求与登记值完全一致，最多登记 5 条。</div>
+        </details>
+        <details class="faq">
+          <summary>授权页支持 PKCE 吗？</summary>
+          <div class="faq-body">支持。带上 <code>code_challenge</code> 与 <code>code_challenge_method=S256</code> 即可；公开客户端（桌面、手机、纯前端）强烈建议开启。</div>
+        </details>
+        <details class="faq">
+          <summary>可以上传插件或投影文件吗？</summary>
+          <div class="faq-body">不托管文件。发布类接口只以授权玩家身份发介绍帖与外链，作品文件请放在你自己的服务器或网盘上。</div>
+        </details>
+        <details class="faq">
+          <summary>申请一般多久审核？</summary>
+          <div class="faq-body">管理员会尽快人工查看。理由写清楚用途和场景会更快通过；被驳回时应用详情里会显示原因，可以修改后重新提交。</div>
+        </details>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="dev-footer" id="devFooter"></footer>
+<script src="/dev/assets/dev.js?v=20261122c"></script>
+</body>
+</html>

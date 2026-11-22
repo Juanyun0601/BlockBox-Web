@@ -2,7 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import { config, ROOT_DIR } from './config.js';
-import { db, purgeExpiredOAuth, purgeExpiredSessions, now } from './db.js';
+import { db, purgeExpiredDevAuth, purgeExpiredOAuth, purgeExpiredSessions, now } from './db.js';
 import { purgeExpiredEmailCodes } from './lib/email-code.js';
 import {
   HttpError,
@@ -32,21 +32,28 @@ import registerFeedback from './routes/feedback.js';
 import registerContentTranslations from './routes/content-translations.js';
 import registerQuiz from './routes/quiz.js';
 import registerLobby from './routes/lobby.js';
+import registerPlayerStats from './routes/player-stats.js';
+import registerPlaytime from './routes/playtime.js';
 import registerGroups from './routes/groups.js';
 import registerHuman from './routes/human.js';
 import registerReleases from './routes/releases.js';
 import registerNotice from './routes/notice.js';
 import registerPoints from './routes/points.js';
+import registerMedals from './routes/medals.js';
+import registerActivity from './routes/activity.js';
 import registerPay from './routes/pay.js';
 import registerComments from './routes/comments.js';
 import registerOAuth from './routes/oauth.js';
+import registerDev from './routes/dev.js';
 import { isVerified } from './lib/human-check.js';
 import { isCrawlerUA } from './lib/crawler.js';
 import { renderCrawlerPage, renderSitemapXml } from './lib/ssr.js';
-import { initAnnouncements } from './lib/announcements.js';
+import { initAnnouncements, syncAnnouncementFile } from './lib/announcements.js';
+import { ensureActivityAnnouncement } from './lib/activity.js';
 import { handleReleaseFileRequest, initReleases } from './lib/releases.js';
 import { ensureAllSupportFriends, supportUserId } from './lib/support.js';
 import { ensureAllOfficialGroupMembers } from './lib/official-group.js';
+import { ensureOfficialDevPlatformApp } from './lib/dev.js';
 
 const VERSION = '0.1.0';
 
@@ -67,6 +74,7 @@ function createRouter() {
   const router = {
     get: (pattern, handler) => add('GET', pattern, handler),
     post: (pattern, handler) => add('POST', pattern, handler),
+    put: (pattern, handler) => add('PUT', pattern, handler),
     patch: (pattern, handler) => add('PATCH', pattern, handler),
     delete: (pattern, handler) => add('DELETE', pattern, handler),
     match(method, pathname) {
@@ -87,7 +95,7 @@ function createRouter() {
 }
 
 const router = createRouter();
-for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerContentTranslations, registerQuiz, registerLobby, registerHuman, registerReleases, registerNotice, registerPoints, registerPay, registerComments, registerOAuth]) {
+for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerOAuth, registerDev]) {
   register(router);
 }
 
@@ -127,10 +135,18 @@ function humanGateExempt(pathname) {
     pathname.startsWith('/api/human/') ||
     pathname === '/api/health' ||
     pathname.startsWith('/api/app/') ||
+    // 人数统计是启动器 / 官网定时上报和拉趋势用的公开接口，不带登录态，也不该被滑块拦住
+    pathname.startsWith('/api/player-stats/') ||
     // 支付方回调来自服务器而不是浏览器，过不了滑块，只能靠签名把关
     pathname === '/api/pay/notify' ||
     // 第三方登录：登录页和启动器要先拿到可选方式、设备码，授权回调也不能被滑块拦住
     pathname.startsWith('/api/auth/oauth/') ||
+    // 开发者平台：第三方服务器拿授权码换令牌、读资料、撤销、调能力接口，过不了滑块。
+    // 控制台接口与授权页仍走滑块，只有下面这几个给服务器 / SDK 用的口子放行。
+    pathname === '/api/dev/oauth/token' ||
+    pathname === '/api/dev/oauth/userinfo' ||
+    pathname === '/api/dev/oauth/revoke' ||
+    pathname.startsWith('/api/dev/v1/') ||
     // 注册页要先知道「要不要邮箱验证」才能画表单，这个接口只读、没有副作用
     pathname === '/api/auth/register/policy'
   );
@@ -156,7 +172,7 @@ function resolveCors(req, res) {
   res.setHeader('access-control-allow-origin', normalized);
   res.setHeader('access-control-allow-credentials', 'true');
   res.setHeader('vary', 'Origin');
-  res.setHeader('access-control-allow-methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+  res.setHeader('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
   res.setHeader('access-control-allow-headers', 'content-type');
 }
 
@@ -300,6 +316,8 @@ async function handle(req, res) {
   if (
     config.humanCheck.enabled &&
     !pathname.startsWith('/assets/') &&
+    // 开发者平台的样式 / 脚本同样不能拦，否则验证前的 302 会把 JS 当成 HTML 发出去
+    !pathname.startsWith('/dev/assets/') &&
     !pathname.startsWith('/oauth/') &&
     pathname !== '/verify.html' &&
     pathname !== '/robots.txt' &&
@@ -355,7 +373,10 @@ export function createServer() {
     handle(req, res).catch((error) => {
       if (res.writableEnded) return;
       if (error instanceof HttpError) {
-        sendJson(res, error.status, { error: error.message, code: error.code });
+        // 少数接口会带附加字段（如开发者平台的 capability_required 要带 capability），
+        // 统一放在 error.extra 里，这里一并写进 JSON，不改变原有 {error, code} 形状
+        const extra = error.extra && typeof error.extra === 'object' ? error.extra : null;
+        sendJson(res, error.status, { error: error.message, code: error.code, ...(extra || {}) });
         return;
       }
       console.error('[论坛] 未处理的错误：', error);
@@ -372,12 +393,28 @@ if (isMain) {
   ensureAllSupportFriends();
   // 官方全用户群 + 给所有老玩家补上成员关系（依赖官方客服账号已存在）
   ensureAllOfficialGroupMembers();
+  // 统一登录：确保「方块盒子开发者平台」trusted 应用存在（幂等，首次启动自动登记）
+  try {
+    const official = ensureOfficialDevPlatformApp();
+    if (official) {
+      console.log(
+        `[论坛] 开发者平台官方应用${official.created ? '已创建' : '已就绪'}：client_id=${official.app.client_id}`,
+      );
+    } else {
+      console.log('[论坛] 开发者平台官方应用待创建：还没有任何用户，注册出第一个账号后重启即会补上');
+    }
+  } catch (error) {
+    console.error('[论坛] 开发者平台官方应用初始化失败（不影响论坛启动）：', error.message);
+  }
   initAnnouncements();
+  // 活动上线时自动往首页公告栏补一条通知（只补一次，运营删掉后不会反复出现）
+  if (ensureActivityAnnouncement()) syncAnnouncementFile();
   initReleases();
   purgeExpiredSessions();
   purgeOldVisits();
   purgeExpiredEmailCodes();
   purgeExpiredOAuth();
+  purgeExpiredDevAuth();
   // 启动时先补一轮「到期未采纳」的有奖问答：停机期间到期的也照常结算，不会一直挂着
   settleDueQuestions();
 
@@ -410,6 +447,7 @@ if (isMain) {
     purgeOldVisits();
     purgeExpiredEmailCodes();
     purgeExpiredOAuth();
+    purgeExpiredDevAuth();
   }, 6 * 60 * 60 * 1000);
   timer.unref();
 

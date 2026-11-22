@@ -17,7 +17,15 @@ import { assertCanPost, isAdminRole, requireUser } from '../lib/auth.js';
 import { enforce } from '../lib/rate-limit.js';
 import { text } from '../lib/validate.js';
 import { commentOut } from '../lib/serialize.js';
-import { getThread, listComments, countComments, likedCommentIds, getComment } from '../lib/queries.js';
+import {
+  getThread,
+  listComments,
+  countComments,
+  likedCommentIds,
+  getComment,
+  invalidateHotRanking,
+  invalidateUserFeed,
+} from '../lib/queries.js';
 import { guardBannedWords } from '../lib/banned-words.js';
 import { notifyThreadComment } from '../lib/notify.js';
 
@@ -99,6 +107,10 @@ export default function register(router) {
       console.error('[论坛] 评论通知生成失败（不影响评论）：', error.message);
     }
 
+    // 评论数参与推流评分，评论内容也进这个人的兴趣画像
+    invalidateHotRanking();
+    invalidateUserFeed(user.id);
+
     const row = getComment(commentId);
     return { comment: commentOut({ ...row, liked: false }), thread_id: thread.id, total: countComments(thread.id) };
   });
@@ -147,6 +159,8 @@ export default function register(router) {
     db.prepare("UPDATE comment_reports SET status = 'ignored' WHERE comment_id = ? AND status = 'open'").run(
       comment.id,
     );
+    invalidateHotRanking();
+    invalidateUserFeed(comment.author_id);
     return { ok: true, total: countComments(comment.thread_id) };
   });
 

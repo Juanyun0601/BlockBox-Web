@@ -65,6 +65,26 @@ const cdnBaseValue = normalizeOrigin(env.CDN_BASE);
 /** 去掉结尾斜杠，空值保持空串 */
 const origin = (value) => String(value || '').trim().replace(/\/+$/, '');
 
+/**
+ * 登录回跳 allowlist：只认 origin（协议 + 域名 + 端口），
+ * 写成 https://skin.mcblockbox.top/ 也归一成 https://skin.mcblockbox.top。
+ */
+const allowOrigins = (value) =>
+  String(value || '')
+    .split(',')
+    .map((item) => item.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+    .map((item) => {
+      try {
+        const parsed = new URL(item);
+        if (!/^https?:$/.test(parsed.protocol)) return '';
+        return parsed.origin;
+      } catch {
+        return '';
+      }
+    })
+    .filter((item, index, list) => item && list.indexOf(item) === index);
+
 // 第三方登录（GitHub / LittleSkin OAuth 2.0）：
 // 没填客户端 ID / Secret 的应用视为未启用，登录页和启动器会自动隐藏对应入口。
 // 回调地址固定为 <对外地址>/oauth/callback/<github|littleskin>，需要在各平台应用后台原样登记。
@@ -130,6 +150,17 @@ export const config = {
     .split(',')
     .map((item) => item.trim().replace(/\/+$/, ''))
     .filter(Boolean),
+
+  // 登录回跳白名单：这些源站允许用绝对地址做 next（皮肤站 / 开发者平台统一登录）。
+  // 留空表示只接受站内相对路径，行为和以前完全一样。
+  loginNextAllow: allowOrigins(env.LOGIN_NEXT_ALLOW),
+
+  // 开发者平台官方应用（论坛统一登录的服务端凭据）：
+  // 启动时自动登记为 trusted 应用，secret 明文存 meta 表的 dev_platform_oauth_secret。
+  devPlatform: {
+    clientId: String(env.DEV_PLATFORM_CLIENT_ID || '').trim() || 'bbx_devplatformofficial00',
+    clientSecret: String(env.DEV_PLATFORM_CLIENT_SECRET || ''),
+  },
 
   sessionDays: num(env.SESSION_DAYS, 30),
   // 会话 Cookie 的域：留空 = 主机级（forum.mcblockbox.top 自己用）；

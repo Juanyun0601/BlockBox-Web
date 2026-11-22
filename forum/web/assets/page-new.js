@@ -70,7 +70,14 @@ BB.boot(async () => {
   const bountyInput = document.getElementById('bountyInput');
   const bountyHint = document.getElementById('bountyHint');
   const bountyPresets = document.getElementById('bountyPresets');
-  let mode = wanted === TUTORIAL_BOARD ? 'tutorial' : 'post';
+  // 活动页等入口可以直接用 ?mode=question / ?mode=tutorial 打开对应模式
+  const wantedMode = BB.param('mode');
+  let mode =
+    wanted === TUTORIAL_BOARD || wantedMode === 'tutorial'
+      ? 'tutorial'
+      : wantedMode === 'question'
+        ? 'question'
+        : 'post';
   let myPoints = null;
 
   // 悬赏快捷金额：点一下就填好，当前金额和按钮对应时按钮高亮
@@ -102,6 +109,7 @@ BB.boot(async () => {
     modeQuestion.setAttribute('aria-pressed', String(questionMode));
     boardField.classList.toggle('hidden', tutorialMode || questionMode);
     attachmentField.classList.toggle('hidden', !tutorialMode);
+    coverField.classList.toggle('hidden', !tutorialMode);
     tocPreviewField.classList.toggle('hidden', !tutorialMode);
     bountyField.classList.toggle('hidden', !questionMode);
     modeHint.textContent = tutorialMode
@@ -206,6 +214,64 @@ BB.boot(async () => {
     }
   });
 
+  // ---------------- 封面（教程模式） ----------------
+  // 只存图床回执：发布时把 upload_id 带上去，服务端记下缩略图地址，
+  // 板块瀑布流只加载这张小图（走 CDN），不占服务器出口流量。
+  const coverField = document.getElementById('coverField');
+  const coverPreview = document.getElementById('coverPreview');
+  const coverPick = document.getElementById('coverPick');
+  const coverClear = document.getElementById('coverClear');
+  const coverPicker = document.createElement('input');
+  coverPicker.type = 'file';
+  coverPicker.accept = 'image/png,image/jpeg,image/webp,image/gif';
+  coverPicker.hidden = true;
+  document.body.appendChild(coverPicker);
+  let cover = null; // { upload_id, url, thumb }
+  let coverUploading = false;
+
+  const renderCover = () => {
+    if (!cover) {
+      coverPreview.innerHTML = '<span class="muted small">还没选封面</span>';
+      coverClear.classList.add('hidden');
+      return;
+    }
+    coverPreview.innerHTML = `<img src="${BB.esc(BB.media(cover.thumb || cover.url))}" alt="封面预览">`;
+    coverClear.classList.remove('hidden');
+  };
+
+  coverPick.addEventListener('click', () => coverPicker.click());
+  coverClear.addEventListener('click', () => {
+    cover = null;
+    renderCover();
+  });
+  coverPicker.addEventListener('change', async () => {
+    const file = (coverPicker.files || [])[0];
+    coverPicker.value = '';
+    if (!file) return;
+    if (!/^image\//.test(file.type || '')) {
+      BB.toast('封面只支持图片', 'error');
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      BB.toast('封面图片别超过 4 MB，先压缩一下', 'error');
+      return;
+    }
+    coverUploading = true;
+    coverPick.disabled = true;
+    BB.toast('正在上传封面…');
+    try {
+      const uploaded = await BB.uploadImageInfo(file);
+      cover = { upload_id: uploaded.id, url: uploaded.url, thumb: uploaded.thumb || '' };
+      renderCover();
+      BB.toast('封面已就绪', 'ok');
+    } catch (error) {
+      BB.toast(error.message || '封面上传失败', 'error');
+    } finally {
+      coverUploading = false;
+      coverPick.disabled = false;
+    }
+  });
+
   // ---------------- 目录预览（教程模式） ----------------
   const tocPreview = document.getElementById('tocPreview');
   const updateTocPreview = () => {
@@ -307,6 +373,12 @@ BB.boot(async () => {
     submit.textContent = '发布中…';
     BB.showError(errorHost, '');
     commitTag();
+    if (mode === 'tutorial' && coverUploading) {
+      BB.showError(errorHost, '封面还在上传，等一下再发布');
+      submit.disabled = false;
+      submit.textContent = '发布';
+      return;
+    }
     try {
       const body =
         mode === 'tutorial'
@@ -317,6 +389,7 @@ BB.boot(async () => {
               tags,
               tutorial: true,
               attachment_ids: attachments.map((item) => item.upload_id),
+              ...(cover ? { cover_upload_id: cover.upload_id } : {}),
             }
           : mode === 'question'
             ? { title, content, tags, question: true, bounty }

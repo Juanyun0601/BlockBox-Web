@@ -155,7 +155,7 @@ function playersOf(row, playerRows) {
   return players;
 }
 
-function roomJson(row, viewer, playerRows) {
+export function roomJson(row, viewer, playerRows) {
   if (!row) return null;
   // playerRows 由列表接口一次性传入；单间接口自己查一次就够
   const rows = playerRows === undefined
@@ -289,8 +289,8 @@ function liveShare(token) {
   return row;
 }
 
-/** 把发布参数校验成可入库的字段 */
-function readPublishBody(body) {
+/** 把发布参数校验成可入库的字段（开发者平台 /api/dev/v1/lobby/rooms 也复用它） */
+export function readPublishBody(body) {
   const title = text(body.title, { field: '房间名', min: 2, max: 40 });
   const description = text(body.description, { field: '房间简介', max: 200, optional: true });
   const core = CORE_KEYS.includes(String(body.core)) ? String(body.core) : 'custom';

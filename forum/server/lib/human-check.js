@@ -1,9 +1,11 @@
 /**
  * 人机验证：滑块拼图。
  *
- * 服务端现场画一张风景图，抠出一个拼图形状的缺口，再单独切出那块拼图。
- * 用户把拼图拖到缺口上，前端回报「拼图左边的位置」，服务端跟正确答案比一下，
- * 差得不多就算过，并签发一个短期令牌（网页端放 Cookie，启动器放请求头）。
+ * 服务端现场画一张风景图：分层天空 → 日月 + 光柱 → 云团 → 远近山脊（带空气透视）
+ * → 水面倒影 / 草地 → 前景剪影，最后压一层暗角和胶片颗粒；再从画面里抠出一块
+ * 边缘抗锯齿的拼图，形状每道题都不一样。用户把拼图拖到缺口上，前端回报
+ * 「拼图左边的位置」，服务端跟正确答案比一下，差得不多就算过，并签发一个
+ * 短期令牌（网页端放 Cookie，启动器放请求头）。
  *
  * 图片全部由代码画出来，不依赖任何素材文件，也不调用第三方服务。
  */
@@ -15,11 +17,18 @@ import { encodePng } from './png.js';
 
 const CANVAS_W = 320;
 const CANVAS_H = 180;
-const PIECE_SIZE = 56;
-const TAB_RATIO = 0.23; // 凸起半径 / 拼图边长
 const TOLERANCE = 8; // 允许的横向误差（像素）
 const CHALLENGE_TTL_MS = 3 * 60 * 1000;
 const MAX_PENDING = 2000;
+
+/** 拼图边长范围：每道题在区间里随机，避免所有题都长一个样 */
+const PIECE_MIN = 52;
+const PIECE_MAX = 61;
+/** 凸起半径 / 拼图边长 的范围 */
+const TAB_MIN = 0.19;
+const TAB_MAX = 0.25;
+/** 形状遮罩的超采样倍数：3×3 让拼图边缘自带抗锯齿 */
+const SUPER_SAMPLE = 3;
 /** 人机验证令牌的 Cookie 名（启动器用 X-Human-Token 请求头传同一个值） */
 export const HUMAN_COOKIE = 'bbf_hv';
 
@@ -71,7 +80,7 @@ export function isVerified(cookies = {}, headers = {}) {
   return tokenValid(cookies[HUMAN_COOKIE]) || tokenValid(header);
 }
 
-// ---------------------------------------------------------------- 画布
+// ---------------------------------------------------------------- 画布与画笔
 
 function createCanvas(width, height) {
   return { width, height, data: new Float32Array(width * height * 4) };
@@ -85,6 +94,21 @@ function makeRandom(seed) {
   };
 }
 
+const clamp = (value, min, max) => (value < min ? min : value > max ? max : value);
+const clamp01 = (value) => (value <= 0 ? 0 : value >= 1 ? 1 : value);
+const lerp = (from, to, t) => from + (to - from) * t;
+const smoothstep = (edge0, edge1, value) => {
+  const t = clamp01((value - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+};
+const randRange = (rand, min, max) => min + rand() * (max - min);
+const randInt = (rand, min, max) => min + Math.floor(rand() * (max - min + 1));
+
+function mixColor(from, to, t) {
+  const k = clamp01(t);
+  return [lerp(from[0], to[0], k), lerp(from[1], to[1], k), lerp(from[2], to[2], k)];
+}
+
 function blendPixel(canvas, x, y, color, alpha) {
   if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height || alpha <= 0) return;
   const i = (y * canvas.width + x) * 4;
@@ -96,16 +120,28 @@ function blendPixel(canvas, x, y, color, alpha) {
   d[i + 3] = d[i + 3] * (1 - a) + 255 * a;
 }
 
-/** 柔光圆斑：越靠近圆心越亮，用来做太阳 / 光晕 / 散景 */
-function radialGlow(canvas, cx, cy, radius, color, strength) {
-  const minX = Math.max(0, Math.floor(cx - radius));
-  const maxX = Math.min(canvas.width - 1, Math.ceil(cx + radius));
-  const minY = Math.max(0, Math.floor(cy - radius));
-  const maxY = Math.min(canvas.height - 1, Math.ceil(cy + radius));
+/** 加色混合：光柱、水面碎光这种会「发光」的元素用它 */
+function addLight(canvas, x, y, color, strength) {
+  if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height || strength <= 0) return;
+  const i = (y * canvas.width + x) * 4;
+  const d = canvas.data;
+  const a = Math.min(1, strength);
+  d[i] += color[0] * a;
+  d[i + 1] += color[1] * a;
+  d[i + 2] += color[2] * a;
+  d[i + 3] = Math.min(255, d[i + 3] + 255 * a);
+}
+
+/** 椭圆柔光：太阳光晕、云团、散景都用它 */
+function glow(canvas, cx, cy, rx, ry, color, strength) {
+  const minX = Math.max(0, Math.floor(cx - rx));
+  const maxX = Math.min(canvas.width - 1, Math.ceil(cx + rx));
+  const minY = Math.max(0, Math.floor(cy - ry));
+  const maxY = Math.min(canvas.height - 1, Math.ceil(cy + ry));
   for (let y = minY; y <= maxY; y += 1) {
+    const dy = (y - cy) / ry;
     for (let x = minX; x <= maxX; x += 1) {
-      const dx = (x - cx) / radius;
-      const dy = (y - cy) / radius;
+      const dx = (x - cx) / rx;
       const dist = Math.sqrt(dx * dx + dy * dy);
       if (dist >= 1) continue;
       const falloff = (1 - dist) * (1 - dist);
@@ -114,7 +150,7 @@ function radialGlow(canvas, cx, cy, radius, color, strength) {
   }
 }
 
-/** 多边形填充（扫描线），山脊、地面都用它 */
+/** 多边形填充（扫描线），山脊、树、船都用它 */
 function fillPolygon(canvas, points, color, alpha = 1) {
   let minY = Infinity;
   let maxY = -Infinity;
@@ -142,6 +178,41 @@ function fillPolygon(canvas, points, color, alpha = 1) {
   }
 }
 
+/** 实心圆：树冠、鸟、芦苇穗 */
+function fillDisc(canvas, cx, cy, radius, color, alpha = 1) {
+  const minX = Math.max(0, Math.floor(cx - radius));
+  const maxX = Math.min(canvas.width - 1, Math.ceil(cx + radius));
+  const minY = Math.max(0, Math.floor(cy - radius));
+  const maxY = Math.min(canvas.height - 1, Math.ceil(cy + radius));
+  const r2 = radius * radius;
+  for (let y = minY; y <= maxY; y += 1) {
+    const dy = y - cy;
+    for (let x = minX; x <= maxX; x += 1) {
+      const dx = x - cx;
+      if (dx * dx + dy * dy <= r2) blendPixel(canvas, x, y, color, alpha);
+    }
+  }
+}
+
+/** 双线性取样（只取 RGB），水面倒影用 */
+function bilinearRgb(src, width, height, x, y, out) {
+  const fx = clamp(x, 0, width - 1.001);
+  const fy = clamp(y, 0, height - 1.001);
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const x1 = Math.min(width - 1, x0 + 1);
+  const y1 = Math.min(height - 1, y0 + 1);
+  const tx = fx - x0;
+  const ty = fy - y0;
+  const i00 = (y0 * width + x0) * 4;
+  const i10 = (y0 * width + x1) * 4;
+  const i01 = (y1 * width + x0) * 4;
+  const i11 = (y1 * width + x1) * 4;
+  out[0] = lerp(lerp(src[i00], src[i10], tx), lerp(src[i01], src[i11], tx), ty);
+  out[1] = lerp(lerp(src[i00 + 1], src[i10 + 1], tx), lerp(src[i01 + 1], src[i11 + 1], tx), ty);
+  out[2] = lerp(lerp(src[i00 + 2], src[i10 + 2], tx), lerp(src[i01 + 2], src[i11 + 2], tx), ty);
+}
+
 function toRgba(canvas) {
   const out = new Uint8Array(canvas.width * canvas.height * 4);
   for (let i = 0; i < out.length; i += 1) {
@@ -151,234 +222,863 @@ function toRgba(canvas) {
   return out;
 }
 
-// ---------------------------------------------------------------- 风景图
+// ---------------------------------------------------------------- 配色
 
-/** 几套配色：日出 / 晴天 / 黄昏 / 林间 / 夜色，每张验证码随机挑一套 */
+/**
+ * 七套配色，每张验证码随机挑一套：
+ * sky 是三条色标（天顶 → 地平线），ground / hills 从远到近，water 为空表示旱地。
+ * haze 用来做空气透视，silhouette 是前景剪影的颜色。
+ */
 const PALETTES = [
   {
-    sky: [[34, 52, 104], [248, 172, 126]],
-    sun: [255, 226, 168],
-    hills: [[84, 68, 106], [62, 50, 86], [40, 32, 60]],
-    ground: [[64, 52, 72], [40, 32, 48]],
+    // 晨雾湖泊
+    sky: [[36, 48, 96], [200, 146, 158], [252, 194, 142]],
+    glow: [255, 190, 140],
+    sun: [255, 240, 206],
+    haze: [204, 170, 176],
+    mist: 0.12,
+    hills: [[126, 106, 140], [94, 78, 116], [62, 52, 92], [38, 32, 62]],
+    ground: [[64, 54, 78], [30, 26, 44]],
+    water: { tint: [96, 92, 132], deep: [30, 30, 54] },
+    silhouette: [24, 20, 36],
+    stars: false,
   },
   {
-    sky: [[64, 136, 212], [192, 226, 246]],
-    sun: [255, 248, 220],
-    hills: [[104, 152, 126], [74, 120, 100], [50, 92, 78]],
-    ground: [[92, 126, 88], [58, 92, 62]],
+    // 晴日原野
+    sky: [[58, 122, 196], [146, 194, 232], [224, 240, 246]],
+    glow: [255, 244, 208],
+    sun: [255, 252, 232],
+    haze: [214, 232, 240],
+    mist: 0.08,
+    hills: [[120, 158, 132], [92, 132, 106], [66, 106, 84], [46, 82, 64]],
+    ground: [[104, 140, 92], [58, 92, 62]],
+    water: null,
+    silhouette: [28, 44, 38],
+    stars: false,
   },
   {
-    sky: [[54, 40, 92], [236, 138, 108]],
-    sun: [255, 208, 142],
-    hills: [[78, 58, 92], [56, 42, 70], [34, 26, 46]],
-    ground: [[68, 50, 62], [42, 30, 40]],
+    // 黄昏海湾
+    sky: [[44, 36, 84], [178, 82, 106], [244, 146, 92]],
+    glow: [255, 168, 108],
+    sun: [255, 214, 156],
+    haze: [226, 150, 128],
+    mist: 0.1,
+    hills: [[92, 64, 96], [68, 46, 76], [46, 32, 58], [28, 20, 38]],
+    ground: [[52, 38, 52], [24, 18, 30]],
+    water: { tint: [110, 78, 110], deep: [34, 26, 52] },
+    silhouette: [22, 16, 28],
+    stars: false,
   },
   {
-    sky: [[118, 172, 146], [216, 234, 200]],
-    sun: [248, 252, 218],
-    hills: [[80, 122, 92], [58, 96, 72], [38, 72, 56]],
-    ground: [[62, 96, 64], [40, 68, 46]],
+    // 林间晨雾
+    sky: [[92, 138, 122], [176, 208, 170], [226, 238, 202]],
+    glow: [244, 246, 206],
+    sun: [252, 250, 224],
+    haze: [198, 218, 192],
+    mist: 0.22,
+    hills: [[96, 140, 108], [72, 114, 88], [50, 90, 68], [34, 68, 52]],
+    ground: [[70, 104, 72], [40, 64, 48]],
+    water: null,
+    silhouette: [24, 38, 30],
+    stars: false,
   },
   {
-    sky: [[10, 18, 42], [46, 66, 102]],
-    sun: [236, 242, 255],
-    hills: [[28, 36, 62], [20, 26, 46], [12, 16, 32]],
-    ground: [[22, 28, 44], [12, 16, 26]],
+    // 星夜湖面
+    sky: [[6, 10, 22], [16, 26, 54], [34, 46, 80]],
+    glow: [140, 170, 220],
+    sun: [226, 236, 255],
+    haze: [58, 72, 108],
+    mist: 0.1,
+    hills: [[40, 52, 84], [28, 38, 66], [18, 26, 48], [10, 16, 32]],
+    ground: [[18, 24, 42], [8, 12, 24]],
+    water: { tint: [40, 54, 88], deep: [10, 16, 34] },
+    silhouette: [6, 8, 16],
+    stars: true,
+  },
+  {
+    // 雪山晴空
+    sky: [[96, 138, 186], [160, 196, 228], [220, 236, 244]],
+    glow: [240, 248, 255],
+    sun: [255, 255, 250],
+    sunGlow: 0.55,
+    haze: [212, 228, 240],
+    mist: 0.12,
+    hills: [[164, 188, 218], [126, 156, 194], [86, 120, 166], [50, 82, 126]],
+    ground: [[178, 192, 212], [96, 122, 156]],
+    water: null,
+    silhouette: [58, 72, 92],
+    stars: false,
+  },
+  {
+    // 晚霞花野
+    sky: [[62, 52, 108], [206, 118, 128], [250, 178, 120]],
+    glow: [255, 186, 128],
+    sun: [255, 232, 176],
+    haze: [232, 176, 156],
+    mist: 0.1,
+    hills: [[122, 92, 118], [96, 68, 96], [70, 48, 72], [44, 30, 48]],
+    ground: [[92, 62, 78], [46, 32, 44]],
+    water: null,
+    silhouette: [30, 20, 30],
+    stars: false,
   },
 ];
+
+// ---------------------------------------------------------------- 画风景
+
+function paintSky(canvas, palette, horizon) {
+  const { width } = canvas;
+  const stops = palette.sky;
+  const last = stops.length - 1;
+  for (let y = 0; y <= horizon; y += 1) {
+    const t = clamp01(y / Math.max(1, horizon)) * last;
+    const index = Math.min(last - 1, Math.floor(t));
+    const color = mixColor(stops[index], stops[index + 1], smoothstep(0, 1, t - index));
+    for (let x = 0; x < width; x += 1) {
+      // 横向一点点偏色，天空不至于像纯色渐变
+      const drift = Math.sin((x / width) * Math.PI) * 4.5;
+      blendPixel(
+        canvas,
+        x,
+        y,
+        [color[0] + drift * 0.8, color[1] + drift * 0.35, color[2] - drift * 0.35],
+        1,
+      );
+    }
+  }
+}
+
+function paintStars(canvas, horizon, rand) {
+  for (let i = 0; i < 120; i += 1) {
+    const x = Math.round(rand() * canvas.width);
+    const y = Math.round(rand() * horizon * 0.92);
+    const bright = 0.25 + Math.pow(rand(), 2) * 0.75;
+    blendPixel(canvas, x, y, [214, 226, 255], bright);
+    if (bright > 0.82) glow(canvas, x, y, 2.4, 2.4, [200, 216, 255], 0.3);
+  }
+  // 几颗特别亮的，带一点点十字光
+  for (let i = 0; i < 5; i += 1) {
+    const x = Math.round(rand() * canvas.width);
+    const y = Math.round(rand() * horizon * 0.8);
+    glow(canvas, x, y, 3.6, 3.6, [232, 240, 255], 0.5);
+  }
+}
+
+function paintSun(canvas, palette, sun) {
+  const glowScale = palette.sunGlow || 1;
+  glow(canvas, sun.x, sun.y, sun.r * 10, sun.r * 7.5, palette.glow, 0.13 * glowScale);
+  glow(canvas, sun.x, sun.y, sun.r * 3.4, sun.r * 3.4, palette.glow, 0.3 * glowScale);
+  for (let y = Math.floor(sun.y - sun.r - 2); y <= sun.y + sun.r + 2; y += 1) {
+    for (let x = Math.floor(sun.x - sun.r - 2); x <= sun.x + sun.r + 2; x += 1) {
+      const dist = Math.hypot(x - sun.x, y - sun.y);
+      const alpha = smoothstep(sun.r + 1.6, sun.r - 1.2, dist) * 0.95;
+      if (alpha > 0) blendPixel(canvas, x, y, palette.sun, alpha);
+    }
+  }
+}
+
+/** 从太阳射出去的光柱：角度方向的几条窄高斯叶瓣 */
+function paintRays(canvas, palette, sun, horizon, rand) {
+  const lobes = 3 + Math.floor(rand() * 3);
+  const phase = rand() * Math.PI * 2;
+  const sharp = 8 + rand() * 10;
+  const lut = new Float32Array(360);
+  for (let a = 0; a < 360; a += 1) {
+    const rad = (a * Math.PI) / 180;
+    let value = 0;
+    for (let k = 1; k <= lobes; k += 1) {
+      value += Math.pow(Math.max(0, Math.cos(rad * k + phase * k * 0.7)), sharp);
+    }
+    lut[a] = value / lobes;
+  }
+
+  const maxDist = Math.hypot(canvas.width, horizon) * 0.9;
+  const strength = (0.085 + rand() * 0.05) * (palette.sunGlow || 1);
+  for (let y = 0; y < horizon; y += 1) {
+    const dy = y - sun.y;
+    for (let x = 0; x < canvas.width; x += 1) {
+      const dx = x - sun.x;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < sun.r * 1.05) continue;
+      const angle = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+      const ray = lut[angle | 0];
+      if (ray < 0.03) continue;
+      const falloff = 1 - Math.min(1, dist / maxDist) * 0.7;
+      addLight(canvas, x, y, palette.sun, ray * falloff * strength);
+    }
+  }
+}
+
+/** 一朵云：一排椭圆柔光叠出来，底部压暗、顶部提亮 */
+function paintCloud(canvas, palette, sun, cx, cy, cw, ch, rand) {
+  const lit = sun
+    ? mixColor(palette.haze, palette.sun, 0.55)
+    : mixColor(palette.haze, [255, 255, 255], 0.55);
+  const shade = mixColor(palette.haze, [34, 40, 58], 0.42);
+  const puffs = Math.max(4, Math.round(cw / 13));
+  for (let p = 0; p < puffs; p += 1) {
+    const t = puffs === 1 ? 0.5 : p / (puffs - 1);
+    const hump = Math.sin(t * Math.PI);
+    const px = cx - cw / 2 + cw * t + randRange(rand, -5, 5);
+    const py = cy - hump * ch * 0.55 + randRange(rand, -2.5, 2.5);
+    const pr = ch * (0.55 + hump * 0.55) * randRange(rand, 0.85, 1.15);
+    glow(canvas, px, py + pr * 0.5, pr * 1.2, pr * 0.75, shade, 0.085);
+    glow(canvas, px, py - pr * 0.15, pr, pr * 0.8, lit, 0.1);
+  }
+}
+
+function paintClouds(canvas, palette, horizon, rand, sun) {
+  const count = randInt(rand, 3, 6);
+  for (let i = 0; i < count; i += 1) {
+    const cw = randRange(rand, 44, 126);
+    const cx = randRange(rand, -cw * 0.3, canvas.width + cw * 0.3);
+    const cy = randRange(rand, horizon * 0.1, horizon * 0.74);
+    const ch = randRange(rand, 9, 20);
+    paintCloud(canvas, palette, sun, cx, cy, cw, ch, rand);
+  }
+}
+
+/** 地平线附近的一层暖光，把天和地接起来 */
+function paintHorizonGlow(canvas, palette, horizon, sun, rand) {
+  const cx = sun ? sun.x : canvas.width * randRange(rand, 0.3, 0.7);
+  const glowScale = palette.sunGlow || 1;
+  glow(canvas, cx, horizon, canvas.width * 0.62, 24, palette.glow, 0.15 * glowScale);
+  glow(canvas, cx, horizon - 2, canvas.width * 0.28, 12, palette.glow, 0.13 * glowScale);
+}
+
+/** 地平线上的薄雾：把天地交界那条硬线糊一下，远景立刻有了空间感 */
+function paintFogBand(canvas, palette, horizon) {
+  const strength = palette.mist || 0.07;
+  glow(canvas, canvas.width * 0.5, horizon + 1, canvas.width * 0.85, 9, palette.haze, strength);
+  glow(
+    canvas,
+    canvas.width * 0.5,
+    horizon + 4,
+    canvas.width * 0.7,
+    5,
+    palette.haze,
+    strength * 0.6,
+  );
+}
+
+/** 远近四层山脊：越远越淡（空气透视），山脊上打一条受光的边 */
+function paintRidges(canvas, palette, horizon, rand, sun) {
+  const { width } = canvas;
+  const layers = palette.hills.length;
+  for (let layer = 0; layer < layers; layer += 1) {
+    const depth = layers === 1 ? 1 : layer / (layers - 1); // 0 远 → 1 近
+    const baseY = horizon - 16 + depth * 12 + randRange(rand, -5, 5);
+    const amp = lerp(24, 7, depth) * randRange(rand, 0.75, 1.2);
+    const f1 = randRange(rand, 0.004, 0.009);
+    const f2 = f1 * randRange(rand, 2.1, 3.4);
+    const f3 = f2 * randRange(rand, 1.7, 2.6);
+    const p1 = rand() * Math.PI * 2;
+    const p2 = rand() * Math.PI * 2;
+    const p3 = rand() * Math.PI * 2;
+
+    const ridge = [];
+    for (let x = -6; x <= width + 6; x += 1) {
+      const wave =
+        0.58 * Math.sin(x * f1 + p1) +
+        0.28 * Math.sin(x * f2 + p2) +
+        0.14 * Math.sin(x * f3 + p3);
+      ridge.push([x, clamp(baseY - amp * wave, horizon - 58, horizon - 1)]);
+    }
+
+    const color = mixColor(palette.hills[layer], palette.haze, 0.42 * (1 - depth));
+    fillPolygon(canvas, [...ridge, [width + 10, horizon + 3], [-10, horizon + 3]], color, 1);
+
+    if (sun) {
+      const rim = mixColor(color, palette.sun, 0.32);
+      for (const [x, y] of ridge) {
+        const py = Math.round(y);
+        blendPixel(canvas, x, py, rim, 0.4);
+        blendPixel(canvas, x, py - 1, rim, 0.16);
+      }
+    }
+  }
+}
+
+/** 一簇草：从地面往上画几根细草叶，比满屏随机短线自然 */
+function drawTuft(canvas, palette, x, y, rand) {
+  const blades = randInt(rand, 6, 12);
+  const dark = mixColor(palette.ground[1], palette.silhouette, 0.5);
+  const light = mixColor(palette.ground[0], [255, 255, 255], 0.2);
+  for (let i = 0; i < blades; i += 1) {
+    const bx = x + randRange(rand, -9, 9);
+    const bladeHeight = randRange(rand, 2.5, 8);
+    const lean = randRange(rand, -1.6, 1.6);
+    const color = rand() < 0.62 ? dark : light;
+    for (let s = 0; s < bladeHeight; s += 1) {
+      blendPixel(
+        canvas,
+        Math.round(bx + (lean * s) / Math.max(1, bladeHeight)),
+        Math.round(y - s),
+        color,
+        0.36,
+      );
+    }
+  }
+}
+
+/** 旱地：渐变 + 近处草坡 + 明暗起伏 + 几簇草 */
+function paintGround(canvas, palette, horizon, rand) {
+  const { width, height } = canvas;
+  for (let y = horizon; y < height; y += 1) {
+    const t = smoothstep(0, 1, (y - horizon) / Math.max(1, height - horizon));
+    const color = mixColor(palette.ground[0], palette.ground[1], t);
+    for (let x = 0; x < width; x += 1) {
+      const patch =
+        Math.sin(x * 0.045 + y * 0.03) * 3 + Math.sin(x * 0.012 - y * 0.05) * 4;
+      blendPixel(
+        canvas,
+        x,
+        y,
+        [color[0] + patch, color[1] + patch * 0.8, color[2] + patch * 0.6],
+        1,
+      );
+    }
+  }
+
+  // 近处的一道草坡：把画面从「一张纸」分成前后两层
+  const banks = randInt(rand, 1, 2);
+  for (let b = 0; b < banks; b += 1) {
+    const bankY = horizon + (height - horizon) * (0.32 + b * 0.24);
+    const amp = 3 + rand() * 5;
+    const frequency = 0.012 + rand() * 0.012;
+    const phase = rand() * Math.PI * 2;
+    const points = [];
+    for (let x = -6; x <= width + 6; x += 2) {
+      const wave = Math.sin(x * frequency + phase) + Math.sin(x * frequency * 3 + phase * 2) * 0.3;
+      points.push([x, bankY + wave * amp]);
+    }
+    points.push([width + 8, height + 2], [-8, height + 2]);
+    const tone = mixColor(palette.ground[1], palette.silhouette, 0.22 + b * 0.18);
+    fillPolygon(canvas, points, tone, 0.8);
+  }
+
+  // 地面起伏：几团大范围柔光，亮一块暗一块，免得地面前景平得像张纸
+  const patches = randInt(rand, 4, 7);
+  for (let i = 0; i < patches; i += 1) {
+    const light = rand() < 0.5;
+    const tone = light
+      ? mixColor(palette.ground[0], [255, 255, 255], 0.16)
+      : mixColor(palette.ground[1], palette.silhouette, 0.2);
+    glow(
+      canvas,
+      randRange(rand, -20, width + 20),
+      randRange(rand, horizon + 4, height),
+      randRange(rand, 40, 110),
+      randRange(rand, 8, 30),
+      tone,
+      randRange(rand, 0.1, 0.2),
+    );
+  }
+
+  // 草丛：几簇就够了，铺满会变成噪点
+  const clumps = randInt(rand, 7, 11);
+  for (let i = 0; i < clumps; i += 1) {
+    const y = horizon + (height - horizon) * (0.28 + rand() * 0.72);
+    drawTuft(canvas, palette, randRange(rand, 0, width), y, rand);
+  }
+}
+
+/** 水面：把地平线以上的画面镜像下来，加波纹扭曲和水色，再撒一把太阳碎光 */
+function paintWater(canvas, palette, horizon, sun, rand) {
+  const { width, height } = canvas;
+  const snapshotHeight = horizon + 1;
+  const snapshot = new Float32Array(width * snapshotHeight * 4);
+  snapshot.set(canvas.data.subarray(0, snapshot.length));
+
+  const phase = rand() * Math.PI * 2;
+  const tint = palette.water.tint;
+  const deep = palette.water.deep;
+  const sampled = new Float32Array(3);
+
+  for (let y = horizon + 1; y < height; y += 1) {
+    const k = (y - horizon) / Math.max(1, height - horizon);
+    const mirrorY = Math.max(0, horizon - (y - horizon) * 0.92);
+    for (let x = 0; x < width; x += 1) {
+      const ripple =
+        Math.sin(y * 0.55 + phase + x * 0.013) * (0.8 + k * 3.6) +
+        Math.sin(y * 1.7 + phase * 2.2 + x * 0.004) * (0.3 + k * 1.2);
+      bilinearRgb(snapshot, width, snapshotHeight, x + ripple, mirrorY, sampled);
+
+      const mixTint = 0.16 + k * 0.46;
+      let r = lerp(sampled[0], tint[0], mixTint);
+      let g = lerp(sampled[1], tint[1], mixTint);
+      let b = lerp(sampled[2], tint[2], mixTint);
+      const dark = k * k * 0.42;
+      r = lerp(r, deep[0], dark);
+      g = lerp(g, deep[1], dark);
+      b = lerp(b, deep[2], dark);
+
+      // 横向的明暗水纹
+      const streak = (Math.sin(y * 2.3 + phase * 3 + x * 0.02) * 0.5 + 0.5) * (1 - k) * 5;
+      blendPixel(canvas, x, y, [r + streak, g + streak, b + streak], 1);
+    }
+  }
+
+  // 太阳在水面拉出的那一列碎光
+  if (sun) {
+    for (let i = 0; i < 52; i += 1) {
+      const t = rand();
+      const sy = Math.round(horizon + 2 + t * Math.max(1, height - horizon - 3));
+      const k = (sy - horizon) / Math.max(1, height - horizon);
+      const spread = 6 + k * 46;
+      const sx = Math.round(sun.x + randRange(rand, -spread, spread));
+      const length = 1 + rand() * (4 + k * 6);
+      const alpha = (1 - k * 0.55) * randRange(rand, 0.25, 0.6);
+      for (let d = 0; d < length; d += 1) {
+        blendPixel(canvas, sx + d, sy, palette.sun, alpha);
+      }
+    }
+  }
+}
+
+function drawBird(canvas, x, y, scale, color, alpha) {
+  const half = Math.max(2, Math.round(scale));
+  for (let i = -half; i <= half; i += 1) {
+    const t = Math.abs(i) / half;
+    const py = Math.round(y - (1 - t) * scale * 1.2);
+    blendPixel(canvas, Math.round(x + i), py, color, alpha);
+  }
+}
+
+function drawBoat(canvas, x, waterY, color, scale) {
+  const halfW = 7 * scale;
+  fillPolygon(
+    canvas,
+    [
+      [x - halfW, waterY],
+      [x + halfW, waterY],
+      [x + halfW * 0.65, waterY + 1.8 * scale],
+      [x - halfW * 0.65, waterY + 1.8 * scale],
+    ],
+    color,
+    0.95,
+  );
+  // 桅杆
+  for (let y = Math.round(waterY - 9 * scale); y < waterY; y += 1) {
+    blendPixel(canvas, Math.round(x + 1), y, color, 0.9);
+  }
+  // 帆
+  fillPolygon(
+    canvas,
+    [
+      [x + 1, waterY - 9 * scale],
+      [x + 1 + 4.6 * scale, waterY - 1],
+      [x + 1, waterY - 1],
+    ],
+    color,
+    0.9,
+  );
+  // 水面倒影：几道断开的横线
+  for (let i = 0; i < 5; i += 1) {
+    const ry = Math.round(waterY + 1.5 * scale + i * 1.4);
+    const half = halfW * (1 - i * 0.12);
+    for (let dx = -half; dx <= half; dx += 2) {
+      blendPixel(canvas, Math.round(x + dx), ry, color, 0.18 - i * 0.025);
+    }
+  }
+}
+
+function drawTree(canvas, x, baseY, height, color, conifer, rand) {
+  const trunkW = Math.max(1, height * 0.045);
+  fillPolygon(
+    canvas,
+    [
+      [x - trunkW, baseY + 2],
+      [x + trunkW, baseY + 2],
+      [x + trunkW * 0.7, baseY - height * 0.5],
+      [x - trunkW * 0.7, baseY - height * 0.5],
+    ],
+    color,
+    0.95,
+  );
+
+  if (conifer) {
+    const tiers = 3 + Math.floor(rand() * 2);
+    for (let t = 0; t < tiers; t += 1) {
+      const spread = height * (0.34 - t * 0.085) * randRange(rand, 0.9, 1.1);
+      const tierY = baseY - height * (0.32 + t * 0.2);
+      fillPolygon(
+        canvas,
+        [
+          [x - spread, tierY + height * 0.22],
+          [x + spread, tierY + height * 0.22],
+          [x, tierY - height * 0.14],
+        ],
+        color,
+        0.95,
+      );
+    }
+    return;
+  }
+
+  const blobs = 4 + Math.floor(rand() * 3);
+  for (let b = 0; b < blobs; b += 1) {
+    fillDisc(
+      canvas,
+      x + randRange(rand, -height * 0.22, height * 0.22),
+      baseY - height * randRange(rand, 0.55, 0.85),
+      height * randRange(rand, 0.16, 0.26),
+      color,
+      0.9,
+    );
+  }
+}
+
+function drawReeds(canvas, baseX, baseY, color, rand) {
+  const stems = randInt(rand, 5, 9);
+  for (let i = 0; i < stems; i += 1) {
+    const x0 = baseX + randRange(rand, -10, 10);
+    const height = randRange(rand, 24, 54);
+    const bend = randRange(rand, -7, 7);
+    const tipX = x0 + bend;
+    const tipY = baseY - height;
+    const controlX = x0 + bend * 0.25;
+    const controlY = baseY - height * 0.55;
+    for (let s = 0; s <= 1.0001; s += 0.02) {
+      const inv = 1 - s;
+      const x = inv * inv * x0 + 2 * inv * s * controlX + s * s * tipX;
+      const y = inv * inv * baseY + 2 * inv * s * controlY + s * s * tipY;
+      blendPixel(canvas, Math.round(x), Math.round(y), color, 0.9);
+    }
+    if (rand() < 0.55) fillDisc(canvas, tipX, tipY, 1.6 + rand() * 1.2, color, 0.85);
+  }
+}
+
+function drawGrassBand(canvas, color, rand) {
+  const { width, height } = canvas;
+  for (let i = 0; i < 90; i += 1) {
+    const x = rand() * width;
+    const bladeHeight = randRange(rand, 4, 13);
+    const lean = randRange(rand, -2.5, 2.5);
+    for (let s = 0; s < bladeHeight; s += 1) {
+      blendPixel(
+        canvas,
+        Math.round(x + (lean * s) / Math.max(1, bladeHeight)),
+        Math.round(height - s),
+        color,
+        0.55,
+      );
+    }
+  }
+}
+
+/** 前景剪影：飞鸟是氛围，树 / 船 / 芦苇是近处的参照物，让拼图边上有点东西可看 */
+function paintSilhouette(canvas, palette, horizon, rand) {
+  const { width, height } = canvas;
+  const color = palette.silhouette;
+
+  const birds = randInt(rand, 2, 5);
+  for (let i = 0; i < birds; i += 1) {
+    drawBird(
+      canvas,
+      randRange(rand, 20, width - 20),
+      randRange(rand, horizon * 0.12, horizon * 0.6),
+      randRange(rand, 2.2, 4.2),
+      color,
+      0.5,
+    );
+  }
+
+  if (palette.water) {
+    if (rand() < 0.65) {
+      drawBoat(
+        canvas,
+        randRange(rand, width * 0.12, width * 0.88),
+        horizon + randRange(rand, 4, 14),
+        color,
+        randRange(rand, 0.85, 1.4),
+      );
+    }
+    const clumps = randInt(rand, 2, 4);
+    for (let c = 0; c < clumps; c += 1) {
+      const left = rand() < 0.5;
+      drawReeds(
+        canvas,
+        left ? randRange(rand, -4, width * 0.2) : randRange(rand, width * 0.8, width + 4),
+        height + 2,
+        color,
+        rand,
+      );
+    }
+    return;
+  }
+
+  const trees = randInt(rand, 3, 6);
+  for (let i = 0; i < trees; i += 1) {
+    const left = rand() < 0.5;
+    drawTree(
+      canvas,
+      left ? randRange(rand, -6, width * 0.4) : randRange(rand, width * 0.6, width + 6),
+      height + randRange(rand, 0, 6),
+      randRange(rand, 20, 44),
+      color,
+      rand() < 0.55,
+      rand,
+    );
+  }
+  drawGrassBand(canvas, color, rand);
+}
+
+/** 收尾：暗角 + 胶片颗粒，顺便把渐变的色带磨掉 */
+function paintPost(canvas, rand) {
+  const { width, height, data } = canvas;
+  const cx = width * 0.5;
+  const cy = height * 0.52;
+  for (let y = 0; y < height; y += 1) {
+    const ny = (y - cy) / (height * 0.66);
+    for (let x = 0; x < width; x += 1) {
+      const nx = (x - cx) / (width * 0.64);
+      const radius = Math.sqrt(nx * nx + ny * ny);
+      const vignette = 1 - 0.3 * smoothstep(0.55, 1.4, radius);
+      const i = (y * width + x) * 4;
+      const luma = clamp01((data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) / 255);
+      const amp = 0.8 + 1.1 * (1 - Math.abs(luma - 0.5) * 2);
+      // 三个通道共用一颗噪点：更像胶片颗粒，png 也压得动
+      const noise = (rand() - 0.5) * 2 * amp;
+      data[i] = data[i] * vignette + noise;
+      data[i + 1] = data[i + 1] * vignette + noise;
+      data[i + 2] = data[i + 2] * vignette + noise;
+    }
+  }
+}
 
 function paintScene(canvas, rand) {
   const palette = PALETTES[Math.floor(rand() * PALETTES.length) % PALETTES.length];
   const { width, height } = canvas;
-  const horizon = Math.round(height * (0.52 + rand() * 0.1));
+  const horizon = Math.round(height * (0.5 + rand() * 0.1));
 
-  // 天空：竖直渐变 + 一点点横向偏色，看着不那么像纯色块
-  for (let y = 0; y < height; y += 1) {
-    const t = Math.min(1, y / Math.max(1, horizon));
-    const color = [
-      palette.sky[0][0] + (palette.sky[1][0] - palette.sky[0][0]) * t,
-      palette.sky[0][1] + (palette.sky[1][1] - palette.sky[0][1]) * t,
-      palette.sky[0][2] + (palette.sky[1][2] - palette.sky[0][2]) * t,
-    ];
-    for (let x = 0; x < width; x += 1) {
-      const shift = Math.sin((x / width) * Math.PI) * 6;
-      blendPixel(canvas, x, y, [color[0] + shift, color[1] + shift, color[2] + shift], 1);
-    }
+  paintSky(canvas, palette, horizon);
+
+  const sun = palette.sun
+    ? {
+        x: width * (0.14 + rand() * 0.72),
+        y: horizon * (0.18 + rand() * 0.42),
+        r: 8 + rand() * 5,
+      }
+    : null;
+
+  if (palette.stars) paintStars(canvas, horizon, rand);
+  if (sun) {
+    paintSun(canvas, palette, sun);
+    paintRays(canvas, palette, sun, horizon, rand);
   }
-
-  // 太阳 / 月亮：一团光晕，外面再罩一层更大更淡的
-  const sunX = Math.round(width * (0.15 + rand() * 0.7));
-  const sunY = Math.round(horizon * (0.2 + rand() * 0.45));
-  radialGlow(canvas, sunX, sunY, 64, palette.sun, 0.34);
-  radialGlow(canvas, sunX, sunY, 22, palette.sun, 0.9);
-
-  // 云：几条横向拉长的柔光，随机散布在地平线以上
-  const clouds = 2 + Math.floor(rand() * 3);
-  for (let i = 0; i < clouds; i += 1) {
-    const cx = rand() * width;
-    const cy = rand() * horizon * 0.85;
-    const radius = 26 + rand() * 40;
-    radialGlow(canvas, cx, cy, radius, [255, 255, 255], 0.16 + rand() * 0.12);
-  }
-
-  // 远近三层山脊：越靠前越暗、起伏越小
-  for (let layer = 0; layer < palette.hills.length; layer += 1) {
-    const baseY = horizon - (palette.hills.length - 1 - layer) * 14;
-    const roughness = 34 - layer * 8;
-    const steps = 4 + Math.floor(rand() * 4);
-    const ridge = [];
-    for (let i = 0; i <= steps; i += 1) {
-      const x = (width / steps) * i;
-      const y = baseY - rand() * roughness - (i % 2 === 0 ? roughness * 0.35 : 0);
-      ridge.push([x, y]);
-    }
-    fillPolygon(
-      canvas,
-      [...ridge, [width + 8, height + 8], [-8, height + 8]],
-      palette.hills[layer],
-      1,
-    );
-  }
-
-  // 地面：地平线往下压暗，让底部比天空更沉
-  const groundTop = horizon + 6;
-  for (let y = groundTop; y < height; y += 1) {
-    const t = (y - groundTop) / Math.max(1, height - groundTop);
-    const color = [
-      palette.ground[0][0] + (palette.ground[1][0] - palette.ground[0][0]) * t,
-      palette.ground[0][1] + (palette.ground[1][1] - palette.ground[0][1]) * t,
-      palette.ground[0][2] + (palette.ground[1][2] - palette.ground[0][2]) * t,
-    ];
-    const wobble = Math.sin((y / height) * 9) * 3;
-    for (let x = 0; x < width; x += 1) {
-      blendPixel(canvas, x, y, [color[0] + wobble, color[1] + wobble, color[2] + wobble], 1);
-    }
-  }
-
-  // 散景光点：给画面加点细节，拼图切下来才有东西可看
-  const blobs = 5 + Math.floor(rand() * 5);
-  for (let i = 0; i < blobs; i += 1) {
-    const color = palette.sun.map((value) => Math.min(255, value * (0.8 + rand() * 0.4)));
-    radialGlow(canvas, rand() * width, rand() * height, 8 + rand() * 26, color, 0.2 + rand() * 0.3);
-  }
-
-  // 轻噪点：让纯渐变别太平，幅度压小一点，PNG 才不会大得离谱
-  for (let i = 0; i < canvas.data.length; i += 4) {
-    const noise = (rand() - 0.5) * 3;
-    canvas.data[i] += noise;
-    canvas.data[i + 1] += noise;
-    canvas.data[i + 2] += noise;
-  }
+  paintClouds(canvas, palette, horizon, rand, sun);
+  paintHorizonGlow(canvas, palette, horizon, sun, rand);
+  paintRidges(canvas, palette, horizon, rand, sun);
+  if (palette.water) paintWater(canvas, palette, horizon, sun, rand);
+  else paintGround(canvas, palette, horizon, rand);
+  paintFogBand(canvas, palette, horizon);
+  paintSilhouette(canvas, palette, horizon, rand);
+  paintPost(canvas, rand);
 }
 
 // ---------------------------------------------------------------- 拼图
 
-/** 拼图形状：圆角方块 + 右边一个凸起 + 上边一个凹槽 */
-function buildMask() {
-  const size = PIECE_SIZE;
-  const radius = size * TAB_RATIO;
+/**
+ * 拼图形状：圆角方块 + 一侧凸起（随机左 / 右）+ 上 / 下最多一个凹槽，
+ * 每道题的形状都不一样。遮罩按 3×3 超采样记录「覆盖率」，边缘落在像素
+ * 中间时是半透明的，拼图和缺口都不再有锯齿毛边。
+ */
+function shapeContains(shape, u, v) {
+  const { size, radius, corner, tabSide, notchSide, socketRadius } = shape;
+
+  let inside = false;
+  if (u >= 0 && u < size && v >= 0 && v < size) {
+    const cu = clamp(u, corner, size - corner);
+    const cv = clamp(v, corner, size - corner);
+    const dx = u - cu;
+    const dy = v - cv;
+    inside = dx * dx + dy * dy <= corner * corner + 0.001;
+  }
+
+  // 一侧凸起
+  const tabX = tabSide > 0 ? size : 0;
+  const tabDx = u - tabX;
+  const tabDy = v - size / 2;
+  if (!inside && tabDx * tabDx + tabDy * tabDy <= radius * radius) inside = true;
+
+  // 上 / 下凹槽：半径比凸起小一点，方块本体才不会缺太多
+  if (inside && notchSide !== 0) {
+    const dx = u - size / 2;
+    const dy = v - (notchSide === 1 ? 0 : size);
+    if (dx * dx + dy * dy <= socketRadius * socketRadius) inside = false;
+  }
+
+  return inside;
+}
+
+function buildShape(rand) {
+  const size = randInt(rand, PIECE_MIN, PIECE_MAX);
+  const radius = size * randRange(rand, TAB_MIN, TAB_MAX);
   const pad = Math.ceil(radius) + 3;
   const span = size + pad * 2;
-  const mask = new Uint8Array(span * span);
-  const corner = size * 0.16;
+  const roll = rand();
+  const shape = {
+    size,
+    radius,
+    pad,
+    span,
+    corner: size * 0.16,
+    tabSide: rand() < 0.5 ? -1 : 1,
+    // 0 没有凹槽；1 在上边；2 在下边
+    notchSide: roll < 0.4 ? 1 : roll < 0.78 ? 2 : 0,
+    socketRadius: radius * 0.88,
+  };
 
+  const coverage = new Float32Array(span * span);
+  const step = 1 / SUPER_SAMPLE;
+  const samples = SUPER_SAMPLE * SUPER_SAMPLE;
   for (let y = 0; y < span; y += 1) {
     for (let x = 0; x < span; x += 1) {
-      const u = x - pad;
-      const v = y - pad;
-      let inside = false;
-
-      // 圆角矩形本体
-      if (u >= 0 && u < size && v >= 0 && v < size) {
-        const cx = Math.min(Math.max(u, corner), size - corner);
-        const cy = Math.min(Math.max(v, corner), size - corner);
-        const dx = u - cx;
-        const dy = v - cy;
-        inside = dx * dx + dy * dy <= corner * corner + 0.01;
+      let hits = 0;
+      for (let sy = 0; sy < SUPER_SAMPLE; sy += 1) {
+        for (let sx = 0; sx < SUPER_SAMPLE; sx += 1) {
+          const u = x - pad + (sx + 0.5) * step;
+          const v = y - pad + (sy + 0.5) * step;
+          if (shapeContains(shape, u, v)) hits += 1;
+        }
       }
-      // 右侧凸起
-      if (!inside) {
-        const dx = u - size;
-        const dy = v - size / 2;
-        inside = dx * dx + dy * dy <= radius * radius;
-      }
-      // 顶部凹槽（挖掉一块）
-      if (inside) {
-        const dx = u - size / 2;
-        const dy = v;
-        if (dx * dx + dy * dy <= radius * radius) inside = false;
-      }
-      mask[y * span + x] = inside ? 1 : 0;
+      coverage[y * span + x] = hits / samples;
     }
   }
-  return { mask, span, pad, size };
+  shape.coverage = coverage;
+
+  // 遮罩相对「方块左上角」的实际外接范围（凸起会伸到方块外面）
+  shape.ext = {
+    left: shape.tabSide < 0 ? -radius : 0,
+    right: size + (shape.tabSide > 0 ? radius : 0),
+    top: shape.notchSide === 1 ? -shape.socketRadius : 0,
+    bottom: size + (shape.notchSide === 2 ? shape.socketRadius : 0),
+  };
+  return shape;
+}
+
+const coverageAt = (coverage, span) => (x, y) =>
+  x < 0 || y < 0 || x >= span || y >= span ? 0 : coverage[y * span + x];
+
+/** 两次可分离的 3×3 模糊，拿来算柔和的投影 */
+function blurCoverage(coverage, span) {
+  const current = Float32Array.from(coverage);
+  const temp = new Float32Array(current.length);
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let y = 0; y < span; y += 1) {
+      for (let x = 0; x < span; x += 1) {
+        temp[y * span + x] =
+          (current[y * span + Math.max(0, x - 1)] +
+            current[y * span + x] +
+            current[y * span + Math.min(span - 1, x + 1)]) /
+          3;
+      }
+    }
+    for (let y = 0; y < span; y += 1) {
+      const top = Math.max(0, y - 1);
+      const bottom = Math.min(span - 1, y + 1);
+      for (let x = 0; x < span; x += 1) {
+        current[y * span + x] =
+          (temp[top * span + x] + temp[y * span + x] + temp[bottom * span + x]) / 3;
+      }
+    }
+  }
+  return current;
 }
 
 /** 在画布上抠掉一块：压暗 + 偏冷，看着像被挖走 */
 function punchHole(canvas, shape, holeX, holeY) {
-  const { mask, span, pad } = shape;
+  const { span, pad, coverage } = shape;
+  const covAt = coverageAt(coverage, span);
+  const d = canvas.data;
+
   for (let y = 0; y < span; y += 1) {
     for (let x = 0; x < span; x += 1) {
-      if (!mask[y * span + x]) continue;
+      const cov = coverage[y * span + x];
+      if (cov <= 0.004) continue;
       const px = holeX + x - pad;
       const py = holeY + y - pad;
       if (px < 0 || py < 0 || px >= canvas.width || py >= canvas.height) continue;
       const i = (py * canvas.width + px) * 4;
-      const d = canvas.data;
-      d[i] = d[i] * 0.34 + 12;
-      d[i + 1] = d[i + 1] * 0.38 + 18;
-      d[i + 2] = d[i + 2] * 0.46 + 30;
+      // 压暗系数和 scripts/smoke.js、tests/human_check_probe.cpp 里的解题公式一致
+      d[i] = lerp(d[i], d[i] * 0.34 + 12, cov);
+      d[i + 1] = lerp(d[i + 1], d[i + 1] * 0.38 + 18, cov);
+      d[i + 2] = lerp(d[i + 2], d[i + 2] * 0.46 + 30, cov);
     }
   }
 
   // 缺口边缘描一圈浅色：夜景那种很暗的画面里，只压暗的话人眼几乎找不到缺口
-  const at = (x, y) => (x < 0 || y < 0 || x >= span || y >= span ? 0 : mask[y * span + x]);
   for (let y = 0; y < span; y += 1) {
     for (let x = 0; x < span; x += 1) {
-      if (!mask[y * span + x]) continue;
+      const cov = coverage[y * span + x];
+      if (cov <= 0.2) continue;
       const boundary =
-        at(x - 1, y) === 0 || at(x + 1, y) === 0 || at(x, y - 1) === 0 || at(x, y + 1) === 0;
+        covAt(x - 1, y) < 0.2 ||
+        covAt(x + 1, y) < 0.2 ||
+        covAt(x, y - 1) < 0.2 ||
+        covAt(x, y + 1) < 0.2;
       if (!boundary) continue;
-      blendPixel(canvas, holeX + x - pad, holeY + y - pad, [236, 240, 248], 0.42);
+      blendPixel(
+        canvas,
+        holeX + x - pad,
+        holeY + y - pad,
+        [234, 240, 250],
+        0.4 * cov,
+      );
     }
   }
 }
 
-/** 从缺口处把拼图切下来，带一圈浅色描边和一点投影 */
+/** 从缺口处把拼图切下来，边缘带抗锯齿和一圈浅色描边，外面再垫一层柔和投影 */
 function extractPiece(canvas, shape, holeX, holeY) {
-  const { mask, span, pad } = shape;
-  const out = new Uint8Array(span * span * 4);
+  const { span, pad, coverage } = shape;
+  const covAt = coverageAt(coverage, span);
+  const shadow = blurCoverage(coverage, span);
   const d = canvas.data;
-
-  const at = (x, y) => (x < 0 || y < 0 || x >= span || y >= span ? 0 : mask[y * span + x]);
+  const out = new Uint8Array(span * span * 4);
 
   for (let y = 0; y < span; y += 1) {
     for (let x = 0; x < span; x += 1) {
-      if (!mask[y * span + x]) continue;
-      const px = Math.min(canvas.width - 1, Math.max(0, holeX + x - pad));
-      const py = Math.min(canvas.height - 1, Math.max(0, holeY + y - pad));
-      const src = (py * canvas.width + px) * 4;
-      const i = (y * span + x) * 4;
+      const cov = coverage[y * span + x];
+      const shadowAlpha =
+        x >= 2 && y >= 3 ? clamp01(shadow[(y - 3) * span + (x - 2)] * 0.62) : 0;
+      const alpha = cov + shadowAlpha * (1 - cov);
+      if (alpha <= 0.004) continue;
 
-      // 投影：往右下错开几个像素，压在背景上不显得贴纸一样平
-      const shadowX = x + 2;
-      const shadowY = y + 3;
-      if (at(shadowX, shadowY) === 0) {
-        const s = (shadowY * span + shadowX) * 4;
-        if (out[s + 3] === 0) {
-          out[s] = 8;
-          out[s + 1] = 10;
-          out[s + 2] = 12;
-          out[s + 3] = 96;
-        }
+      const i = (y * span + x) * 4;
+      let r = 10;
+      let g = 12;
+      let b = 16;
+
+      if (cov > 0) {
+        const px = clamp(holeX + x - pad, 0, canvas.width - 1);
+        const py = clamp(holeY + y - pad, 0, canvas.height - 1);
+        const src = (py * canvas.width + px) * 4;
+
+        // 边缘一圈提亮，让拼图从背景里跳出来
+        const rim =
+          cov > 0.45 &&
+          (covAt(x - 1, y) < 0.45 ||
+            covAt(x + 1, y) < 0.45 ||
+            covAt(x, y - 1) < 0.45 ||
+            covAt(x, y + 1) < 0.45);
+        const mix = rim ? 0.5 : 0;
+
+        // 拼图色压在投影色上面（直通 alpha 的正确合成）
+        const sr = d[src] * (1 - mix) + 255 * mix;
+        const sg = d[src + 1] * (1 - mix) + 255 * mix;
+        const sb = d[src + 2] * (1 - mix) + 255 * mix;
+        const base = shadowAlpha * (1 - cov);
+        r = cov * sr + base * r;
+        g = cov * sg + base * g;
+        b = cov * sb + base * b;
       }
 
-      const edge = at(x - 1, y) === 0 || at(x + 1, y) === 0 || at(x, y - 1) === 0 || at(x, y + 1) === 0;
-      const mix = edge ? 0.62 : 0;
-      out[i] = d[src] * (1 - mix) + 255 * mix;
-      out[i + 1] = d[src + 1] * (1 - mix) + 255 * mix;
-      out[i + 2] = d[src + 2] * (1 - mix) + 255 * mix;
-      out[i + 3] = 255;
+      out[i] = clamp(Math.round(r / alpha), 0, 255);
+      out[i + 1] = clamp(Math.round(g / alpha), 0, 255);
+      out[i + 2] = clamp(Math.round(b / alpha), 0, 255);
+      out[i + 3] = Math.round(clamp01(alpha) * 255);
     }
   }
   return out;
@@ -413,25 +1113,30 @@ export function issueChallenge() {
   const canvas = createCanvas(CANVAS_W, CANVAS_H);
   paintScene(canvas, rand);
 
-  const shape = buildMask();
-  // 缺口位置：横向别贴着左边（贴边一眼就能猜出来），但整块拼图要能塞进画面
-  const minX = Math.round(shape.size * 0.9);
-  const maxX = CANVAS_W - shape.size - shape.pad;
+  const shape = buildShape(rand);
+
+  // 缺口位置：横向要离左边够远，拼图停在起点时才不会挡住缺口；
+  // 同时保证凸起 / 凹槽都还在画面里
+  const minX = Math.ceil(Math.max(shape.size * 0.9, shape.span + 6, 2 - shape.ext.left));
+  const maxX = Math.floor(CANVAS_W - 2 - shape.ext.right);
   const holeX = Math.round(minX + rand() * Math.max(1, maxX - minX));
-  // 纵向留出整块拼图，上下都不越界
-  const holeY = Math.round(
-    shape.pad + 2 + rand() * Math.max(1, CANVAS_H - shape.span - 4),
-  );
+
+  // 纵向留出整块拼图，上下都不越界（top = holeY - pad 不为负）
+  const minY = shape.pad;
+  const maxY = Math.floor(CANVAS_H - 2 - shape.ext.bottom);
+  const holeY = Math.round(minY + rand() * Math.max(1, maxY - minY));
 
   // 先把拼图从原图上切下来（切的是没抠洞的画面），再在背景上挖洞
   const pieceData = extractPiece(canvas, shape, holeX, holeY);
   punchHole(canvas, shape, holeX, holeY);
 
-  const bgPng = encodePng({ width: CANVAS_W, height: CANVAS_H, data: toRgba(canvas) });
+  // 验证码图片只显示一次，压缩级别用 6 换一点出图速度（默认的 9 太慢）
+  const bgPng = encodePng({ width: CANVAS_W, height: CANVAS_H, data: toRgba(canvas), level: 6 });
   const piecePng = encodePng({
     width: shape.span,
     height: shape.span,
     data: pieceData,
+    level: 6,
   });
 
   const id = crypto.randomBytes(12).toString('base64url');

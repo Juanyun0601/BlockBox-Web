@@ -205,8 +205,7 @@
                      ${BB.avatarHtml(me, 'avatar avatar-sm')}
                      <span class="nav-user-name">${BB.esc(me.player_name || me.profile?.player_name || me.display_name || me.username)}</span>
                    </a>`
-                : `<a class="btn btn-ghost btn-sm" href="${BB.loginLink()}">登录</a>
-                   <a class="btn btn-primary btn-sm" href="${BB.loginLink('/my.html')}">开始使用</a>`
+                : `<a class="btn btn-primary btn-sm" href="${BB.loginLink()}">使用方块盒子论坛账号登录</a>`
             }
           </div>
         </div>

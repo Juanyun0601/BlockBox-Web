@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>可信下载校验 — 安装包 SHA-256 与数字签名公示 | 方块盒子 BlockBox</title>
+<meta name="description" content="方块盒子官方安装包校验页：公开各平台安装包的文件名、大小、SHA-256 与数字签名，附 Windows / Linux / macOS 验算命令，帮你识别假官网与带毒的「解锁版」。">
+<meta name="keywords" content="方块盒子可信下载,安装包SHA256,文件校验,数字签名,假官网识别,BlockBox校验,Minecraft启动器下载安全">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="theme-color" content="#2e7d32">
+<link rel="canonical" href="https://mcblockbox.top/trust/">
+<link rel="alternate" hreflang="zh-CN" href="https://mcblockbox.top/trust/">
+<link rel="alternate" hreflang="x-default" href="https://mcblockbox.top/trust/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="方块盒子 BlockBox">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="可信下载校验 — 安装包 SHA-256 与数字签名公示 | 方块盒子 BlockBox">
+<meta property="og:description" content="方块盒子官方安装包校验页：公开各平台安装包的文件名、大小、SHA-256 与数字签名，附 Windows / Linux / macOS 验算命令，帮你识别假官网与带毒的「解锁版」。">
+<meta property="og:url" content="https://mcblockbox.top/trust/">
+<meta property="og:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="方块盒子 BlockBox 官网封面">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="可信下载校验 — 安装包 SHA-256 与数字签名公示 | 方块盒子 BlockBox">
+<meta name="twitter:description" content="方块盒子官方安装包校验页：公开各平台安装包的文件名、大小、SHA-256 与数字签名，附 Windows / Linux / macOS 验算命令，帮你识别假官网与带毒的「解锁版」。">
+<meta name="twitter:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<link rel="icon" href="../assets/img/icon.ico">
+<link rel="apple-touch-icon" href="../assets/img/logo.png">
+<link rel="stylesheet" href="../assets/style.css?v=20261122a">
+<noscript><style>.reveal{opacity:1 !important;transform:none !important}</style></noscript>
+<script src="../assets/theme.js?v=20261030"></script>
+<script src="../assets/i18n.js?v=20261120a"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "@id": "https://mcblockbox.top/trust/#webpage",
+  "url": "https://mcblockbox.top/trust/",
+  "name": "可信下载校验 — 安装包 SHA-256 与数字签名公示",
+  "description": "公开方块盒子各平台安装包的文件名、大小、SHA-256 与数字签名，并提供三个平台的验算命令。",
+  "inLanguage": "zh-CN",
+  "isPartOf": { "@id": "https://mcblockbox.top/#website" },
+  "about": { "@id": "https://mcblockbox.top/#app" },
+  "breadcrumb": {
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "首页", "item": "https://mcblockbox.top/" },
+      { "@type": "ListItem", "position": 2, "name": "下载方块盒子", "item": "https://mcblockbox.top/download.html" },
+      { "@type": "ListItem", "position": 3, "name": "可信下载校验", "item": "https://mcblockbox.top/trust/" }
+    ]
+  }
+}
+</script>
+</head>
+<body>
+
+<!-- ======================= 导航 ======================= -->
+<header class="nav" id="nav">
+  <div class="container nav-inner">
+    <a class="brand" href="../index.html" aria-label="方块盒子首页">
+      <img class="brand-logo brand-logo-light" src="../assets/img/logo.png?v=20261030" alt="方块盒子 BlockBox" width="319" height="111">
+      <img class="brand-logo brand-logo-dark" src="../assets/img/logo-dark.png?v=20261030" alt="" width="319" height="111" aria-hidden="true">
+    </a>
+    <nav class="nav-links" id="navLinks" aria-label="主导航">
+      <a href="../index.html">方块盒子</a>
+      <a href="../index.html#navCoding">编码方块</a>
+      <a href="../docs.html">开发文档</a>
+      <a href="../changelog.html">更新日志</a>
+      <a href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛</a>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/Juanyun0601/BlockBox/" aria-label="GitHub 仓库">
+        <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="currentColor" d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.47v-1.64c-2.78.6-3.37-1.34-3.37-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.64.71 1.03 1.62 1.03 2.71 0 3.84-2.35 4.68-4.58 4.93.36.31.68.92.68 1.85V21c0 .27.16.59.67.49C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2Z"/></svg>
+        GitHub
+      </a>
+      <a class="btn btn-primary btn-sm" href="../download.html">免费下载</a>
+    </nav>
+    <button class="nav-toggle" id="navToggle" aria-label="打开菜单" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</header>
+
+<main>
+
+<!-- ======================= 页头 ======================= -->
+<section class="dlp-hero" id="top">
+  <div class="container">
+    <p class="kicker reveal">可信分发</p>
+    <h1 class="reveal">可信下载校验</h1>
+    <p class="dlp-lead reveal">这一页公开每个官方安装包的大小、SHA-256 校验值和数字签名。下载完花十几秒自己算一遍，和上面的值对得上，就说明手里的文件和官方发布的一模一样；对不上，就是被人改过，别装。</p>
+    <ul class="dlp-os trust-domain-chips reveal" aria-label="官方域名">
+      <li>
+        <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="currentColor" d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4Zm-1.2 15.2-3.5-3.5 1.4-1.4 2.1 2.1 5-5 1.4 1.4-6.4 6.4Z"/></svg>
+        <code>mcblockbox.top</code>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="currentColor" d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4Zm-1.2 15.2-3.5-3.5 1.4-1.4 2.1 2.1 5-5 1.4 1.4-6.4 6.4Z"/></svg>
+        <code>forum.mcblockbox.top</code>
+      </li>
+      <li>
+        <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="currentColor" d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4Zm-1.2 15.2-3.5-3.5 1.4-1.4 2.1 2.1 5-5 1.4 1.4-6.4 6.4Z"/></svg>
+        <code>cdn.mcblockbox.top</code>
+      </li>
+    </ul>
+    <p class="trust-hero-note reveal">除了这三个域名，其它任何「方块盒子官网」都不是我们。</p>
+  </div>
+</section>
+
+<!-- ======================= 正文 ======================= -->
+<section class="section trust-body">
+  <div class="container">
+
+    <!-- ---------- 为什么公示 ---------- -->
+    <div class="trust-sec" id="why">
+      <div class="trust-sec-head reveal">
+        <p class="kicker">为什么要公示</p>
+        <h2>因为有人在做假的「解锁版」</h2>
+        <p class="trust-sec-sub">方块盒子是免费开源的，官方版本不需要付钱、不需要激活码。正因为免费又出名，网上出现了不少冒名顶替的安装包——它们把正常的程序换掉一部分，装上以后就可能盗号、偷存档、后台挖矿。校验值就是用来当场戳穿这些东西的。</p>
+      </div>
+
+      <div class="dlp-tips trust-tips">
+        <div class="tip reveal">
+          <div class="tip-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 1 21h22L12 2Zm1 14h-2v2h2v-2Zm0-6h-2v4h2v-4Z"/></svg>
+          </div>
+          <div>
+            <h3>假官网 + 假安装包</h3>
+            <p>他们买相似域名、照着官网抄一遍，再把打包好的程序换成自己改过的。装完看起来「能用」，但你的账号、存档、电脑都在别人手里。</p>
+          </div>
+        </div>
+        <div class="tip reveal">
+          <div class="tip-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 15h-2v-2h2v2Zm0-4h-2V7h2v6Z"/></svg>
+          </div>
+          <div>
+            <h3>网盘里的「加速包 / 绿色版」</h3>
+            <p>不是我们发布的二次打包版本，最容易在里面塞东西。这类文件的特点是没有版本号、没有校验值、文件名被改得花里胡哨。</p>
+          </div>
+        </div>
+        <div class="tip reveal">
+          <div class="tip-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M20.7 6.3a1 1 0 0 0-1.4 0L9.7 15.9l-4-4a1 1 0 1 0-1.4 1.4l4.7 4.7a1 1 0 0 0 1.4 0l10.3-10.3a1 1 0 0 0 0-1.4Z"/></svg>
+          </div>
+          <div>
+            <h3>SHA-256 就是文件指纹</h3>
+            <p>文件里只要有一个字节被改，算出来的 SHA-256 就完全不同。你算出来的值和这一页公示的值一致，就说明文件和官方发布的一模一样。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---------- 官方域名 ---------- -->
+    <div class="trust-sec" id="domains">
+      <div class="trust-sec-head reveal">
+        <p class="kicker">先认准门</p>
+        <h2>官方域名只有这三个</h2>
+        <p class="trust-sec-sub">不管从哪里点进来的，先在地址栏把域名看一遍。下面三个之外的「方块盒子官网」，一律当成假的。</p>
+      </div>
+
+      <div class="trust-domains reveal">
+        <div class="trust-domain">
+          <span class="trust-domain-name"><code>mcblockbox.top</code></span>
+          <span class="trust-domain-desc">官网主站：下载页、更新日志、开发文档都在这里。</span>
+        </div>
+        <div class="trust-domain">
+          <span class="trust-domain-name"><code>forum.mcblockbox.top</code></span>
+          <span class="trust-domain-desc">官方论坛：公告、联机大厅和意见反馈的唯一入口。</span>
+        </div>
+        <div class="trust-domain">
+          <span class="trust-domain-name"><code>cdn.mcblockbox.top</code></span>
+          <span class="trust-domain-desc">下载加速（CDN）：只用来放安装包，不放网页。</span>
+        </div>
+      </div>
+
+      <div class="trust-panel trust-lookalike reveal">
+        <h3>这些看起来像，但不是我们</h3>
+        <ul class="trust-lookalike-list">
+          <li><code>mcblockbox.com</code><span>换了后缀</span></li>
+          <li><code>mcblockbox.top.cn</code><span>在后面接了别的东西</span></li>
+          <li><code>mcbiockbox.top</code><span>把 l 换成 i 之类的形近字</span></li>
+          <li><code>blockbox-mc.com</code><span>换了词序</span></li>
+        </ul>
+        <p class="trust-panel-note">官方站点<strong>永远不会</strong>要求你：付费解锁功能、关闭杀毒软件、装「加速器 / 破解补丁」、或者填写账号密码来「验证身份」。遇到这些，直接关掉。</p>
+      </div>
+    </div>
+
+    <!-- ---------- 安装包校验值 ---------- -->
+    <div class="trust-sec" id="packages">
+      <div class="trust-sec-head reveal">
+        <p class="kicker">校验值公示</p>
+        <h2>各平台安装包的大小与 SHA-256</h2>
+        <p class="trust-sec-sub">表格数据直接读自官方的校验值清单，发新版本时会自动更新。表格里 SHA-256 一栏是完整的 64 位值，点「复制」就能拿去比对；数字签名一栏写着签名主体，没签名的会标成「未签名」。</p>
+      </div>
+
+      <div class="trust-data reveal" data-manifest="manifest.json" data-render="table">
+        <p class="trust-status" data-trust-status role="status" aria-live="polite">正在读取公示清单…</p>
+        <div data-trust-target></div>
+        <div class="trust-empty" data-trust-fallback>
+          <h3>暂未公示，请以下载页为准</h3>
+          <p>这一页的表格是浏览器读到官方校验值清单后才显示的。现在没有读到：可能是当前版本还没生成清单，也可能是清单文件缺失。</p>
+          <p>在清单补齐之前，请只从<a href="../download.html">官方下载页</a>或官方论坛获取安装包，别用来路不明的「加速包」。</p>
+          <p class="trust-empty-note">如果你的浏览器关掉了页面脚本，这里也不会出现表格——这不影响你正常下载。</p>
+          <a class="btn btn-ghost btn-sm" href="../download.html">前往下载页</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---------- 怎么算 ---------- -->
+    <div class="trust-sec" id="verify">
+      <div class="trust-sec-head reveal">
+        <p class="kicker">自己算一遍</p>
+        <h2>三个平台怎么验算</h2>
+        <p class="trust-sec-sub">下面命令里的文件名，换成你实际下载到的那个（先进入文件所在的文件夹，或者把文件拖进终端）。算完把结果和上面表格里的 SHA-256 逐字对比，<strong>只有大小写不同也算一致</strong>。</p>
+      </div>
+
+      <div class="trust-code reveal">
+        <div class="trust-code-head">
+          <span class="trust-code-os">
+            <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="currentColor" d="M3 5.5 10.5 4.4v7.2H3V5.5Zm0 13 7.5 1.1v-7.2H3v6.1Zm8.6 1.3L21 21V12.6h-9.4v7.2Zm0-15.6v7.3H21V3l-9.4 1.2Z"/></svg>
+            Windows（PowerShell）
+          </span>
+          <button type="button" class="trust-copy trust-copy-line" data-copy-target="#trustCmdWin" data-copy-label="复制命令">复制命令</button>
+        </div>
+        <pre><code id="trustCmdWin"># 在安装包所在文件夹里，按住 Shift 右键 →「在终端中打开」，然后：
+Get-FileHash .\BlockBox-beta9.1-win64-setup.exe -Algorithm SHA256 | Format-List
+
+# 再顺便看一眼数字签名（没签名的会显示 NotSigned）
+Get-AuthenticodeSignature .\BlockBox-beta9.1-win64-setup.exe | Format-List Status, StatusMessage, SignerCertificate</code></pre>
+      </div>
+
+      <div class="trust-code reveal">
+        <div class="trust-code-head">
+          <span class="trust-code-os">
+            <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="currentColor" d="M12 2c2.2 0 3.6 1.5 3.6 3.5 0 1-.4 1.9-1.1 2.6l2 2c.8-.6 1.8-1 2.9-1 2.4 0 4.2 1.7 4.2 3.9 0 2-1.4 3.5-3.2 3.8v.4c0 3.1-2.9 5.8-7.4 5.8S5 21.3 5 18.2v-.4C3.2 17.5 1.8 16 1.8 14c0-2.2 1.8-3.9 4.2-3.9 1.1 0 2.1.4 2.9 1l2-2c-.7-.7-1.1-1.6-1.1-2.6C9.8 3.5 11.2 2 13.4 2H12Zm0 2c-.9 0-1.6.7-1.6 1.6S11.1 7.2 12 7.2s1.6-.7 1.6-1.6S12.9 4 12 4Zm0 6.4c-2.9 0-5 1.9-5 4.1s2.1 4.1 5 4.1 5-1.9 5-4.1-2.1-4.1-5-4.1Z"/></svg>
+            Linux（终端）
+          </span>
+          <button type="button" class="trust-copy trust-copy-line" data-copy-target="#trustCmdLinux" data-copy-label="复制命令">复制命令</button>
+        </div>
+        <pre><code id="trustCmdLinux"># 进入下载目录（路径按你自己的改），然后：
+cd ~/Downloads
+sha256sum BlockBox-beta9.1-linux-x64.tar.gz</code></pre>
+      </div>
+
+      <div class="trust-code reveal">
+        <div class="trust-code-head">
+          <span class="trust-code-os">
+            <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="currentColor" d="M16.4 12.9c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.6-1.9-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.9-1.7 0-3.2 1-4.1 2.5-1.8 3-.5 7.5 1.3 10 .9 1.2 1.9 2.5 3.2 2.5 1.3-.1 1.8-.8 3.4-.8s2 .8 3.4.8c1.4 0 2.3-1.2 3.1-2.5.6-.9.9-1.4 1.4-2.4-3.6-1.4-3-5-3-5.5ZM14.3 5.9c.7-.9 1.1-2 1-3.2-1 .1-2.3.7-3.1 1.5-.7.8-1.2 1.9-1 3 1.1.1 2.3-.5 3.1-1.3Z"/></svg>
+            macOS（终端）
+          </span>
+          <button type="button" class="trust-copy trust-copy-line" data-copy-target="#trustCmdMac" data-copy-label="复制命令">复制命令</button>
+        </div>
+        <pre><code id="trustCmdMac"># 进入下载目录（路径按你自己的改）
+cd ~/Downloads
+# 把文件名换成你实际下载的文件（macOS 版发布前，也可以用它算任意文件）
+shasum -a 256 BlockBox-beta9.1-macos.dmg</code></pre>
+      </div>
+
+      <p class="trust-note reveal">小提示：文件很大时算一次要几秒到十几秒，这是正常的；算的过程中别关窗口。Windows 的 <code>Get-FileHash</code> 默认输出大写，公示页是小写，比对时忽略大小写即可。数字签名这一项只对 Windows 有效，Linux 和 macOS 的包以 SHA-256 为准。</p>
+    </div>
+
+    <!-- ---------- 校验不通过 ---------- -->
+    <div class="trust-sec" id="faq">
+      <div class="trust-sec-head reveal">
+        <p class="kicker">校验不通过怎么办</p>
+        <h2>对不上、报错、看不懂，看这里</h2>
+      </div>
+
+      <div class="trust-faqs reveal">
+        <details class="trust-faq">
+          <summary>算出来的值跟公示页不一样</summary>
+          <div class="trust-faq-body">
+            <p><strong>先别安装。</strong>这说明你手里的文件和官方发布的不一致，可能是被二次打包过，也可能只是下载中断导致文件不完整。把文件删掉，回到<a href="../download.html">官方下载页</a>重新下一次，再算一遍。</p>
+            <p>如果重下之后还是不一样，别再运行它，把文件名和你算出的值发到论坛，我们来核对是不是我们发布的文件。</p>
+          </div>
+        </details>
+
+        <details class="trust-faq">
+          <summary>从网盘下的文件名跟公示页的不一样</summary>
+          <div class="trust-faq-body">
+            <p>网盘有时会自己给文件加后缀（比如「高速下载」「(1)」）。<strong>以 SHA-256 是否一致为准</strong>，文件名差几个字不用紧张；但如果哈希对不上，就一份都别用。</p>
+          </div>
+        </details>
+
+        <details class="trust-faq">
+          <summary>我一直在用「加速包 / 绿色版 / 解锁版」，哈希当然对不上</summary>
+          <div class="trust-faq-body">
+            <p>那些不是我们发布的文件，对不上是正常的。任何号称「解锁全部功能」「免登录高速下载」「内置 XX 优化」的改版，都可能被塞了后门，也拿不到后续更新。</p>
+            <p>方块盒子本身完全免费、代码开源，不需要任何「解锁」。请只从官方渠道下载。</p>
+          </div>
+        </details>
+
+        <details class="trust-faq">
+          <summary>Windows 显示「未签名」或签名主体对不上</summary>
+          <div class="trust-faq-body">
+            <p>以公示页表格里标注的签名主体为准：表格写了签名主体，而你本地显示 <code>NotSigned</code> 或主体完全对不上，说明文件被改过，请删掉重下。</p>
+            <p>表格标注为「未签名」的包（比如部分平台由各自工具链签名），则以 SHA-256 是否一致作为唯一判断依据。</p>
+          </div>
+        </details>
+
+        <details class="trust-faq">
+          <summary>杀毒软件报毒了，但哈希是对的</summary>
+          <div class="trust-faq-body">
+            <p>哈希一致说明文件和官方发布的一模一样，那就有可能是杀软的误报（启动器常被行为规则误伤）。可以把报警的文件名和杀软名称发到论坛，我们一起去反馈误报。</p>
+            <p>但如果哈希对不上、同时又报毒，就当真的处理：删除文件，别装。</p>
+          </div>
+        </details>
+
+        <details class="trust-faq">
+          <summary>这一页显示「暂未公示」</summary>
+          <div class="trust-faq-body">
+            <p>说明这个版本还没生成校验值清单，或者清单文件正在更新。先以<a href="../download.html">下载页</a>提供的文件为准，晚点再回来看；下载页的「可信校验」区块也会显示各平台最新安装包的前 16 位哈希。</p>
+          </div>
+        </details>
+
+        <details class="trust-faq">
+          <summary>发现问题，去哪里反馈</summary>
+          <div class="trust-faq-body">
+            <p>到论坛的<a href="https://forum.mcblockbox.top/feedback.html" target="_blank" rel="noopener">意见反馈区</a>发帖，附上：下载渠道（哪个网盘 / 哪个链接）、文件完整名、你算出的 SHA-256，以及截图。这些信息能让我们最快判断是文件被换了，还是下载没下完。</p>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- ---------- 底部导航 ---------- -->
+    <nav class="trust-next reveal" aria-label="页面导航">
+      <a class="btn btn-ghost" href="../download.html">前往下载页</a>
+      <a class="btn btn-ghost" href="../changelog.html">查看更新日志</a>
+      <a class="btn btn-ghost" href="https://forum.mcblockbox.top/feedback.html" target="_blank" rel="noopener">论坛反馈</a>
+      <a class="btn btn-ghost" href="../sitemap.html">网站地图</a>
+      <a class="btn btn-ghost" href="../index.html">返回首页</a>
+    </nav>
+
+  </div>
+</section>
+
+</main>
+
+<!-- ======================= 页脚 ======================= -->
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <a class="brand" href="../index.html">
+        <img class="brand-logo brand-logo-light" src="../assets/img/logo.png?v=20261030" alt="方块盒子 BlockBox" width="319" height="111">
+        <img class="brand-logo brand-logo-dark" src="../assets/img/logo-dark.png?v=20261030" alt="" width="319" height="111" aria-hidden="true">
+      </a>
+      <p>一个盒子，装下整个方块世界<br>现代 · 开源 · 免费 · 跨平台。</p>
+    </div>
+    <nav class="footer-col" aria-label="产品">
+      <h4>产品</h4>
+      <a href="../index.html#features">核心功能</a>
+      <a href="../index.html#unique">独特魅力</a>
+      <a href="../index.html#faq">常见问题</a>
+      <a href="../download.html">下载体验</a>
+      <a href="./" aria-current="page">可信校验</a>
+      <a href="../changelog.html">更新日志</a>
+      <a href="../sitemap.html">网站地图</a>
+    </nav>
+    <nav class="footer-col" aria-label="社区">
+      <h4>社区</h4>
+      <a href="https://github.com/Juanyun0601/BlockBox/">GitHub 仓库</a>
+      <a href="https://forum.mcblockbox.top/feedback.html" target="_blank" rel="noopener">问题反馈</a>
+    </nav>
+    <nav class="footer-col" aria-label="相关链接">
+      <h4>相关站点</h4>
+      <a href="https://www.minecraft.net" target="_blank" rel="noopener">Minecraft 官网</a>
+      <a href="https://www.curseforge.com" target="_blank" rel="noopener">CurseForge</a>
+      <a href="https://modrinth.com" target="_blank" rel="noopener">Modrinth</a>
+      <a href="https://www.mcmod.cn" target="_blank" rel="noopener">MCMod 百科</a>
+    </nav>
+    <nav class="footer-col" aria-label="关注我们">
+      <h4>关注我们</h4>
+      <a href="https://v.douyin.com/BrpxKtD1NJI/" target="_blank" rel="noopener">抖音</a>
+      <a href="https://space.bilibili.com/3690986001664040" target="_blank" rel="noopener">哔哩哔哩</a>
+      <a href="https://github.com/Juanyun0601" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://afdian.com/a/blockbox" target="_blank" rel="noopener">爱发电</a>
+      <a href="https://www.minebbs.com/search/20858424/?c%5Busers%5D=%E5%80%A6%E9%9B%B2juanyun" target="_blank" rel="noopener">MineBBS</a>
+      <a href="https://bbsmc.net/user/%E5%80%A6%E9%9B%B2juanyun" target="_blank" rel="noopener">bbsmc</a>
+    </nav>
+  </div>
+  <div class="container footer-base">
+    <p>© <span id="year">2026</span> BlockBox · 以 GPL-3.0 协议开源</p>
+    <p>Minecraft 为 Mojang Synergies AB 的商标；本站为社区项目，与 Mojang / 微软无隶属关系。</p>
+  </div>
+</footer>
+
+<script src="../assets/main.js?v=20261024a"></script>
+<script src="../assets/trust.js?v=20261122a"></script>
+</body>
+</html>

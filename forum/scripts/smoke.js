@@ -175,6 +175,18 @@ function emailCodeFor(mails, to) {
   }
 }
 
+/** 解出邮件正文（base64），用来检查反馈回复邮件里写了什么 */
+function mailText(mail) {
+  if (!mail) return '';
+  const blank = mail.data.indexOf('');
+  const body = mail.data.slice(Math.max(0, blank + 1)).join('');
+  try {
+    return Buffer.from(body, 'base64').toString('utf8');
+  } catch {
+    return '';
+  }
+}
+
 async function main() {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
@@ -345,6 +357,18 @@ async function main() {
   const boards = await request('GET', '/api/boards');
   check('默认板块存在', boards.json?.boards?.length >= 6, `板块数 ${boards.json?.boards?.length}`);
 
+  const activity = await request('GET', '/api/activity');
+  check(
+    '活动接口带奖励规则',
+    activity.status === 200 &&
+      activity.json?.activity?.rewards?.post === 100 &&
+      activity.json?.activity?.rewards?.resource === 500 &&
+      activity.json?.activity?.rewards?.view === 5 &&
+      activity.json?.activity?.rewards?.download === 20 &&
+      Array.isArray(activity.json?.leaderboard),
+    activity.text,
+  );
+
   // 注册规矩：邮箱必填、且必须过验证码（这几条用不同的 X-Forwarded-For，免得撞上注册限流）
   const policy = await request('GET', '/api/auth/register/policy');
   check('注册规矩：要求邮箱验证', policy.status === 200 && policy.json?.email_required === true, policy.text);
@@ -408,6 +432,96 @@ async function main() {
 
   const afterReply = await request('GET', `/api/threads/${threadId}`);
   check('回复后主题回复数为 1', afterReply.json?.thread?.reply_count === 1);
+
+  // ---------- 账号勋章 ----------
+  const medals = await request('GET', '/api/medals');
+  const medalList = medals.json?.medals || [];
+  check(
+    '勋章墙返回全部勋章',
+    medals.status === 200 && medals.json?.total >= 20 && medalList.length === medals.json?.total,
+    medals.text,
+  );
+  check(
+    '注册 / 答题 / 首帖后自动点亮入门勋章',
+    ['newcomer', 'quiz', 'first_thread'].every(
+      (id) => medalList.find((item) => item.id === id)?.earned === true,
+    ),
+    medals.text,
+  );
+  check(
+    '第一次拉取带回新获得的勋章',
+    Array.isArray(medals.json?.new_medals) && medals.json.new_medals.length >= 3,
+    medals.text,
+  );
+  check(
+    '没达成的勋章带进度和目标',
+    medalList.some(
+      (item) => item.id === 'helper' && item.earned === false && item.target === 50 && item.current >= 2,
+    ),
+    medals.text,
+  );
+  check(
+    '高难勋章包含神话档并带进度',
+    medalList.filter((item) => item.rarity === 'mythic').length === 3 &&
+      medalList.some((item) => item.id === 'likes500' && item.target === 500),
+    medals.text,
+  );
+
+  const medalsAgain = await request('GET', '/api/medals');
+  check('勋章结算幂等，不会重复点亮', (medalsAgain.json?.new_medals || []).length === 0, medalsAgain.text);
+
+  // 实例助手同步「生存模式无作弊」下新获得的游戏成就
+  const gameEarnedAt = Math.floor(Date.now() / 1000);
+  const gameSync = await request('POST', '/api/medals/game', {
+    achievements: [
+      {
+        id: 'minecraft:story/mine_stone',
+        title: '石器时代',
+        condition: '用镐挖下第一块石头',
+        world: '冒烟世界',
+        earned_at: gameEarnedAt,
+      },
+    ],
+  });
+  check(
+    '游戏成就同步成功',
+    gameSync.status === 200 && (gameSync.json?.added || []).some((item) => item.id === 'minecraft:story/mine_stone'),
+    gameSync.text,
+  );
+
+  const gameWall = await request('GET', '/api/medals');
+  check(
+    '勋章墙带游戏成就和达成条件',
+    (gameWall.json?.game_total || 0) >= 1 &&
+      (gameWall.json?.game_achievements || []).some(
+        (item) =>
+          item.id === 'minecraft:story/mine_stone' &&
+          item.title === '石器时代' &&
+          item.condition === '用镐挖下第一块石头',
+      ),
+    gameWall.text,
+  );
+
+  const gameDup = await request('POST', '/api/medals/game', {
+    achievements: [
+      { id: 'minecraft:story/mine_stone', title: '石器时代', world: '冒烟世界', earned_at: gameEarnedAt },
+    ],
+  });
+  check('重复的游戏成就不会重复入库', (gameDup.json?.added || []).length === 0, gameDup.text);
+
+  const gameBad = await request('POST', '/api/medals/game', {
+    achievements: [{ id: '../evil', title: '非法', earned_at: gameEarnedAt }],
+  });
+  check('非法的游戏成就 id 被忽略', (gameBad.json?.added || []).length === 0, gameBad.text);
+
+  const publicMedals = await request('GET', `/api/users/${adminId}/medals`);
+  check(
+    '公开主页只返回已点亮的勋章',
+    publicMedals.status === 200 &&
+      (publicMedals.json?.medals || []).length >= 3 &&
+      (publicMedals.json?.medals || []).every((item) => item.earned === true),
+    publicMedals.text,
+  );
 
   const search = await request('GET', '/api/search?q=' + encodeURIComponent('冒烟'));
   check('搜索命中刚发的主题', search.json?.results?.some((item) => item.id === threadId), search.text);
@@ -651,6 +765,54 @@ async function main() {
     '超大图被压到长边上限内',
     hugeJson.width > 0 && hugeJson.width <= 2560 && hugeJson.height <= 2560,
     JSON.stringify(hugeJson),
+  );
+
+  // ---------- 教程 / 资源 / 导航帖封面 ----------
+
+  const coverUpload = await fetch(`${base}/api/upload`, {
+    method: 'POST',
+    headers: { cookie, 'x-human-token': humanToken, 'content-type': 'image/png' },
+    body: makePng(1200, 675),
+  });
+  const coverUploadJson = await coverUpload.json();
+  check('封面图上传生成缩略图', !!coverUploadJson.thumb, JSON.stringify(coverUploadJson));
+
+  const coverThread = await request('POST', '/api/threads', {
+    board: 'tutorial-share',
+    title: '带封面的教程',
+    content: '## 第一步\n正文',
+    tutorial: true,
+    cover_upload_id: coverUploadJson.id,
+  });
+  check('教程帖可以带封面发布', coverThread.status === 200, coverThread.text);
+  const coverThreadId = coverThread.json?.id;
+  check(
+    '发布回执带封面缩略图',
+    coverThread.json?.thread?.cover?.thumb === coverUploadJson.thumb,
+    coverThread.text,
+  );
+
+  const boardWithCover = await request('GET', '/api/boards/tutorial-share');
+  const coverRow = (boardWithCover.json?.threads || []).find((item) => item.id === coverThreadId);
+  check('板块列表带封面信息', !!coverRow?.cover?.thumb, boardWithCover.text);
+
+  const coverEdit = await request('PATCH', `/api/threads/${coverThreadId}`, { cover_upload_id: 0 });
+  check(
+    '封面可以清掉',
+    coverEdit.status === 200 && !coverEdit.json?.thread?.cover,
+    coverEdit.text,
+  );
+
+  const plainCoverThread = await request('POST', '/api/threads', {
+    board: 'general',
+    title: '普通帖不认封面',
+    content: '普通帖子正文',
+    cover_upload_id: coverUploadJson.id,
+  });
+  check(
+    '普通帖忽略封面字段',
+    plainCoverThread.status === 200 && !plainCoverThread.json?.thread?.cover,
+    plainCoverThread.text,
   );
 
   // ---------- 楼中楼通知 / 通知折叠 ----------
@@ -1224,6 +1386,151 @@ async function main() {
     '删除后列表里不再有这条规则',
     !(wordsAfterDelete.json?.words || []).some((item) => item.id === permWordId),
     wordsAfterDelete.text,
+  );
+
+  // ---------- 帖子打赏与推流热榜 ----------
+
+  // 两个同作者的新帖、互动一样，只给 A 打赏，热榜里 A 应该排在 B 前面
+  await registerPlayer('热榜作者', 'test123456', { email: 'hot@smoke.test', ip: '10.9.9.9' });
+  await request('POST', '/api/quiz/complete', { score: 96 });
+  const hotA = await request('POST', '/api/threads', { board: 'general', title: '推流测试帖 A', content: '看推流' });
+  const hotB = await request('POST', '/api/threads', { board: 'general', title: '推流测试帖 B', content: '看推流' });
+  check('推流测试帖创建成功', hotA.status === 200 && hotB.status === 200, hotA.text + hotB.text);
+  const hotAId = hotA.json?.id;
+  const hotBId = hotB.json?.id;
+
+  // 这时还是热榜作者本人：记下余额，顺便确认自己的帖子打赏不出去
+  const authorBefore = await request('GET', '/api/points');
+  const selfTip = await request('POST', `/api/threads/${hotAId}/tip`, { amount: 2 });
+  check('不能打赏自己的帖子', selfTip.status === 400 && selfTip.json?.code === 'tip_self', selfTip.text);
+
+  cookie = adminCookie;
+  const checkin = await request('POST', '/api/points/check-in', {});
+  check('签到拿到打赏用的方块', checkin.status === 200 && checkin.json?.points >= 10, checkin.text);
+
+  const badTip = await request('POST', `/api/threads/${hotAId}/tip`, { amount: 1 });
+  check('打赏金额太少被拒绝', badTip.status === 400 && badTip.json?.code === 'bad_tip_amount', badTip.text);
+
+  const tip = await request('POST', `/api/threads/${hotAId}/tip`, { amount: 10 });
+  check(
+    '打赏成功并扣掉方块',
+    tip.status === 200 && tip.json?.tip_points === 10 && tip.json?.points === checkin.json.points - 10,
+    tip.text,
+  );
+
+  // 换回作者：打赏的 10 个方块应该已经到账
+  await request('POST', '/api/auth/login', { username: '热榜作者', password: 'test123456' });
+  const authorAfter = await request('GET', '/api/points');
+  check(
+    '打赏的方块转给作者',
+    authorAfter.json?.points === (authorBefore.json?.points || 0) + 10,
+    `${authorBefore.text} -> ${authorAfter.text}`,
+  );
+  cookie = adminCookie;
+
+  const tippedDetail = await request('GET', `/api/threads/${hotAId}`);
+  check('帖子详情带打赏累计', tippedDetail.json?.thread?.tip_points === 10, tippedDetail.text);
+
+  // 公共热榜用未登录身份看：登录后是按各人口味重排的定制榜
+  const signedCookie = cookie;
+  cookie = '';
+  const hotList = await request('GET', '/api/threads?sort=hot&per_page=60');
+  cookie = signedCookie;
+  check('未登录热榜不做个性化', hotList.json?.personalized === false, hotList.text);
+  const hotIds = (hotList.json?.threads || []).map((item) => item.id);
+  check(
+    '打赏后的帖子在热榜里排在未打赏的前面',
+    hotIds.indexOf(hotAId) !== -1 && hotIds.indexOf(hotAId) < hotIds.indexOf(hotBId),
+    JSON.stringify(hotIds),
+  );
+  check('热榜分页总数与返回条数一致', hotList.json?.pagination?.total >= hotIds.length, hotList.text);
+
+  // ---------- 定制推流：每个账号的热榜按自己的兴趣重排 ----------
+
+  // 一个只看不改的观众 + 一个专门发两篇同质帖的作者，避免作者限流把两篇剪掉一篇
+  await registerPlayer('口味测试员', 'test123456', { email: 'taste@smoke.test', ip: '10.9.9.10' });
+  await registerPlayer('口味作者', 'test123456', { email: 'taste-author@smoke.test', ip: '10.9.9.12' });
+  await request('POST', '/api/quiz/complete', { score: 96 });
+  // 发帖有「同一 IP 每小时 12 帖」的限流，换一个来源地址避开前面测试的累计次数
+  const tasteC = await request(
+    'POST',
+    '/api/threads',
+    { board: 'chat', title: '口味测试帖 C', content: '兴趣测试' },
+    { ip: '10.9.9.13' },
+  );
+  const tasteD = await request(
+    'POST',
+    '/api/threads',
+    { board: 'chat', title: '口味测试帖 D', content: '兴趣测试' },
+    { ip: '10.9.9.13' },
+  );
+  check('口味测试帖创建成功', tasteC.status === 200 && tasteD.status === 200, tasteC.text + tasteD.text);
+  const tasteCId = tasteC.json?.id;
+  const tasteDId = tasteD.json?.id;
+  const tasteDPost = (await request('GET', `/api/threads/${tasteDId}`)).json?.posts?.[0]?.id;
+
+  // 换到观众账号：只对 D 点赞，D 应该排到同样没互动的 C 前面
+  await request('POST', '/api/auth/login', { username: '口味测试员', password: 'test123456' });
+  await request('POST', `/api/posts/${tasteDPost}/like`, {});
+  const tasteHot = await request('GET', '/api/threads?sort=hot&per_page=60');
+  check('登录后热榜标记为个性化', tasteHot.json?.personalized === true, tasteHot.text);
+  const tasteIds = (tasteHot.json?.threads || []).map((item) => item.id);
+  const tasteIndexC = tasteIds.indexOf(tasteCId);
+  const tasteIndexD = tasteIds.indexOf(tasteDId);
+  check(
+    '点赞过的帖子在定制热榜里排在同类前面',
+    tasteIndexD !== -1 && tasteIndexC !== -1 && tasteIndexD < tasteIndexC,
+    `D=${tasteIndexD} C=${tasteIndexC}`,
+  );
+
+  cookie = adminCookie;
+
+  // ---------- 反馈回复邮件 ----------
+
+  // 「口味测试员」提交一条反馈，管理员回复后结果应该发到它的邮箱
+  await request('POST', '/api/auth/login', { username: '口味测试员', password: 'test123456' });
+  const feedback = await request('POST', '/api/feedback', {
+    type: 'bug',
+    app_version: 'beta9',
+    platform: 'Windows（x64）',
+    description: '冒烟测试反馈：启动时闪退',
+    steps: '1. 打开启动器\n2. 点启动',
+  });
+  check('提交反馈', feedback.status === 200 && !!feedback.json?.id, feedback.text);
+  const feedbackId = feedback.json?.id;
+
+  // 换回管理员处理，清空收件箱只认这次回复发出的信
+  await request('POST', '/api/auth/login', { username: '测试管理员', password: 'test123456' });
+  inbox.mails.length = 0;
+  const replyText = '已在 beta9 修复，更新后即可正常启动。';
+  const handled = await request('PATCH', `/api/admin/feedbacks/${feedbackId}`, {
+    status: 'resolved',
+    reply: replyText,
+  });
+  check('管理员回复反馈', handled.status === 200 && handled.json?.status === 'resolved', handled.text);
+
+  // 邮件在后台异步发出，等它进收件箱（最多 5 秒）
+  let replyMail = null;
+  for (let i = 0; i < 25 && !replyMail; i += 1) {
+    replyMail = inbox.mails.find((item) => item.to === 'taste@smoke.test');
+    if (!replyMail) await sleep(200);
+  }
+  const replyMailBody = mailText(replyMail);
+  check('反馈被回复后会给提交人发邮件', !!replyMail, '5 秒内没收到反馈回复邮件');
+  check(
+    '反馈回复邮件里有反馈标题和回复内容',
+    replyMailBody.includes(replyText) && replyMailBody.includes('冒烟测试反馈：启动时闪退'),
+    replyMailBody.slice(0, 200),
+  );
+
+  // 同一条回复再提交一次（比如只改状态）不应该重复发信
+  inbox.mails.length = 0;
+  await request('PATCH', `/api/admin/feedbacks/${feedbackId}`, { status: 'resolved', reply: replyText });
+  await sleep(700);
+  check(
+    '同一回复不会重复发信',
+    inbox.mails.length === 0,
+    JSON.stringify(inbox.mails.map((item) => item.to)),
   );
 
   // ---------- 访问统计 ----------

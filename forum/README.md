@@ -20,6 +20,7 @@
 | 互动 | 每个楼层可点赞；主题可收藏，收藏列表在个人主页；主题最多 4 个标签，按标签筛选和搜索；个人主页能看「我赞过的」和「我的收藏」 |
 | 通知 | 有人回复我的主题、回复我的楼层（楼中楼）、或在帖子里 @ 我时进站内通知；同一主题的消息会折叠成一组，顶栏铃铛显示未读数，点进去定位到对应楼层 |
 | 图片 | 站内图床：粘贴截图或拖进输入框就上传并插入正文；超过 2560px 自动等比压缩，同时生成 520px 缩略图，正文里先加载缩略图、点开看原图；头像支持拖拽/缩放裁剪；「我的相册」可以统一管理上传过的图片 |
+| 封面 | 教程 / 资源（插件、投影）/ 导航帖可以带一张 16:9 封面，板块列表按瀑布流封面卡展示：卡片只加载压缩后的小图（配了 CDN 就直接从 CDN 取），没传封面显示类型渐变占位；网页版发教程、启动器发教程 / 资源 / 导航时都能选 |
 | 举报 | 任意楼层可举报，进入管理后台「审核队列」，可删除该楼层并把举报标记为已处理，或直接忽略 |
 | 搜索 | 标题 + 正文 + 标签关键词，中文两个字也能搜，结果带命中片段 |
 | 联机大厅 | 启动器把开好的联机房间发布到论坛，网页端能按房间名 / 房主 / 联机方式 / 版本筛选并复制邀请码；房间靠心跳续期，房主关房自动下架。分享邀请链接时房间信息存在服务器上，链接里只带一小段房间号，联机结束（离开房间 / 断线两分钟）后自动删除，旧链接打开会提示「联机可能已经结束」 |
@@ -44,6 +45,48 @@ node server/index.js
 - 想先看有内容的样子：`npm run seed -- --demo`（演示账号密码都是 `demo1234`，管理员 `admin` / `admin123`）。
 
 改端口等配置：把 `.env.example` 复制成 `.env` 按需修改，不建也能跑。
+
+## 开发者平台
+
+论坛同时承载「方块盒子开发者平台」：第三方站点可以用方块盒子账号登录，按能力授权后发布作品、发布联机大厅、读取投影与大厅列表，或给自己的网站配一张导航帖专属卡片。
+
+- 生产地址：<https://forum.mcblockbox.top/dev/>
+- 本地地址：<http://127.0.0.1:3210/dev/>
+- 接入文档：`/dev/docs.html`；接口契约：`docs/开发者平台-API.md`
+
+| 能力 | scope | 用途 |
+| --- | --- | --- |
+| 论坛 OAuth 登录 | `user:read` | 用方块盒子账号登录第三方站点，读取公开资料 |
+| 发布作品 | `work:write` | 以授权用户身份发布作品 / 教程 / 导航介绍帖 |
+| 发布联机大厅 | `lobby:write` | 发布并续期自己的联机房间 |
+| 获取论坛投影列表 | `projection:read` | 读取投影作品与文件信息 |
+| 获取论坛联机大厅列表 | `lobby:read` | 读取当前在线房间 |
+| 网站链接专属卡片 | `link:card` | 为申请域名配置卡片样式并查询元数据 |
+
+应用创建后没有任何能力，需要逐项申请，由管理员在审核台通过后生效；应用被下架时所有接口返回 403 `app_suspended`。
+
+### 本地启动与访问
+
+```bash
+node server/index.js
+```
+
+打开 <http://127.0.0.1:3210/dev/> 就是开发者平台首页。第一个注册的账号会自动成为管理员，登录后可在 `/dev/review.html` 审核能力申请与链接卡片；普通账号在 `/dev/console.html` 创建应用。
+
+### 测试
+
+```bash
+npm run dev:smoke
+# 如果 package.json 里还没有这个脚本，直接运行：
+node scripts/dev-smoke.js
+```
+
+### 目录说明
+
+- `server/routes/dev.js`：控制台接口、OAuth 与 `/api/dev/v1` 能力接口
+- `server/lib/dev.js`：令牌、scope、能力与链接卡片的公共逻辑
+- `web/dev/`：平台首页、控制台、应用详情、授权页、审核台与文档中心（`docs.html`）
+- `docs/开发者平台-API.md`：产品与接口契约，字段和错误码以它为准
 
 ## 多语言
 
@@ -172,6 +215,8 @@ node server/index.js
 | `LITTLESKIN_BASE_URL` | `https://littleskin.cn` | LittleSkin（Blessing Skin）站点地址；换成别的站时授权、换令牌、读资料都跟着变 |
 | `OAUTH_PUBLIC_BASE` | 依次取 `PUBLIC_ORIGIN` → 请求 Host | 生成 OAuth 回调地址用的对外地址；正式环境建议直接配 `PUBLIC_ORIGIN` |
 | `OAUTH_DEVICE_TTL` / `OAUTH_DEVICE_INTERVAL` | `600` / `3` | 启动器设备码有效期与轮询间隔（秒） |
+| `LOGIN_NEXT_ALLOW` | 空 | 登录回跳白名单：允许作为 `next` 的站外源（逗号分隔，只填 `https://域名`）。皮肤站旧登录回退、第三方登录带外部 next 时用；留空只允许站内相对路径 |
+| `DEV_PLATFORM_CLIENT_ID` / `DEV_PLATFORM_CLIENT_SECRET` | `bbx_devplatformofficial00` / 自动生成 | 开发者平台官方 OAuth 应用凭据。不填时首次启动自动生成并写入数据库 `meta`，一般不用改 |
 | `PAY_PID` | 空 | 源开易支付商户 ID；和 `PAY_KEY` 一起填才算开通方块充值，没填时启动器与网页都隐藏购买入口 |
 | `PAY_KEY` | 空 | 源开易支付商户密钥（商户后台「API信息」里那串），**只放服务端**，不要写进启动器或网页 |
 | `PAY_GATEWAY` | `https://pay.ykmcn.com` | 支付网关地址，换服务商时改这里 |
@@ -216,9 +261,53 @@ sudo cp deploy/nginx-forum.conf /etc/nginx/conf.d/forum.conf && sudo certbot --n
 
 - 论坛是独立服务，官网仍然是静态站。要加「论坛」入口，在 `方块盒子官网` 的导航里直接指向
   `https://forum.blockbox.cc.cd` 即可，不需要改论坛代码。
+- 皮肤站（`skinsite/`）复用论坛账号：网页端默认走下面的「统一登录」OAuth；旧 Cookie 兼容路径仍可保留——论坛 `.env` 设 `COOKIE_DOMAIN=.mcblockbox.top` 后，`skin.mcblockbox.top` 也能读到同一个 `bbf_sid`。启动器则用 `Authorization: Bearer <bbf_sid>` 调皮肤站接口。
 - 想从官网页面（或以后的启动器内嵌页面）跨域调论坛接口：在 `.env` 里把官网域名写进
   `ALLOWED_ORIGINS`（例如 `ALLOWED_ORIGINS=https://blockbox.cc.cd`），接口就会返回带 credentials 的 CORS 头。
 - 接口清单、参数和示例见 [docs/API.md](docs/API.md)。
+
+## 统一登录（皮肤站 / 开发者平台）
+
+皮肤站和开发者平台不再依赖「论坛登录页 + next 回跳 + 共享 Cookie」，网页端统一改为论坛 OAuth 授权码（PKCE）登录。登录成功后由 `redirect_uri` 回到原站，不再要求两个子域共享 Cookie。
+
+### 登录链路
+
+1. 用户在皮肤站 / 开发者平台点「使用方块盒子论坛账号登录」，本站生成 `state` + `code_verifier`，把 `code_challenge` 一起带到论坛授权页。
+2. 没登录论坛时先去论坛登录，登录后回到授权页；官方应用 `trusted=1`，已登录用户直接发授权码，不显示「同意授权」。
+3. 论坛带 `code` + `state` 回跳本站登记的 `redirect_uri`。
+4. 本站服务端用 `client_secret` + `code_verifier` 换 token、读 `userinfo`，建立本站登录态，再 302 回用户最初要去的页面。
+
+`state` 一次性、10 分钟过期；`access_token` 2 小时，`refresh_token` 30 天。失败会回到本站显示可读错误，不会停在论坛域。
+
+### 官方应用与自动登记
+
+- 论坛启动时会确保「方块盒子开发者平台」应用存在：`trusted=1`、`status=active`、`oauth_login` 自动通过；回调白名单包含 `<PUBLIC_ORIGIN>/dev/oauth-callback.html` 和 `http://127.0.0.1:<PORT>/dev/oauth-callback.html`、`http://localhost:<PORT>/dev/oauth-callback.html`。论坛还没有任何用户时会推迟到有账号后第一次用到时再建。
+- 皮肤站启动时在论坛库里登记 / 更新「方块盒子皮肤站」应用：凭据自动生成后存 `skin_meta`，`trusted=1`、`oauth_login` 自动通过；回调默认 `<PUBLIC_ORIGIN>/oauth/forum/callback`。论坛库还没有 `dev_apps` / `dev_app_capabilities` 表时，皮肤站会先回退旧论坛登录；如果只是缺少 `trusted` 列，应用会先正常登记但授权页仍会询问，升级论坛重启后再启动一次就会补上 `trusted`。
+- 应用被管理员下架（`suspended`）或能力被收回时，官方登录同样会失败并给出提示。
+
+### 开发者平台登录接口
+
+- `POST /api/dev/oauth/platform/start`（需要论坛登录 Cookie）：`{ "next": "/dev/console.html" }`，返回 `{ "authorize_url": "/dev/authorize.html?..." }`。`next` 只接受站内相对路径，默认回控制台。
+- `POST /api/dev/oauth/platform/session`：`{ "code": "...", "state": "..." }`，校验 state 与 PKCE 后写入 `bbf_sid` 论坛会话，返回 `{ ok, user, next }`。
+- 前端页面是 `/dev/oauth-login.html` 和 `/dev/oauth-callback.html`；未登录时仍可走旧的 `/login.html?next=...` 兜底。
+
+### LOGIN_NEXT_ALLOW
+
+论坛 `.env` 的 `LOGIN_NEXT_ALLOW` 用逗号分隔登记允许回跳的站外源（只填协议 + 域名，例如 `https://skin.mcblockbox.top`）。它用于旧登录页 / 第三方登录带外部 `next` 的场景；留空时只允许站内相对路径，行为和以前一样。皮肤站自己的 `.env` 也有同名变量，控制皮肤站登录回跳，两个站各配各的。
+
+### 旧 Cookie / 旧登录页兼容
+
+- 皮肤站读取登录态的顺序是 `bbs_sid` → 旧论坛 Cookie `bbf_sid` → `Authorization: Bearer`；没走 OAuth 的老用户和本机调试不会掉登录。
+- 配了 `COOKIE_DOMAIN=.mcblockbox.top` 时，论坛登录态仍能被皮肤站读到，退出时也会一起清父域 Cookie；OAuth 本身不依赖它。
+- 旧的 `/login.html?next=...` 仍可直接使用；论坛第三方登录（GitHub / LittleSkin）带外部 `next` 时靠 `LOGIN_NEXT_ALLOW` 回到 allowlist 站点。
+
+### 本地调试（3210 + 3211）
+
+1. 先起论坛（在 `forum/` 目录执行 `node server/index.js`，`http://127.0.0.1:3210`）并注册一个账号。
+2. 再起皮肤站（在 `skinsite/` 目录执行 `node server/index.js`，`http://127.0.0.1:3211`）；启动日志里会出现「论坛 OAuth 已就绪」和登记的应用 ID。
+3. 打开 `http://127.0.0.1:3211/` 走一遍登录：论坛（需要时登录）→ 自动同意 → 回到皮肤站原页面。
+4. 开发者平台直接访问 `http://127.0.0.1:3210/dev/`，未登录点登录会走 `/dev/oauth-login.html`，成功后回控制台。
+5. 本地回调白名单已包含 `127.0.0.1` / `localhost` 的当前端口；换端口时重启论坛，让官方应用回调白名单刷新。
 
 ## 安全设计
 
@@ -243,7 +332,7 @@ sudo cp deploy/nginx-forum.conf /etc/nginx/conf.d/forum.conf && sudo certbot --n
   `REGISTER_EMAIL_REQUIRED=0` 关掉邮箱要求，或者用 `node scripts/set-admin.js 账号 新密码` 手工开号。
   另外还没有「找回密码」邮件（忘记密码同样用这个脚本重置）。
 - 全文搜索是 `LIKE` 匹配（中文两字可用、量级到几万帖都够快）；更大规模可以换成 SQLite FTS5。
-- 没有第三方登录（微软正版账号 / QQ / GitHub）——等论坛跑起来再和启动器账号打通。
+- 第三方登录目前支持 GitHub / LittleSkin；微软正版账号 / QQ 登录还没做。
 - 前端是原生 JS，没做表单实时校验。
 
 ## 可选：装 sharp 支持全格式压缩

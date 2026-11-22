@@ -38,6 +38,28 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 
+-- 账号勋章：勋章定义写在服务端代码里（lib/medals.js），这里只记谁点亮了哪枚、什么时候。
+-- 和论坛账号绑定，点亮后永久保留；账号注销时一起删掉。
+CREATE TABLE IF NOT EXISTS user_medals (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  medal_id   TEXT    NOT NULL,
+  awarded_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, medal_id)
+);
+
+-- 游戏内成就：启动器检测到「生存模式、未开作弊」下新获得的原版 / 模组成就后，
+-- 由实例助手同步上来，和方块盒子账号绑定；同一个成就只记一次。
+CREATE TABLE IF NOT EXISTS user_game_achievements (
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  achievement_id TEXT    NOT NULL,
+  title          TEXT    NOT NULL DEFAULT '',
+  condition      TEXT    NOT NULL DEFAULT '',
+  world          TEXT    NOT NULL DEFAULT '',
+  earned_at      INTEGER NOT NULL,
+  recorded_at    INTEGER NOT NULL,
+  PRIMARY KEY (user_id, achievement_id)
+);
+
 -- 登录会话 -----------------------------------------------------------
 CREATE TABLE IF NOT EXISTS sessions (
   token      TEXT PRIMARY KEY,
@@ -118,7 +140,7 @@ CREATE TABLE IF NOT EXISTS point_transactions (
   amount     INTEGER NOT NULL,
   kind       TEXT    NOT NULL DEFAULT 'checkin'
              CHECK (kind IN ('checkin', 'gift', 'admin', 'spend', 'recharge',
-                             'bounty_lock', 'bounty_award', 'bounty_refund')),
+                             'bounty_lock', 'bounty_award', 'bounty_refund', 'activity')),
   note       TEXT    NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
 );
@@ -200,7 +222,15 @@ CREATE TABLE IF NOT EXISTS threads (
   reply_count       INTEGER NOT NULL DEFAULT 0,
   created_at        INTEGER NOT NULL,
   last_post_at      INTEGER NOT NULL,
-  last_post_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL
+  last_post_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  -- 作品来源：original（原创）/ repost（转载）；转载必须带原链接和转载说明
+  source_type       TEXT    NOT NULL DEFAULT 'original',
+  source_url        TEXT    NOT NULL DEFAULT '',
+  source_note       TEXT    NOT NULL DEFAULT '',
+  -- 封面：教程 / 资源 / 导航帖的作者上传的展示图（原图 + 缩略图），
+  -- 列表瀑布流只用 cover_thumb，封面统一走 CDN 通道
+  cover             TEXT    NOT NULL DEFAULT '',
+  cover_thumb       TEXT    NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_threads_board ON threads(board_id, pinned DESC, last_post_at DESC);
@@ -288,6 +318,20 @@ CREATE TABLE IF NOT EXISTS bookmarks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_bookmarks_thread ON bookmarks(thread_id);
+
+-- 帖子打赏（推流加速）--------------------------------------------------
+-- 打赏的方块直接转给作者，同时给这个帖子加一段会随时间衰减的推流助推：
+-- 每条记录都参与热榜计算（2 天半衰），累计总额也用于展示「共收到多少打赏」。
+CREATE TABLE IF NOT EXISTS thread_tips (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread_id  INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount     INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_thread_tips_thread ON thread_tips(thread_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_thread_tips_user ON thread_tips(user_id, created_at DESC);
 
 -- 资源收藏（启动器在线资源：模组 / 整合包等，meta 为客户端资源快照 JSON）--
 CREATE TABLE IF NOT EXISTS content_favorites (
@@ -468,6 +512,34 @@ CREATE TABLE IF NOT EXISTS thread_questions (
 
 CREATE INDEX IF NOT EXISTS idx_thread_questions_open ON thread_questions(status, deadline);
 
+-- 导航帖标记（与帖子 / 资源 / 教程 / 问答并列的第五个大类）-----------------------------
+-- 存在本行即导航帖：用户分享一个网址，按类型固定发进「网站导航 / 服务器导航」板块，
+-- 详情页提供一键打开与复制地址，讨论走和资源帖一样的平铺评论。
+-- kind：website 网站导航 / server 服务器导航（服务器地址可以是 IP 或域名，不一定是网址）。
+CREATE TABLE IF NOT EXISTS thread_navigations (
+  thread_id  INTEGER PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+  kind       TEXT    NOT NULL DEFAULT 'website' CHECK (kind IN ('website', 'server')),
+  url        TEXT    NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+-- 帖子轮播图（资源帖 / 导航帖的展示图，一帖最多 8 条，按 sort_order 展示）----
+-- 每条可以是图床里的一张图（kind=image，upload_id/url/thumb 来自上传回执），
+-- 也可以是一个 B 站视频（kind=bilibili，url 存规范化后的 BV 链接）。
+-- 资源帖、导航帖发布时可带，作者之后也能整体替换。
+CREATE TABLE IF NOT EXISTS thread_carousel (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread_id  INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  kind       TEXT    NOT NULL DEFAULT 'image' CHECK (kind IN ('image', 'bilibili')),
+  upload_id  INTEGER REFERENCES uploads(id) ON DELETE SET NULL,
+  url        TEXT    NOT NULL DEFAULT '',
+  thumb      TEXT    NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_thread_carousel_thread ON thread_carousel(thread_id, sort_order, id);
+
 -- 搜索用索引表（主题标题 + 正文摘要，避免搜索时全表扫楼层）
 CREATE TABLE IF NOT EXISTS thread_search (
   thread_id  INTEGER PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
@@ -478,6 +550,38 @@ CREATE TABLE IF NOT EXISTS thread_search (
 );
 
 CREATE INDEX IF NOT EXISTS idx_thread_search_board ON thread_search(board_id);
+
+-- 社区活动：活动期间发布的帖子和问答 ---------------------------------
+-- 发布时登记一行，之后浏览 / 下载奖励都按这一行找回作者；
+-- kind：post 帖子 / question 问答 / resource 资源 / tutorial 教程 / navigation 导航。
+CREATE TABLE IF NOT EXISTS activity_threads (
+  activity_id TEXT    NOT NULL,
+  thread_id   INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind        TEXT    NOT NULL,
+  created_at  INTEGER NOT NULL,
+  PRIMARY KEY (activity_id, thread_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_activity_threads_user ON activity_threads(activity_id, user_id, created_at DESC);
+
+-- 社区活动：每一笔奖励（发布 / 浏览 / 下载）---------------------------
+-- 发布奖励一帖一次，用唯一索引兜底；浏览和下载按实际计数的次数逐笔记账。
+CREATE TABLE IF NOT EXISTS activity_rewards (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  activity_id TEXT    NOT NULL,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  thread_id   INTEGER NOT NULL DEFAULT 0,
+  kind        TEXT    NOT NULL CHECK (kind IN ('publish', 'view', 'download')),
+  amount      INTEGER NOT NULL,
+  note        TEXT    NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_activity_rewards_user ON activity_rewards(activity_id, user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_activity_rewards_thread ON activity_rewards(activity_id, thread_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_activity_rewards_publish_once
+  ON activity_rewards(activity_id, thread_id) WHERE kind = 'publish';
 
 -- 站内通知（有人回复我的主题、有人 @ 我）-----------------------------
 CREATE TABLE IF NOT EXISTS notifications (
@@ -789,6 +893,8 @@ INSERT OR IGNORE INTO boards (slug, name, description, icon, sort_order, created
   ('plugin-share', '插件分享', '发布和分享方块盒子插件包，下载后可在软件里一键安装', '🔌', 45, unixepoch()),
   ('schematic-share', '投影分享', '发布和分享 Litematica / WorldEdit 投影文件，下载后放进实例的 schematics 文件夹就能加载', '📐', 46, unixepoch()),
   ('tutorial-share', '教程分享', '图文 / 视频教程与攻略，支持目录、资料附件、折叠块和思维导图', '📚', 47, unixepoch()),
+  ('website-nav', '网站导航', '分享好玩的 Minecraft 网站与工具网址，点开就能直达', '🌐', 49, unixepoch()),
+  ('server-nav',  '服务器导航', '分享值得一起玩的服务器地址，复制地址或一键打开就能加入', '🖥️', 51, unixepoch()),
   ('feedback', '意见建议',   '功能建议、缺陷反馈、对官网和论坛的想法',     '💡', 50, unixepoch()),
   ('chat',     '闲聊灌水',   '和方块盒子有关的轻松话题',                   '☕', 60, unixepoch());
 
@@ -851,3 +957,163 @@ CREATE INDEX IF NOT EXISTS idx_content_translations_lookup
   ON content_translations(source, project_id, lang, status);
 CREATE INDEX IF NOT EXISTS idx_content_translations_user
   ON content_translations(user_id, created_at DESC);
+
+-- 人数统计（官网 + 启动器共用）-------------------------------------------------
+-- 每次上报存一条原始采样，查询时按时间桶现算平均值 / 峰值，不同粒度共用同一份数据。
+-- subject：'server'（服务器，key 是规范化后的 host:port）/ 'lobby'（房间，key 是房间 id）。
+-- 同一 subject + key 15 秒内的重复上报由接口层丢掉；server 留 30 天、lobby 留 7 天。
+CREATE TABLE IF NOT EXISTS player_stat_samples (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject     TEXT    NOT NULL,            -- 'server' / 'lobby'
+  subject_key TEXT    NOT NULL,            -- 服务器：规范化 host:port；房间：房间 id 字符串
+  online      INTEGER NOT NULL,
+  max_players INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_player_stat_samples_key
+  ON player_stat_samples(subject, subject_key, created_at DESC);
+
+-- ===================================================================
+-- 开发者平台（/dev/、/api/dev/、/api/admin/dev/）
+-- 说明见 docs/开发者平台-API.md；时间一律为 Unix 秒。
+-- 全部 CREATE TABLE IF NOT EXISTS：老库启动时自动补表，重复启动不报错。
+-- ===================================================================
+
+-- 开发者应用 ---------------------------------------------------------
+-- client_secret 明文只在「创建应用 / 重置密钥」时返回一次，这里只存 sha256；
+-- client_secret_prefix 是明文前几位，列表里给人认「哪把钥匙」用。
+-- status：active 正常 / suspended 已下架（下架后 OAuth 与 v1 接口统一拒绝）。
+CREATE TABLE IF NOT EXISTS dev_apps (
+  id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id             INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name                 TEXT    NOT NULL,
+  description          TEXT    NOT NULL DEFAULT '',
+  homepage             TEXT    NOT NULL DEFAULT '',
+  icon                 TEXT    NOT NULL DEFAULT '',
+  callback_urls        TEXT    NOT NULL DEFAULT '[]',   -- JSON 数组，OAuth 回调白名单
+  client_id            TEXT    NOT NULL UNIQUE,
+  client_secret_hash   TEXT    NOT NULL,                -- sha256(client_secret)
+  client_secret_prefix TEXT    NOT NULL DEFAULT '',     -- 明文前 9 位，列表里给人认
+  status               TEXT    NOT NULL DEFAULT 'active', -- active | suspended
+  -- 可信应用（官方站点）：只能由服务端引导逻辑写入，控制台接口不允许开发者自行设置。
+  -- trusted=1 时授权页对已登录用户直接发码，不再展示同意按钮。
+  trusted              INTEGER NOT NULL DEFAULT 0,
+  created_at           INTEGER NOT NULL,
+  updated_at           INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_dev_apps_owner ON dev_apps(owner_id);
+CREATE INDEX IF NOT EXISTS idx_dev_apps_status ON dev_apps(status, created_at DESC);
+
+-- 能力申请（每个应用 × 能力一条） ------------------------------------
+-- pending 待审 / approved 已通过 / rejected 已驳回（可重提）/ revoked 已收回
+CREATE TABLE IF NOT EXISTS dev_app_capabilities (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  app_id      INTEGER NOT NULL REFERENCES dev_apps(id) ON DELETE CASCADE,
+  capability  TEXT    NOT NULL,
+  status      TEXT    NOT NULL DEFAULT 'pending',
+  reason      TEXT    NOT NULL DEFAULT '',        -- 申请理由
+  review_note TEXT    NOT NULL DEFAULT '',        -- 审核备注
+  config      TEXT    NOT NULL DEFAULT '{}',      -- JSON，能力附加配置（预留）
+  reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  UNIQUE(app_id, capability)
+);
+
+CREATE INDEX IF NOT EXISTS idx_dev_caps_status ON dev_app_capabilities(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_dev_caps_app ON dev_app_capabilities(app_id);
+
+-- OAuth 授权码（一次性，10 分钟） ------------------------------------
+CREATE TABLE IF NOT EXISTS dev_oauth_codes (
+  code           TEXT    PRIMARY KEY,
+  app_id         INTEGER NOT NULL REFERENCES dev_apps(id) ON DELETE CASCADE,
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  redirect_uri   TEXT    NOT NULL,
+  scope          TEXT    NOT NULL,
+  code_challenge TEXT    NOT NULL DEFAULT '',
+  expires_at     INTEGER NOT NULL,
+  used_at        INTEGER NOT NULL DEFAULT 0,
+  created_at     INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_dev_oauth_codes_app ON dev_oauth_codes(app_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_dev_oauth_codes_expiry ON dev_oauth_codes(expires_at);
+
+-- OAuth 令牌（只存 sha256，明文只返回一次） ---------------------------
+-- user_id = 0 表示 client_credentials 应用令牌（只读 scope）。
+-- kind：access 访问令牌（2 小时）/ refresh 刷新令牌（30 天，刷新即轮换）。
+CREATE TABLE IF NOT EXISTS dev_tokens (
+  token_hash TEXT    PRIMARY KEY,
+  app_id     INTEGER NOT NULL REFERENCES dev_apps(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL DEFAULT 0,           -- 0 = client_credentials 应用令牌
+  kind       TEXT    NOT NULL,                     -- access | refresh
+  scope      TEXT    NOT NULL,
+  expires_at INTEGER NOT NULL,
+  revoked_at INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_dev_tokens_app ON dev_tokens(app_id, kind);
+CREATE INDEX IF NOT EXISTS idx_dev_tokens_expiry ON dev_tokens(expires_at);
+
+-- 网站链接专属卡片 ---------------------------------------------------
+-- 域名全局唯一（小写、不带端口、不带 www 前缀差异），审核通过后才参与导航帖匹配。
+CREATE TABLE IF NOT EXISTS dev_link_cards (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  app_id      INTEGER NOT NULL REFERENCES dev_apps(id) ON DELETE CASCADE,
+  domain      TEXT    NOT NULL UNIQUE,             -- 小写、不带端口，如 example.com
+  title       TEXT    NOT NULL,
+  description TEXT    NOT NULL DEFAULT '',
+  icon        TEXT    NOT NULL DEFAULT '',
+  color       TEXT    NOT NULL DEFAULT '#2e7d32',  -- #rrggbb
+  badge       TEXT    NOT NULL DEFAULT '',         -- 如「官方合作」
+  status      TEXT    NOT NULL DEFAULT 'pending',  -- pending | approved | rejected
+  review_note TEXT    NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_dev_link_cards_status ON dev_link_cards(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_dev_link_cards_app ON dev_link_cards(app_id);
+
+-- 平台统一登录的一次性 state（开发者平台 /dev/oauth-login.html 用）-----------
+-- 用户点「使用方块盒子账号登录」时生成 state + PKCE verifier + 登录后要回的站内路径，
+-- 10 分钟内有效、用一次即删；授权码回跳后由 /api/dev/oauth/platform/session 消费。
+CREATE TABLE IF NOT EXISTS dev_sso_states (
+  state        TEXT    PRIMARY KEY,
+  app_id       INTEGER NOT NULL REFERENCES dev_apps(id) ON DELETE CASCADE,
+  verifier     TEXT    NOT NULL,
+  redirect_uri TEXT    NOT NULL,
+  next         TEXT    NOT NULL DEFAULT '',
+  created_at   INTEGER NOT NULL,
+  expires_at   INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_dev_sso_states_expiry ON dev_sso_states(expires_at);
+
+-- 游玩时长（启动器）------------------------------------------------------------
+-- 每次游戏会话结束后由启动器上报一条，绑定方块盒子账号，换电脑登录也能看到同一份累计。
+-- session_id 由客户端生成（UUID），UNIQUE(user_id, session_id) 保证重试上传不重复计时；
+-- day 是客户端本地时区下的会话结束日（YYYY-MM-DD），hour / dow 按会话开始时间归桶，
+-- 年度报告的月 / 星期 / 时段分布查询时现算，不另外维护聚合表。
+CREATE TABLE IF NOT EXISTS user_playtime_sessions (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  session_id    TEXT    NOT NULL,
+  day           TEXT    NOT NULL,              -- YYYY-MM-DD（客户端本地日）
+  start_at      INTEGER NOT NULL,              -- unix 秒
+  seconds       INTEGER NOT NULL,
+  instance_name TEXT    NOT NULL DEFAULT '',
+  version       TEXT    NOT NULL DEFAULT '',
+  save_name     TEXT    NOT NULL DEFAULT '',
+  hour          INTEGER NOT NULL DEFAULT 0,    -- 0~23（客户端本地）
+  dow           INTEGER NOT NULL DEFAULT 0,    -- 0=周一 … 6=周日
+  recorded_at   INTEGER NOT NULL,
+  UNIQUE (user_id, session_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_playtime_user_day ON user_playtime_sessions(user_id, day);
+CREATE INDEX IF NOT EXISTS idx_playtime_user_start ON user_playtime_sessions(user_id, start_at);

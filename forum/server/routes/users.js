@@ -11,7 +11,13 @@ import {
 } from '../lib/social.js';
 import { int } from '../lib/validate.js';
 import { threadOut, snippetOf } from '../lib/serialize.js';
-import { listThreads, countThreads, listRepliesByAuthor, countRepliesByAuthor } from '../lib/queries.js';
+import {
+  listThreads,
+  countThreads,
+  listRepliesByAuthor,
+  countRepliesByAuthor,
+  invalidateUserFeed,
+} from '../lib/queries.js';
 
 export default function register(router) {
   // 注意：这条必须放在 /api/users/:id 前面，否则 "search" 会被当成 id
@@ -103,6 +109,8 @@ export default function register(router) {
       `INSERT OR IGNORE INTO user_follows (follower_id, following_id, created_at)
        VALUES (?, ?, ?)`,
     ).run(user.id, target.id, now());
+    // 关注关系直接进定制推流：关注的人发帖会大幅提权
+    invalidateUserFeed(user.id);
     return {
       ok: true,
       following: true,
@@ -118,6 +126,7 @@ export default function register(router) {
       user.id,
       target.id,
     );
+    invalidateUserFeed(user.id);
     return {
       ok: true,
       following: false,

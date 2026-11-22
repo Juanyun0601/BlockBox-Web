@@ -539,6 +539,7 @@
             <a href="/board.html?slug=tutorial-share" data-nav="tutorials"${is('tutorials')}>教程</a>
             <a href="/lobby.html" data-nav="lobby"${is('lobby')}>联机大厅</a>
             <a href="/search.html" data-nav="search"${is('search')}>搜索</a>
+            <a href="/dev/" data-nav="dev"${is('dev')}>开发者平台</a>
             ${me ? `<a href="/friends.html" data-nav="friends" id="navFriendLink"${is('friends')}>好友${friendBadge()}</a>` : ''}
             ${BB.isAdmin() ? `<a href="/admin.html" data-nav="admin"${is('admin')}>管理</a>` : ''}
           </nav>
@@ -768,6 +769,9 @@
       thread.pinned ? '<span class="chip chip-warn">置顶</span>' : '',
       thread.locked ? '<span class="chip chip-grey">已锁定</span>' : '',
       thread.tutorial ? '<span class="chip chip-tutorial">教程</span>' : '',
+      thread.navigation
+        ? `<span class="chip chip-nav">${thread.navigation.kind === 'server' ? '🖥️ 服务器' : '🌐 网站'}</span>`
+        : '',
       bountyBadge,
     ]
       .filter(Boolean)
@@ -793,11 +797,14 @@
       .map((tag) => `<a class="tag" href="/search.html?q=${encodeURIComponent('#' + tag)}">#${BB.esc(tag)}</a>`)
       .join('');
 
-    // 插件帖 / 投影帖 / 教程帖的讨论是评论，列表上别拿楼层回复数显示成 0
+    // 插件帖 / 投影帖 / 教程帖 / 导航帖的讨论是评论，列表上别拿楼层回复数显示成 0
     const resourceThread =
       !!(thread.plugin || thread.schematic) ||
       !!thread.tutorial ||
-      ['plugin-share', 'schematic-share'].includes((thread.board || {}).slug || '');
+      !!thread.navigation ||
+      ['plugin-share', 'schematic-share', 'website-nav', 'server-nav'].includes(
+        (thread.board || {}).slug || '',
+      );
     const countValue = resourceThread ? thread.comment_count || 0 : thread.reply_count || 0;
 
     return `<div class="thread-row${showSnippet ? ' with-snippet' : ''}">
@@ -815,7 +822,88 @@
     </div>`;
   };
 
-  // ------------------------------------------------------------ 图片上传 / 草稿 / 举报
+  // ------------------------------------------------------------ 瀑布流封面卡（教程 / 资源 / 导航）
+
+  // 这五个板块的内容按「封面卡」排成瀑布流；其它板块仍用一行一条的列表。
+  const COVER_BOARD_SLUGS = ['tutorial-share', 'plugin-share', 'schematic-share', 'website-nav', 'server-nav'];
+
+  /** 板块 slug / 帖子类型 → 封面卡的类型（决定占位渐变色和角标文案） */
+  BB.coverKindOf = (thread) => {
+    const slug = (thread.board || {}).slug || '';
+    if (slug === 'tutorial-share' || thread.tutorial) return 'tutorial';
+    if (slug === 'plugin-share' || thread.plugin) return 'plugin';
+    if (slug === 'schematic-share' || thread.schematic) return 'schematic';
+    if (slug === 'server-nav' || (thread.navigation && thread.navigation.kind === 'server')) return 'server';
+    if (slug === 'website-nav' || thread.navigation) return 'website';
+    return 'post';
+  };
+
+  const COVER_KIND_META = {
+    tutorial: { label: '教程', glyph: '📘' },
+    plugin: { label: '插件', glyph: '🔌' },
+    schematic: { label: '投影', glyph: '📐' },
+    website: { label: '网站', glyph: '🌐' },
+    server: { label: '服务器', glyph: '🖥️' },
+    post: { label: '帖子', glyph: '💬' },
+  };
+
+  /** 该板块的内容要不要用封面瀑布流：只有教程 / 资源 / 导航三类 */
+  BB.usesCoverFlow = (slug) => COVER_BOARD_SLUGS.includes(String(slug || ''));
+
+  /**
+   * 瀑布流封面卡：封面优先用作者上传的小图（走 CDN），没传就用类型渐变占位，
+   * 不额外发图片请求，省服务器流量。
+   */
+  BB.threadCard = (thread) => {
+    const kind = BB.coverKindOf(thread);
+    const meta = COVER_KIND_META[kind] || COVER_KIND_META.post;
+    const cover = thread.cover || null;
+    const thumb = cover ? cover.thumb || cover.url || '' : '';
+    const media = thumb
+      ? `<img class="cover-card-img" src="${BB.esc(BB.media(thumb))}" alt="" loading="lazy" decoding="async">`
+      : `<span class="cover-card-glyph" aria-hidden="true">${meta.glyph}</span>`;
+
+    const resourceThread =
+      kind !== 'post' ||
+      ['plugin-share', 'schematic-share', 'website-nav', 'server-nav'].includes(
+        (thread.board || {}).slug || '',
+      );
+    const countValue = resourceThread ? thread.comment_count || 0 : thread.reply_count || 0;
+    const authorName = thread.author
+      ? thread.author.display_name || thread.author.username
+      : '未知用户';
+    const snippet = String(thread.snippet || '').trim();
+
+    const tags = (thread.tags || [])
+      .slice(0, 2)
+      .map((tag) => `<span class="cover-card-tag">#${BB.esc(tag)}</span>`)
+      .join('');
+
+    // 服务器导航：把地址直接摆在卡上，点开帖子再复制 / 一键加入
+    const address =
+      thread.navigation && thread.navigation.kind === 'server'
+        ? `<span class="cover-card-addr">🖥️ ${BB.esc(thread.navigation.url || '')}</span>`
+        : '';
+
+    return `<a class="cover-card" href="/thread.html?id=${thread.id}">
+      <span class="cover-card-media cover-kind-${kind}">${media}</span>
+      <span class="cover-card-body">
+        <span class="cover-card-title">${BB.esc(thread.title)}</span>
+        ${snippet ? `<span class="cover-card-desc">${BB.esc(snippet)}</span>` : ''}
+        ${address}
+        <span class="cover-card-meta">
+          <span class="cover-kind-chip cover-kind-${kind}">${meta.label}</span>
+          <span>${BB.esc(authorName)}</span>
+          <span class="dot">·</span>
+          <span>${BB.time(thread.last_post_at || thread.created_at)}</span>
+        </span>
+        <span class="cover-card-foot">
+          ${tags}
+          <span class="cover-card-stats"><b>${BB.num(countValue)}</b> ${resourceThread ? '评论' : '回复'} · <b>${BB.num(thread.views)}</b> 浏览</span>
+        </span>
+      </span>
+    </a>`;
+  };
 
   function insertAtCursor(textarea, text) {
     const start = textarea.selectionStart ?? textarea.value.length;
@@ -830,14 +918,18 @@
 
   BB.insertAtCursor = insertAtCursor;
 
-  /** 上传一张图片到站内图床，返回可直接放进 Markdown 的地址 */
-  BB.uploadImage = async (file) => {
-    const data = await BB.api('/api/upload', {
+  /** 上传一张图片到站内图床，返回完整回执（封面绑定要 upload id） */
+  BB.uploadImageInfo = async (file) =>
+    BB.api('/api/upload', {
       method: 'POST',
       raw: true,
       headers: { 'content-type': file.type || 'application/octet-stream' },
       body: file,
     });
+
+  /** 上传一张图片到站内图床，返回可直接放进 Markdown 的地址 */
+  BB.uploadImage = async (file) => {
+    const data = await BB.uploadImageInfo(file);
     return data.url;
   };
 

@@ -1,5 +1,25 @@
 /** 数据库行 → 对外 JSON 形状的统一转换 */
 
+import { cdnBase } from './cdn.js';
+import { linkCardForUrl } from './dev.js';
+
+/**
+ * 帖子封面（教程 / 资源 / 导航帖才有）：作者上传的展示图。
+ * - url：原图（详情页偶尔用得到）
+ * - thumb：缩略图，列表瀑布流只加载它，体积小、省服务器流量
+ * - cdn：配了 CDN 时给完整地址，启动器可直接从 CDN 取，不经过论坛服务器
+ */
+function coverOut(row) {
+  const url = row.cover || '';
+  if (!url) return null;
+  const thumb = row.cover_thumb || url;
+  return {
+    url,
+    thumb,
+    cdn: cdnBase ? `${cdnBase}${thumb}` : '',
+  };
+}
+
 export function boardOut(row) {
   return {
     id: row.id,
@@ -38,6 +58,18 @@ export function snippetOf(text, limit = 110) {
   return chars.length > limit ? chars.slice(0, limit).join('') + '…' : flat;
 }
 
+/**
+ * 导航帖的地址信息。
+ * 开发者平台审核通过的网站链接卡片会在 domain 命中时附加 card 字段；
+ * 没命中（或服务器导航这类不是 http(s) 的地址）就只给 kind / url，前端保持原样式。
+ */
+function navigationOut(row) {
+  const navigation = { kind: row.nav_kind || 'website', url: row.nav_url || '' };
+  const card = linkCardForUrl(navigation.url);
+  if (card) navigation.card = card;
+  return navigation;
+}
+
 export function threadOut(row, { withSnippet = true } = {}) {
   return {
     id: row.id,
@@ -53,6 +85,10 @@ export function threadOut(row, { withSnippet = true } = {}) {
     created_at: row.created_at,
     last_post_at: row.last_post_at,
     tags: row.tag_list ? String(row.tag_list).split(',').filter(Boolean) : [],
+    // 转载作品：带上原链接和转载说明；原创（含全部老帖）不给 source，客户端按默认处理
+    ...(row.source_type === 'repost' && row.source_url
+      ? { source: { type: 'repost', url: row.source_url, note: row.source_note || '' } }
+      : {}),
     last_poster: row.last_username
       ? { username: row.last_username, display_name: row.last_display_name || row.last_username }
       : null,
@@ -76,8 +112,15 @@ export function threadOut(row, { withSnippet = true } = {}) {
           },
         }
       : {}),
+    // 导航帖：thread_navigations 里有行才有（kind：website 网站 / server 服务器）。
+    // 域名命中开发者平台「已通过」的链接卡片时附带 card（品牌色 / 图标 / 徽章），没有就保持原样。
+    ...(row.nav_id ? { navigation: navigationOut(row) } : {}),
+    // 封面：教程 / 资源 / 导航帖的作者上传的展示图，列表瀑布流拿 thumb
+    ...(row.cover ? { cover: coverOut(row) } : {}),
     // 资源帖 / 教程帖的评论数（楼层回复数仍在 reply_count 里，两者互不混算）
     comment_count: row.comment_count || 0,
+    // 打赏累计（方块）：方块转给作者，同时提升这个帖子的推流
+    tip_points: row.tip_points || 0,
     ...(withSnippet ? { snippet: snippetOf(row.first_post) } : {}),
     ...(row.bookmarked === undefined ? {} : { bookmarked: !!row.bookmarked }),
   };

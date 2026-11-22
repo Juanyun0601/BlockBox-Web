@@ -1,11 +1,16 @@
-import { db, now } from '../db.js';
+import { db, now, sha256Hex } from '../db.js';
 import { config } from '../config.js';
 import { forbidden, unauthorized } from './http.js';
+import { oauthEnabled } from './oauth.js';
+import { safeNext } from './next.js';
+
+export { safeNext };
 
 /**
- * 论坛会话表是唯一的登录凭据来源。
- * 浏览器：论坛在 .mcblockbox.top 上种下 bbf_sid，皮肤站直接读到；
- * 启动器：没有共享 Cookie 罐，改用 Authorization: Bearer <bbf_sid>。
+ * 登录凭据来源（按优先级）：
+ * 1. 皮肤站自己的会话 Cookie（bbs_sid）——论坛 OAuth 登录后由皮肤站下发；
+ * 2. 旧版论坛会话 Cookie（bbf_sid）——论坛同域下发，兼容未迁移的老用户与启动器；
+ * 3. Authorization: Bearer / X-Blockbox-Session —— 启动器没有 Cookie 罐时用。
  */
 const SESSION_USER_SQL = `
   SELECT u.id, u.username, u.display_name, u.avatar, u.role, u.status,
@@ -14,18 +19,30 @@ const SESSION_USER_SQL = `
     JOIN users u ON u.id = s.user_id
    WHERE s.token = ? AND s.expires_at > ?`;
 
+/** 皮肤站 OAuth 会话：库里只存 token 的 sha256 */
+const SKIN_SESSION_USER_SQL = `
+  SELECT u.id, u.username, u.display_name, u.avatar, u.role, u.status,
+         u.created_at, u.last_seen_at, s.expires_at
+    FROM skin_sessions s
+    JOIN users u ON u.id = s.user_id
+   WHERE s.token_hash = ? AND s.expires_at > ?`;
+
 export function userFromToken(token) {
   if (!token || typeof token !== 'string' || token.length > 200) return null;
-  const row = db.prepare(SESSION_USER_SQL).get(token, now());
+  // 先论坛 sessions（旧 Cookie / 启动器 Bearer），再皮肤站自己的 OAuth 会话
+  let row = db.prepare(SESSION_USER_SQL).get(token, now());
+  if (!row) row = db.prepare(SKIN_SESSION_USER_SQL).get(sha256Hex(token), now());
   if (!row) return null;
   if (row.status === 'banned') return null;
   return row;
 }
 
-/** 从请求里取会话 token：Cookie 优先，其次 Authorization 头 */
+/** 从请求里取会话 token：皮肤站 Cookie → 旧论坛 Cookie → Authorization / X-Blockbox */
 export function sessionToken(ctx) {
-  const fromCookie = ctx.cookies?.[config.sessionCookie];
-  if (fromCookie) return fromCookie;
+  const fromSkin = ctx.cookies?.[config.skinSessionCookie];
+  if (fromSkin) return fromSkin;
+  const fromForum = ctx.cookies?.[config.sessionCookie];
+  if (fromForum) return fromForum;
   const header = String(ctx.req.headers.authorization || '');
   const match = /^Bearer\s+(.+)$/i.exec(header);
   if (match) return match[1].trim();
@@ -65,18 +82,19 @@ export function publicUser(row) {
   };
 }
 
-/** 未登录时把页面送去论坛登录页，登录完按 next 回来 */
-export function loginUrl(nextPath = '/') {
-  const safeNext = String(nextPath).startsWith('/') ? nextPath : '/';
-  const target = `${config.publicOrigin}${safeNext}`;
+/** 旧论坛登录页（OAuth 不可用时的回退路径） */
+export function forumLoginUrl(nextPath = '/') {
+  const safe = safeNext(nextPath, '/');
+  const target = safe.startsWith('http') ? safe : `${config.publicOrigin}${safe}`;
   return `${config.forumBaseUrl}/login.html?next=${encodeURIComponent(target)}`;
 }
 
-/** 允许的登录回跳：只接受本站 / 配置白名单，防止被拿来做开放重定向 */
-export function safeNext(value, fallback = '/') {
-  const raw = String(value || '').trim();
-  if (!raw) return fallback;
-  if (raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('\\')) return raw;
-  if (config.loginNextAllow.some((origin) => raw === origin || raw.startsWith(`${origin}/`))) return raw;
-  return fallback;
+/**
+ * 登录入口：OAuth 可用时走皮肤站自己的 /oauth/forum/start，
+ * 否则回退「论坛登录页 + next 回跳」的旧流程。
+ */
+export function loginUrl(nextPath = '/') {
+  const safe = safeNext(nextPath, '/');
+  if (oauthEnabled()) return `/oauth/forum/start?next=${encodeURIComponent(safe)}`;
+  return forumLoginUrl(safe);
 }

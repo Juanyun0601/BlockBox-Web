@@ -47,6 +47,7 @@ window.BBF_I18N_DICT = {
   "编辑": "Editar",
   "编辑或预览": "Editar o previsualizar",
   "编辑资料": "Editar perfil",
+  "皮肤站": "Sitio de skins",
   "标签": "Etiqueta",
   "标签管理": "Gestión de etiquetas",
   "标签已删除": "Etiqueta eliminada",
