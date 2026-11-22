@@ -1,0 +1,28 @@
+[Unit]
+Description=BlockBox Skin Site (方块盒子皮肤站)
+Documentation=https://skin.mcblockbox.top/about.html
+After=network.target blockbox-forum.service
+Wants=blockbox-forum.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/blockbox-skinsite
+EnvironmentFile=-/opt/blockbox-skinsite/.env
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning /opt/blockbox-skinsite/server/index.js
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+# 皮肤站需要写自己的 data/（皮肤文件与签名私钥），并读取论坛数据库。
+# 论坛的 data 目录属于 www-data，两个服务都跑在 www-data 下即可共用。
+ProtectSystem=strict
+ReadWritePaths=/opt/blockbox-skinsite/data /opt/blockbox-forum/data
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

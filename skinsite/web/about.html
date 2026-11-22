@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>关于 · 方块盒子皮肤站</title>
+<meta name="description" content="方块盒子皮肤站是什么、账号如何与论坛互通、如何在启动器里使用，以及开源致谢。">
+<link rel="icon" type="image/png" href="/assets/img/favicon.png">
+<link rel="stylesheet" href="/assets/style.css?v=20261121h">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbskin-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="about">
+<div id="siteNav"></div>
+
+<main class="page">
+  <div class="wrap">
+    <section class="about-hero">
+      <span class="kicker">ABOUT</span>
+      <h1>关于方块皮肤站</h1>
+      <p>一个由方块盒子社区自己维护的 Minecraft 皮肤站：论坛账号直接用，皮肤和披风在所有支持 Yggdrasil 的启动器里同步。</p>
+    </section>
+
+    <div class="about-grid mt-4">
+      <section class="about-card">
+        <h2>这是什么</h2>
+        <p>方块盒子皮肤站是方块盒子社区提供的第三方 Minecraft 账户与皮肤平台。它不售卖游戏，也不代理微软账号，只做两件事：</p>
+        <ul>
+          <li>替你保存皮肤和披风，并提供 3D 预览、分类、公开分享与下载；</li>
+          <li>用一套标准 Yggdrasil 认证接口，让支持 authlib-injector 的启动器用你的皮肤站账号登录游戏。</li>
+        </ul>
+        <p class="mt-2">站点地址是 <code>skin.mcblockbox.top</code>，和方块盒子官网、论坛同属 <code>mcblockbox.top</code> 域。</p>
+      </section>
+
+      <section class="about-card">
+        <h2>和论坛账号的关系</h2>
+        <p>皮肤站没有单独注册入口。每个方块盒子论坛账号在第一次进入皮肤站时，会自动获得一份皮肤站档案（玩家名、UUID、衣柜）。</p>
+        <ul>
+          <li>在论坛登录后，打开皮肤站就是登录状态；</li>
+          <li>在皮肤站点「登录」会跳到论坛登录页，登录完再自动回来；</li>
+          <li>退出论坛账号，皮肤站也随之退出；</li>
+          <li>论坛的封禁同样作用于皮肤站，被封禁的账号不能上传和认证。</li>
+        </ul>
+        <p class="mt-2">玩家名可以单独修改，UUID 在创建后固定不变，所以换名字不会让服务器里的角色数据丢失。</p>
+        <p class="mt-2">用 GitHub / LittleSkin 一键登录创建、还没设置密码的账号，需要先在论坛「账号设置」里设置一次密码，才能在启动器里用第三方登录。</p>
+      </section>
+
+      <section class="about-card">
+        <h2>能做什么</h2>
+        <ul>
+          <li><b>皮肤衣柜</b>：上传 64×64 或 64×32 的 PNG，支持 Classic / Slim 两种模型；</li>
+          <li><b>披风</b>：支持 64×32、64×64 和 22×17 的披风贴图；</li>
+          <li><b>3D 预览</b>：网页里直接拖动旋转、滚轮缩放，还能切正面 / 侧面 / 背面、保存预览图；</li>
+          <li><b>皮肤库</b>：搜索、按模型筛选、按最热 / 最新 / 下载排序，一键复制到衣柜，首页可以「换一批」；</li>
+          <li><b>收藏与最近使用</b>：喜欢的皮肤收进收藏夹，穿过的皮肤自动记在最近使用里，随时换回来；</li>
+          <li><b>皮肤详情页</b>：每件公开皮肤都有独立页面，可以评论、点赞、收藏、下载、分享；</li>
+          <li><b>举报与管理</b>：发现违规内容可以举报，论坛管理员能在管理后台下架或删除；</li>
+          <li><b>公开主页</b>：每位玩家都有 <code>/profile.html?name=玩家名</code> 主页，展示公开皮肤和披风；</li>
+          <li><b>批量上传</b>：一次选多张 PNG，统一传进衣柜再慢慢挑；</li>
+          <li><b>启动器认证</b>：标准 Yggdrasil，登录后服务器直接看到你的皮肤。</li>
+        </ul>
+      </section>
+
+      <section class="about-card">
+        <h2>在方块盒子里使用</h2>
+        <ol style="padding-left:18px;display:grid;gap:6px">
+          <li>打开方块盒子，进入「账户管理 → 添加角色」。</li>
+          <li>切到「第三方」，服务器地址填下面的认证地址。</li>
+          <li>用户名和密码填方块盒子论坛的账号密码。</li>
+          <li>登录成功后启动游戏，皮肤和披风会随账号一起加载。</li>
+        </ol>
+        <div class="code-line mt-3">
+          <code id="yggAddress">/api/yggdrasil</code>
+          <button class="copy-btn" type="button" data-copy="yggAddress">复制</button>
+        </div>
+        <p class="small muted mt-2">启动器的「添加角色 → 第三方」已经内置了「方块皮肤站」，通常不用手动填地址。</p>
+      </section>
+
+      <section class="about-card">
+        <h2>其他启动器</h2>
+        <p>认证地址就是上面那串地址（完整地址形如 <code id="yggFull">https://skin.mcblockbox.top/api/yggdrasil</code>）。</p>
+        <h3>HMCL</h3>
+        <p>「账户 → 添加账户 → 第三方认证服务器」，粘贴地址后填论坛账号密码。</p>
+        <h3>PCL / PCL2</h3>
+        <p>「设置 → 启动器 → 账户 → 添加 → 第三方登录」，认证服务器填上方地址。</p>
+        <h3>authlib-injector</h3>
+        <p>启动参数里加 <code>-javaagent:authlib-injector.jar=认证地址</code> 即可；服务端的 <code>hasJoined</code> 校验也走同一套接口。</p>
+      </section>
+
+      <section class="about-card">
+        <h2>接口一览</h2>
+        <table class="io-table">
+          <thead><tr><th>接口</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>GET /api/yggdrasil</code></td><td>服务端元数据、签名公钥、信任域名</td></tr>
+            <tr><td><code>POST /authserver/authenticate</code></td><td>论坛账号密码换取 accessToken</td></tr>
+            <tr><td><code>POST /authserver/refresh</code></td><td>续期令牌</td></tr>
+            <tr><td><code>GET /sessionserver/.../profile/:uuid</code></td><td>角色资料与签名后的材质</td></tr>
+            <tr><td><code>POST /sessionserver/.../join</code></td><td>进服登记</td></tr>
+            <tr><td><code>GET /sessionserver/.../hasJoined</code></td><td>服务器侧校验并取回材质</td></tr>
+          </tbody>
+        </table>
+        <p class="small muted mt-2">完整前缀均为 <code>/api/yggdrasil</code>。材质地址带 RSA-SHA1 签名，客户端会按元数据里的公钥验签。</p>
+      </section>
+
+      <section class="about-card">
+        <h2>皮肤格式</h2>
+        <ul>
+          <li>皮肤：64×64（1.8+，含帽子 / 外套叠加层）或 64×32（旧版，无叠加层）；</li>
+          <li>披风：64×32、64×64 或 22×17；</li>
+          <li>统一使用 8 位、非隔行扫描的 PNG，单张不超过 1 MB；</li>
+          <li>Slim（3 像素手臂）与 Classic（4 像素手臂）可以分别上传，<br>选中时以皮肤文件自带的模型设置优先。</li>
+        </ul>
+      </section>
+
+      <section class="about-card">
+        <h2>内容与隐私</h2>
+        <p>你上传的皮肤默认仅自己可见。只有主动打开「公开分享」，其他玩家才能在皮肤库看到、预览和复制。公开内容如果侵犯了他人权益，可以联系论坛管理员处理。</p>
+        <p class="mt-2">皮肤站只保存：论坛账号 ID、玩家名与 UUID、皮肤文件、公开状态、点赞与下载计数。不保存论坛密码，也不读取论坛私信内容。</p>
+        <p class="mt-2">皮肤站与 Mojang Studios、Microsoft 没有隶属关系，Minecraft 是 Mojang Studios 的商标。</p>
+      </section>
+
+      <section class="about-card about-wide">
+        <h2>开源致谢</h2>
+        <p>皮肤站的接口设计和产品形态参考了社区里的优秀开源项目，特此致谢：</p>
+        <ul>
+          <li><a href="https://github.com/bs-community/blessing-skin-server" target="_blank" rel="noopener">Blessing Skin Server</a> —— 开源的 Minecraft 皮肤站，Yggdrasil 接口与材质签名思路的重要参考；</li>
+          <li><a href="https://github.com/bs-community/blessing-skin-plugins" target="_blank" rel="noopener">Blessing Skin 插件生态</a> 与 <a href="https://littleskin.cn" target="_blank" rel="noopener">LittleSkin</a> —— 皮肤站功能与交互的参考；</li>
+          <li><a href="https://github.com/yushijinhun/authlib-injector" target="_blank" rel="noopener">authlib-injector</a> —— 让原版客户端接入第三方认证的核心工具；</li>
+          <li><a href="https://github.com/bs-community/skinview3d" target="_blank" rel="noopener">skinview3d</a> —— 3D 皮肤预览的交互参考（本站使用自写的轻量 WebGL 渲染器）；</li>
+          <li><a href="https://minecraft.wiki" target="_blank" rel="noopener">Minecraft Wiki</a> —— 皮肤 UV 布局与 Yggdrasil 协议文档；</li>
+          <li><a href="https://github.com/Juanyun0601/BlockBox" target="_blank" rel="noopener">方块盒子</a> —— 本项目的启动器与论坛基础。</li>
+        </ul>
+        <p class="mt-2">皮肤站服务端使用 Node.js 内置 HTTP 与 SQLite 实现，前端为原生 HTML / CSS / JavaScript，没有引入第三方前端框架。</p>
+      </section>
+
+      <section class="about-card about-wide" style="text-align:center">
+        <h2>遇到问题？</h2>
+        <p>皮肤没有同步、启动器登录失败、公开皮肤需要处理，都可以到论坛反馈。</p>
+        <div class="btn-row" style="justify-content:center;max-width:520px;margin:14px auto 0">
+          <a class="btn btn-primary" id="feedbackLink" href="https://forum.mcblockbox.top/feedback.html" target="_blank" rel="noopener">去论坛反馈</a>
+          <a class="btn btn-ghost" id="forumLink" href="https://forum.mcblockbox.top" target="_blank" rel="noopener">方块盒子论坛</a>
+          <a class="btn btn-ghost" id="siteLink" href="https://mcblockbox.top" target="_blank" rel="noopener">官方网站</a>
+        </div>
+        <p class="small muted mt-3">方块盒子皮肤站 · <span id="aboutVersion">v0.1.0</span> · 与论坛账号互通</p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<div id="siteFooter"></div>
+<script src="/assets/core.js?v=20261121h"></script>
+<script src="/assets/page-about.js?v=20261121h"></script>
+</body>
+</html>

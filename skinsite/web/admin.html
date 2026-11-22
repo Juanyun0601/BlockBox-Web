@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理 · 方块皮肤站</title>
+<meta name="description" content="方块皮肤站管理后台：处理皮肤举报、下架违规内容。">
+<link rel="icon" type="image/png" href="/assets/img/favicon.png">
+<link rel="stylesheet" href="/assets/style.css?v=20261121h">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbskin-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="admin">
+<div id="siteNav"></div>
+
+<main class="page">
+  <div class="wrap">
+    <div class="page-head">
+      <div>
+        <span class="kicker">MODERATION</span>
+        <h1>管理后台</h1>
+        <p>处理社区举报，下架或删除违规皮肤。</p>
+      </div>
+      <div class="section-actions">
+        <div class="seg" id="reportStatusSeg">
+          <button type="button" data-status="open" class="active">待处理</button>
+          <button type="button" data-status="handled">已处理</button>
+          <button type="button" data-status="all">全部</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stat-band" id="adminStats" style="margin-bottom:18px"></div>
+    <div id="reportList"><div class="skeleton">正在加载举报…</div></div>
+  </div>
+</main>
+
+<div id="siteFooter"></div>
+<script src="/assets/core.js?v=20261121h"></script>
+<script src="/assets/page-admin.js?v=20261121h"></script>
+</body>
+</html>

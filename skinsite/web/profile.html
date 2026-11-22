@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>玩家主页 · 方块盒子皮肤站</title>
+<meta name="description" content="方块盒子皮肤站玩家主页：3D 预览角色皮肤与公开分享的作品。">
+<link rel="icon" type="image/png" href="/assets/img/favicon.png">
+<link rel="stylesheet" href="/assets/style.css?v=20261121h">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbskin-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="profile">
+<div id="siteNav"></div>
+
+<main class="page">
+  <div class="wrap">
+    <div id="profileHost">
+      <div class="skeleton">正在加载玩家资料…</div>
+    </div>
+  </div>
+</main>
+
+<div id="siteFooter"></div>
+<script src="/assets/core.js?v=20261121h"></script>
+<script src="/assets/viewer.js?v=20261121h"></script>
+<script src="/assets/skin-ui.js?v=20261121h"></script>
+<script src="/assets/page-profile.js?v=20261121h"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>皮肤详情 · 方块皮肤站</title>
+<meta name="description" content="方块皮肤站皮肤详情：3D 预览、下载、收藏、评论和同作者作品。">
+<link rel="icon" type="image/png" href="/assets/img/favicon.png">
+<link rel="stylesheet" href="/assets/style.css?v=20261121h">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbskin-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="skin">
+<div id="siteNav"></div>
+
+<main class="page">
+  <div class="wrap">
+    <div class="page-head">
+      <div>
+        <a class="link small" href="/library.html">← 返回皮肤库</a>
+        <h1 style="margin-top:4px">皮肤详情</h1>
+      </div>
+    </div>
+    <div id="detailHost">
+      <div class="skeleton">正在加载皮肤…</div>
+    </div>
+  </div>
+</main>
+
+<div id="siteFooter"></div>
+<script src="/assets/core.js?v=20261121h"></script>
+<script src="/assets/viewer.js?v=20261121h"></script>
+<script src="/assets/skin-ui.js?v=20261121h"></script>
+<script src="/assets/page-skin.js?v=20261121h"></script>
+</body>
+</html>

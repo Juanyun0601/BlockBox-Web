@@ -1,0 +1,14 @@
+{
+  "name": "blockbox-skinsite",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "方块盒子皮肤站 —— 与论坛账号打通的第三方 Minecraft 账户平台（零第三方依赖）",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js"
+  }
+}

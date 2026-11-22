@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方块盒子皮肤站 · 你的皮肤，全服同步</title>
+<meta name="description" content="方块盒子皮肤站是与方块盒子论坛账号互通的第三方 Minecraft 皮肤与账户平台：上传皮肤和披风、浏览社区皮肤库，在启动器里一键登录游戏。">
+<link rel="icon" type="image/png" href="/assets/img/favicon.png">
+<link rel="stylesheet" href="/assets/style.css?v=20261121h">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbskin-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="home">
+<div id="siteNav"></div>
+
+<main class="page">
+  <div class="wrap">
+    <section class="hero">
+      <div class="hero-copy">
+        <span class="kicker">BLOCKBOX SKIN</span>
+        <h1>你的皮肤，<br>在每一个服务器<em>同步</em>。</h1>
+        <p>方块盒子皮肤站是一个与论坛账号互通的第三方 Minecraft 账户平台。上传一次皮肤，用方块盒子登录游戏，走到哪里都是你喜欢的模样。</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary btn-lg" href="/my.html" id="heroPrimary">开始上传皮肤</a>
+          <a class="btn btn-ghost btn-lg" href="/library.html">逛逛皮肤库</a>
+        </div>
+        <div class="hero-chips">
+          <span class="chip">论坛账号直达</span>
+          <span class="chip">Classic / Slim</span>
+          <span class="chip">披风支持</span>
+          <span class="chip">Yggdrasil 认证</span>
+        </div>
+      </div>
+      <div class="hero-viewer">
+        <div class="viewer-stage">
+          <canvas id="heroViewer" aria-label="3D 皮肤预览"></canvas>
+          <span class="viewer-badge" id="heroBadge">Steve</span>
+          <span class="viewer-hint">拖动旋转 · 滚轮缩放</span>
+        </div>
+        <div class="preset-strip" id="presetStrip"></div>
+      </div>
+    </section>
+
+    <div class="stat-band">
+      <div class="stat-card"><b id="statPlayers">—</b><span>已创建角色</span></div>
+      <div class="stat-card"><b id="statSkins">—</b><span>衣柜里的皮肤</span></div>
+      <div class="stat-card"><b id="statPublic">—</b><span>公开分享</span></div>
+      <div class="stat-card"><b id="statDownloads">—</b><span>累计下载</span></div>
+    </div>
+
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <h2>社区精选皮肤</h2>
+          <p>大家公开分享的皮肤，点开可以 3D 预览并一键穿上。</p>
+        </div>
+        <div class="section-actions">
+          <button class="btn btn-ghost btn-sm" id="shuffleFeatured" type="button">换一批</button>
+          <a class="btn btn-ghost btn-sm" href="/library.html">全部皮肤 →</a>
+        </div>
+      </div>
+      <div class="skin-grid" id="featuredGrid">
+        <div class="skeleton" style="grid-column:1/-1">正在加载社区皮肤…</div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <h2>三步就能用上</h2>
+          <p>不需要额外注册，方块盒子论坛账号就是皮肤站账号。</p>
+        </div>
+      </div>
+      <div class="steps">
+        <div class="step-card">
+          <div class="step-num">01</div>
+          <h3>登录同一个账号</h3>
+          <p>用方块盒子论坛账号登录。论坛已经在登录状态时，打开皮肤站就是登录状态。</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">02</div>
+          <h3>上传或挑一张皮肤</h3>
+          <p>支持 64×64 / 64×32 的 PNG，Classic 和 Slim 都行；也可以上传披风、公开分享到皮肤库。</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">03</div>
+          <h3>在启动器里选它</h3>
+          <p>在方块盒子「添加角色 → 第三方」里填下面这个认证地址，用论坛账号密码登录即可。</p>
+          <div class="code-line">
+            <code id="serverAddress">/api/yggdrasil</code>
+            <button class="copy-btn" type="button" data-copy="serverAddress">复制</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>在启动器里使用</h2>
+          <a class="btn btn-primary btn-sm" id="downloadLauncher" href="https://mcblockbox.top/download.html" target="_blank" rel="noopener">下载方块盒子</a>
+        </div>
+        <div class="panel-body">
+          <div class="about-grid">
+            <div>
+              <h3 style="font-size:15px;margin-bottom:6px">添加方块皮肤站账户</h3>
+              <ol style="padding-left:18px;color:var(--ink-2);font-size:14px;display:grid;gap:6px">
+                <li>打开方块盒子，进入「账户管理 → 添加角色」。</li>
+                <li>选择「第三方」，在服务器地址里填入：
+                  <div class="code-line" style="margin-top:6px"><code id="serverAddress2">/api/yggdrasil</code><button class="copy-btn" type="button" data-copy="serverAddress2">复制</button></div>
+                </li>
+                <li>用户名和密码就是方块盒子论坛的账号密码。</li>
+                <li>登录后进入游戏，皮肤和披风会自动同步。</li>
+              </ol>
+            </div>
+            <div>
+              <h3 style="font-size:15px;margin-bottom:6px">也支持其他启动器</h3>
+              <p style="color:var(--ink-2);font-size:14px">这是一个标准 Yggdrasil 认证服务，HMCL、PCL、BakaXL 等支持 authlib-injector 的启动器都可以使用。认证地址就是上方那串地址。</p>
+              <p style="color:var(--ink-3);font-size:12.5px;margin-top:8px">服务器端校验地址：<span class="mono">/api/yggdrasil/sessionserver/session/minecraft/hasJoined</span></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div id="siteFooter"></div>
+<script src="/assets/core.js?v=20261121h"></script>
+<script src="/assets/viewer.js?v=20261121h"></script>
+<script src="/assets/skin-ui.js?v=20261121h"></script>
+<script src="/assets/page-home.js?v=20261121h"></script>
+</body>
+</html>

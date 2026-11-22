@@ -57,6 +57,8 @@ export function serializeCookie(name, value, options = {}) {
   const parts = [`${name}=${encodeURIComponent(value)}`];
   if (options.maxAge !== undefined) parts.push(`Max-Age=${Math.floor(options.maxAge)}`);
   parts.push(`Path=${options.path || '/'}`);
+  // 皮肤站等子站要共用登录态时，由 COOKIE_DOMAIN 指定父域（例如 .mcblockbox.top）
+  if (options.domain) parts.push(`Domain=${options.domain}`);
   if (options.httpOnly !== false) parts.push('HttpOnly');
   parts.push(`SameSite=${options.sameSite || 'Lax'}`);
   if (options.secure) parts.push('Secure');

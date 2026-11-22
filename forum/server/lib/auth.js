@@ -76,6 +76,7 @@ export function sessionCookie(res, token, expiresAt) {
       maxAge,
       secure: config.secureCookie,
       sameSite: 'Lax',
+      domain: config.cookieDomain,
     }),
   );
 }
@@ -87,6 +88,7 @@ export function clearSessionCookie(res) {
       maxAge: 0,
       secure: config.secureCookie,
       sameSite: 'Lax',
+      domain: config.cookieDomain,
     }),
   );
 }

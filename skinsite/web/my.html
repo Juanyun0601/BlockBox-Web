@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的衣柜 · 方块盒子皮肤站</title>
+<meta name="description" content="管理你的 Minecraft 皮肤和披风：上传、公开分享、切换当前皮肤。">
+<link rel="icon" type="image/png" href="/assets/img/favicon.png">
+<link rel="stylesheet" href="/assets/style.css?v=20261121h">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbskin-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="my">
+<div id="siteNav"></div>
+
+<main class="page">
+  <div class="wrap">
+    <div class="page-head">
+      <div>
+        <span class="kicker">MY WARDROBE</span>
+        <h1>我的衣柜</h1>
+        <p>皮肤、披风和公开分享都在这里管理。</p>
+      </div>
+      <button class="btn btn-ghost" id="batchUploadBtn" type="button" style="margin-left:auto">批量上传</button>
+      <button class="btn btn-primary" id="uploadSkinBtn" type="button">上传皮肤</button>
+    </div>
+
+    <div class="dash" id="dash">
+      <section class="panel">
+        <div class="panel-body me-card" id="meCard">
+          <div class="skeleton">正在加载账号资料…</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head" style="flex-wrap:wrap;gap:8px">
+          <div class="tabs-line" id="wardrobeTabs" style="margin-bottom:0;border-bottom:none;gap:14px">
+            <button type="button" data-tab="skin" class="active">皮肤</button>
+            <button type="button" data-tab="cape">披风</button>
+            <button type="button" data-tab="preset">官方预设</button>
+            <button type="button" data-tab="favorite">收藏</button>
+            <button type="button" data-tab="history">最近使用</button>
+          </div>
+          <span class="small muted" id="wardrobeHint" style="margin-left:auto"></span>
+        </div>
+        <div class="panel-body">
+          <div class="dropzone" id="dropzone" role="button" tabindex="0">
+            <b>把 PNG 拖到这里，或点击选择图片</b>
+            <small>皮肤 64×64 / 64×32 · 披风 64×32 / 64×64 / 22×17 · 单张不超过 1 MB</small>
+          </div>
+          <div class="skin-grid mt-3" id="wardrobeGrid"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<div id="siteFooter"></div>
+<script src="/assets/core.js?v=20261121h"></script>
+<script src="/assets/viewer.js?v=20261121h"></script>
+<script src="/assets/skin-ui.js?v=20261121h"></script>
+<script src="/assets/page-my.js?v=20261121h"></script>
+</body>
+</html>

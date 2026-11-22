@@ -132,6 +132,9 @@ export const config = {
     .filter(Boolean),
 
   sessionDays: num(env.SESSION_DAYS, 30),
+  // 会话 Cookie 的域：留空 = 主机级（forum.mcblockbox.top 自己用）；
+  // 填 .mcblockbox.top = 所有子站共用登录态（皮肤站 skin.mcblockbox.top 就靠它）
+  cookieDomain: String(env.COOKIE_DOMAIN || '').trim(),
   registerOpen: bool(env.REGISTER_OPEN, true),
   // 注册时必须填邮箱并收验证码：关掉才退回「邮箱选填、不验证」的老规矩。
   // 开启前要先把 SMTP_* / MAIL_FROM 配好，否则用户收不到验证码也就注册不了

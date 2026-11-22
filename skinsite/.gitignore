@@ -1,0 +1,9 @@
+.env
+data/
+logs/
+node_modules/
+*.log
+_crawl.db*
+
+_out.log
+_err.log

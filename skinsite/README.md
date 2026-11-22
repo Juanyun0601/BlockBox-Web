@@ -1,0 +1,201 @@
+# 方块盒子皮肤站
+
+与「方块盒子论坛」账号互通的第三方 Minecraft 皮肤 / 账户平台，站点地址 **https://skin.mcblockbox.top**。
+
+它同时提供两件事：
+
+1. **网页端**：上传皮肤和披风、3D 预览、公开皮肤库、玩家主页；
+2. **启动器端**：标准 Yggdrasil 认证接口，方块盒子 / HMCL / PCL / BakaXL 等启动器用论坛账号密码登录后，服务器直接读到角色皮肤。
+
+网页和启动器共用同一份账号：论坛登录后皮肤站自动登录，不需要二次注册或授权。
+
+---
+
+## 目录结构
+
+```
+skinsite/
+├── server/
+│   ├── index.js              HTTP 服务、路由、静态资源
+│   ├── config.js             环境配置（.env）
+│   ├── db.js                 复用论坛 SQLite，并建皮肤站自己的表
+│   ├── lib/
+│   │   ├── auth.js           会话读取（Cookie / Bearer）、登录跳转
+│   │   ├── http.js           JSON、Cookie、静态文件、限流
+│   │   ├── password.js       与论坛一致的 scrypt 校验
+│   │   ├── png.js            PNG 头解析与皮肤尺寸校验
+│   │   ├── store.js          皮肤 / 披风 / 点赞 / 档案的数据库操作
+│   │   └── yggdrasil.js      RSA 密钥、材质签名、令牌、进服 JOIN
+│   └── routes/
+│       ├── web.js            网页与启动器共用的 JSON 接口
+│       └── yggdrasil.js      Yggdrasil / authlib-injector 接口
+├── web/                      纯静态前端（原生 HTML/CSS/JS，零依赖）
+│   ├── index.html            首页
+│   ├── library.html          皮肤库
+│   ├── my.html               我的衣柜
+│   ├── skin.html             皮肤详情页（评论 / 收藏 / 分享）
+│   ├── profile.html          玩家公开主页
+│   ├── admin.html            管理员举报处理
+│   ├── about.html            关于页（功能、接入方式、开源致谢）
+│   └── assets/
+│       ├── style.css         与官网 / 论坛同源的绿色主题
+│       ├── core.js           顶栏、登录态、接口、头像、弹窗
+│       ├── viewer.js         自写 WebGL 3D 皮肤渲染器
+│       ├── skin-ui.js        皮肤卡片与详情弹窗
+│       ├── page-*.js         各页面逻辑
+│       └── skins/            官方内置预设皮肤
+├── deploy/
+│   ├── nginx-skinsite.conf   反向代理示例
+│   └── blockbox-skinsite.service  systemd 服务示例
+├── data/                     运行时生成（皮肤文件、Yggdrasil 私钥）
+├── .env.example
+└── package.json
+```
+
+---
+
+## 本地运行
+
+1. 先按论坛的说明把论坛跑起来（`forum/启动论坛服务.bat`，默认 `127.0.0.1:3210`），至少注册一个账号。
+2. 本目录执行：
+
+   ```bash
+   node server/index.js
+   # 或双击「启动皮肤站.bat」
+   ```
+
+3. 打开 http://127.0.0.1:3211/ 。
+
+本地默认读取 `../forum/data/forum.db`，皮肤文件写入 `data/textures/`，Yggdrasil 签名私钥首次启动生成在 `data/yggdrasil-key.pem`（**请备份，换钥匙会让旧客户端验签失败**）。
+
+> 本地 Cookie 不区分端口，所以在 `127.0.0.1:3210` 论坛登录后，`127.0.0.1:3211` 的皮肤站能直接读到同一个会话；正式环境两个子域之间需要 `COOKIE_DOMAIN`，见下一节。
+
+---
+
+## 与论坛账号互通
+
+皮肤站不建账号表，登录态完全来自论坛的 `sessions` 表：
+
+- 浏览器：论坛在 `Domain=.mcblockbox.top` 上种下 `bbf_sid` Cookie，皮肤站直接读取；
+- 启动器：启动器本来就保存着这个会话令牌，调用皮肤站接口时放在
+  `Authorization: Bearer <令牌>`（也接受 `X-BlockBox-Session`）里。
+
+因此还需要改论坛的一处配置（已内置支持）：
+
+```ini
+# forum/.env
+COOKIE_DOMAIN=.mcblockbox.top
+```
+
+没有配置 `COOKIE_DOMAIN` 时论坛仍按原来的主机级 Cookie 工作，只是皮肤站子域拿不到登录态。本地开发不需要。
+
+封禁账号在皮肤站侧同样被拒绝；玩家名可以和论坛昵称不同，UUID 在创建后固定（离线 UUID 算法），改名不换 UUID。用第三方登录创建、还没设置密码的账号，需要先在论坛里设置一次密码才能在启动器里认证。
+
+---
+
+## Yggdrasil 接口
+
+认证地址（填进启动器「第三方服务器」）：
+
+```
+https://skin.mcblockbox.top/api/yggdrasil
+```
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/yggdrasil` | 元数据、`skinDomains`、RSA 签名公钥 |
+| POST | `/api/yggdrasil/authserver/authenticate` | 用户名/邮箱 + 密码登录，返回 accessToken |
+| POST | `/api/yggdrasil/authserver/refresh` | 续期（旧令牌立即作废） |
+| POST | `/api/yggdrasil/authserver/validate` | 校验令牌 |
+| POST | `/api/yggdrasil/authserver/invalidate` | 作废令牌 |
+| POST | `/api/yggdrasil/authserver/signout` | 密码确认后清空该账号全部令牌 |
+| GET | `/api/yggdrasil/sessionserver/session/minecraft/profile/:uuid` | 角色资料 + 签名材质 |
+| POST | `/api/yggdrasil/sessionserver/session/minecraft/join` | 进服登记 |
+| GET | `/api/yggdrasil/sessionserver/session/minecraft/hasJoined` | 服务器侧校验 |
+| POST | `/api/yggdrasil/api/profiles/minecraft` | 按名字批量查 UUID |
+
+材质属性用 **RSA-SHA1** 签名，公钥在元数据接口返回，客户端会按 `skinDomains` 校验材质域名。默认信任域名可在 `.env` 的 `SKIN_DOMAINS` 中调整。
+
+---
+
+## 网页 / 启动器共用接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/site` | 站点信息、统计、精选皮肤、预设 |
+| GET | `/api/me` | 当前账号、档案、衣柜、披风、预设 |
+| POST | `/api/profile` | 修改玩家名 / 默认模型 / 简介 |
+| POST | `/api/textures?kind=skin|cape&model=&name=&public=` | 替换请求体为 PNG 原文件上传 |
+| POST | `/api/textures/:id/apply` | 设为当前皮肤 / 披风（别人的公开皮肤会先复制） |
+| POST | `/api/textures/:id/use` | 复制并穿上 |
+| PATCH | `/api/textures/:id` | 改名 / 公开状态 |
+| DELETE | `/api/textures/:id` | 删除（作者或管理员） |
+| POST | `/api/textures/:id/like` | 点赞 / 取消 |
+| POST | `/api/textures/:id/favorite` | 收藏 / 取消收藏 |
+| GET | `/api/textures/:id` | 皮肤详情、收藏数、同作者作品 |
+| GET | `/api/textures/:id/comments` | 评论列表 |
+| POST | `/api/textures/:id/comments` | 发表评论（≤300 字） |
+| DELETE | `/api/comments/:id` | 删除自己的评论（管理员可删任意） |
+| POST | `/api/textures/:id/report` | 举报公开皮肤 |
+| GET | `/api/me/favorites` | 我的收藏 |
+| GET | `/api/me/history` | 最近使用 |
+| GET | `/api/library?sort=hot|new|downloads|random&q=&model=&kind=&page=` | 公开皮肤库（random 用于「换一批」） |
+| GET | `/api/users/:playerName` | 玩家公开主页（含公开披风） |
+| POST | `/api/presets/:key/use` | 穿上官方预设 |
+| GET | `/api/admin/reports?status=open|handled|all` | 管理后台举报列表 |
+| POST | `/api/admin/reports/:id` | 处理举报：`hide` / `delete` / `ignore` |
+
+---
+
+## 部署
+
+1. 把 `skinsite/` 同步到服务器，例如 `/opt/blockbox-skinsite/`；`data/` 目录不要覆盖。
+2. 复制 `.env.example` 为 `.env`，至少改：
+   - `PUBLIC_ORIGIN=https://skin.mcblockbox.top`
+   - `FORUM_BASE_URL=https://forum.mcblockbox.top`
+   - `DB_PATH=/opt/blockbox-forum/data/forum.db`
+   - `COOKIE_DOMAIN=.mcblockbox.top`
+   - `TRUST_PROXY=1`、`SECURE_COOKIE=1`
+3. 论坛的 `.env` 增加 `COOKIE_DOMAIN=.mcblockbox.top` 并重启论坛服务。
+4. 安装 systemd 服务（见 `deploy/blockbox-skinsite.service`），注意运行用户要和论坛数据库属主一致（通常是 `www-data`），并让服务能写 `data/` 与论坛数据库。首次安装时：
+
+   ```bash
+   sudo mkdir -p /opt/blockbox-skinsite/data
+   sudo cp /opt/blockbox-skinsite/deploy/blockbox-skinsite.service /etc/systemd/system/
+   sudo chown -R www-data:www-data /opt/blockbox-skinsite/data
+   sudo systemctl daemon-reload && sudo systemctl enable --now blockbox-skinsite
+   ```
+5. 配置 nginx（见 `deploy/nginx-skinsite.conf`），证书用 certbot 申请 `skin.mcblockbox.top`。
+6. 服务器防火墙 / DNS 放行后访问 `https://skin.mcblockbox.top/api/health`，返回 `{"ok":true}` 即成功。
+
+Nginx 的 `client_max_body_size` 至少给 6 MB（单张皮肤最大 1 MB，留出余量）。
+
+---
+
+## 启动器接入
+
+启动器账户管理页的「编辑资料」左侧新增了「皮肤站」入口，点开可以直接浏览自己的衣柜和皮肤库、预览并设为当前皮肤。
+
+同时，启动器「添加角色 → 第三方」内置了「方块皮肤站」认证服务器，地址就是上面的 Yggdrasil 地址，用论坛账号密码登录即可。
+
+---
+
+## 安全说明
+
+- 上传接口只接受文件头合法的 8 位非隔行 PNG，并按内容哈希落盘，杜绝伪造扩展名；
+- 所有写操作校验 Origin（启动器不带 Origin 的请求放行），依赖同域 Cookie 防 CSRF；
+- 登录、上传、点赞、改名都有按账号 / IP 的内存限流；
+- 皮肤文件按哈希存储，删除最后一条引用才删盘；
+- Yggdrasil 私钥只留在服务器 `data/`，不对外暴露；公钥随元数据公开用于验签。
+
+---
+
+## 参考的开源项目
+
+- [Blessing Skin Server](https://github.com/bs-community/blessing-skin-server) —— Yggdrasil 接口与材质签名思路
+- [LittleSkin](https://littleskin.cn) —— 皮肤站产品形态参考
+- [authlib-injector](https://github.com/yushijinhun/authlib-injector) —— 第三方认证接入协议
+- [skinview3d](https://github.com/bs-community/skinview3d) —— 3D 预览交互参考（本站为自写 WebGL 渲染）
+- [Minecraft Wiki](https://minecraft.wiki) —— 皮肤 UV 与 Yggdrasil 文档
+
+皮肤站服务端只使用 Node.js 内置模块（`node:http`、`node:sqlite`、`node:crypto`），没有第三方依赖。
