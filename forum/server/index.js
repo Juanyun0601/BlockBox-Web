@@ -16,7 +16,7 @@ import {
   sendJson,
   serveFile,
 } from './lib/http.js';
-import { SESSION_COOKIE, hashPassword, userFromToken } from './lib/auth.js';
+import { SESSION_COOKIE, hashPassword, sessionCookie, userFromToken } from './lib/auth.js';
 import { purgeOldVisits, recordVisit } from './lib/visits.js';
 import { settleDueQuestions } from './lib/questions.js';
 import { cdnBase, rewritePageHtml } from './lib/cdn.js';
@@ -175,6 +175,13 @@ async function handle(req, res) {
   const cookies = parseCookies(req.headers.cookie);
   const token = cookies[SESSION_COOKIE] || '';
   const user = userFromToken(token);
+
+  // 老的论坛会话之前只有主机级 Cookie；启用父域后，页面请求时顺手补一个父域 Cookie，
+  // 这样已经在论坛登录的用户打开皮肤站也能直接是登录状态，不用再登一次。
+  if (user && config.cookieDomain && !res.getHeader('set-cookie')
+      && (pathname === '/' || pathname.endsWith('.html') || pathname === '/api/me')) {
+    sessionCookie(res, token, user.expires_at);
+  }
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
