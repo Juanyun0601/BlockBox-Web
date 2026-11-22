@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-11-22T19:51:03+08:00",
+  "updated": "2026-11-22T21:48:46+08:00",
   "builds": [
     {
       "version": "beta9.1",
@@ -206,6 +206,150 @@
           "name": "BlockBox-beta9-linux-x64.tar.gz",
           "size": 44774490,
           "sha256": "8f5bcb0ee5d7006f0c3c94fdf97ad17312fbebbde8cee728c915248785b6205d",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta9.3",
+      "channel": "beta",
+      "platform": "windows",
+      "arch": "x64",
+      "official": true,
+      "publishedAt": "2026-11-22T20:25:19+08:00",
+      "filesManifest": "https://mcblockbox.top/trust/files/beta9.3-windows-x64.json",
+      "packages": [
+        {
+          "name": "BlockBox-beta9.3-win64-setup.exe",
+          "size": 27599167,
+          "sha256": "76a52ddaf853d8e6a331f20483616231af7c2f9e9199cee75480871863eaa3ac",
+          "url": "",
+          "signature": {
+            "type": "authenticode",
+            "status": "NotSigned",
+            "subject": "",
+            "issuer": "",
+            "thumbprint": ""
+          }
+        },
+        {
+          "name": "BlockBox-beta9.3-win64-portable.zip",
+          "size": 36909266,
+          "sha256": "a1c905dab3dff374e2006983f0a99c62127bbaf490186e01fa18e5c24ecbc3f7",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta10",
+      "channel": "beta",
+      "platform": "android",
+      "arch": "arm64-v8a",
+      "official": true,
+      "publishedAt": "2026-11-22T21:19:22+08:00",
+      "packages": [
+        {
+          "name": "BlockBox-beta10-android-arm64-v8a.apk",
+          "size": 36954843,
+          "sha256": "116f49640c56fb32719108e75077baf17c53edae812b0f5a640a833fb40baf28",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta10",
+      "channel": "beta",
+      "platform": "android",
+      "arch": "x86_64",
+      "official": true,
+      "publishedAt": "2026-11-22T21:22:39+08:00",
+      "packages": [
+        {
+          "name": "BlockBox-beta10-android-x86_64.apk",
+          "size": 36827672,
+          "sha256": "e8eb5433f00dec2bcd07edf5c4e0ebc0e69161c9ed6439b7f080e0eefda752a8",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta10",
+      "channel": "beta",
+      "platform": "windows",
+      "arch": "x64",
+      "official": true,
+      "publishedAt": "2026-11-22T21:27:26+08:00",
+      "filesManifest": "https://mcblockbox.top/trust/files/beta10-windows-x64.json",
+      "packages": [
+        {
+          "name": "BlockBox-beta10-win64-setup.exe",
+          "size": 27587197,
+          "sha256": "7f4392679f6deec763284ad6c0c42496265866072359f98458c429f1cc65f116",
+          "url": "",
+          "signature": {
+            "type": "authenticode",
+            "status": "NotSigned",
+            "subject": "",
+            "issuer": "",
+            "thumbprint": ""
+          }
+        },
+        {
+          "name": "BlockBox-beta10-win64-portable.zip",
+          "size": 36950093,
+          "sha256": "4deab470fa983a713f575b602fe47901c0c28a7416e0379eb9c6a4fd20e25b14",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta10",
+      "channel": "beta",
+      "platform": "harmony",
+      "arch": "arm64-v8a",
+      "official": true,
+      "publishedAt": "2026-11-22T21:40:57+08:00",
+      "packages": [
+        {
+          "name": "BlockBox-beta10-harmony-arm64-v8a.hap",
+          "size": 72998691,
+          "sha256": "da2f24a15638bba75961ba3332d1cccc4a3c1436de9f0f501b1b7fa905ec195e",
+          "url": "",
+          "signature": null
+        },
+        {
+          "name": "BlockBox-beta10-harmony-arm64-v8a.zip",
+          "size": 32261774,
+          "sha256": "2c61369de7be50afe569a299c7cac8e3a04f19dce170abc57ab6b2051b8060c3",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta10",
+      "channel": "beta",
+      "platform": "linux",
+      "arch": "x64",
+      "official": true,
+      "publishedAt": "2026-11-22T21:48:45+08:00",
+      "packages": [
+        {
+          "name": "BlockBox-beta10-linux-x64.deb",
+          "size": 24113468,
+          "sha256": "b27975be6ff36ba48db8fe5fae9f8300a7e246d6b1b962e8d72edb56341eb86c",
+          "url": "",
+          "signature": null
+        },
+        {
+          "name": "BlockBox-beta10-linux-x64.tar.gz",
+          "size": 24112787,
+          "sha256": "78478f960606a2511bb57110a99851133541406354bf4a5a421f0b27085e2d06",
           "url": "",
           "signature": null
         }

@@ -726,6 +726,41 @@ export default function register(router) {
     const detail = threadOut(thread, { withSnippet: false });
     detail.bookmarked = bookmarked;
 
+    // 转载认领：只有转载帖才带。
+    // can_claim = 登录、不是本帖作者、自己手里没有待处理的认领；
+    // mine = 我自己最近一次认领（被拒 / 已撤回后仍显示上一次结果）；
+    // incoming = 我是作者时，等待我处理的认领数量（创作中心 / 帖子详情据此提示）。
+    if (thread.source_type === 'repost' && thread.source_url) {
+      const mine = ctx.user
+        ? db
+            .prepare(
+              `SELECT id, status, message, created_at
+                 FROM thread_claims
+                WHERE thread_id = ? AND claimant_id = ?
+                ORDER BY id DESC LIMIT 1`,
+            )
+            .get(threadId, ctx.user.id)
+        : null;
+      const incoming =
+        ctx.user && ctx.user.id === thread.author_id
+          ? db
+              .prepare("SELECT COUNT(*) AS n FROM thread_claims WHERE thread_id = ? AND status = 'pending'")
+              .get(threadId).n
+          : 0;
+      detail.claim = {
+        can_claim: !!ctx.user && ctx.user.id !== thread.author_id && !(mine && mine.status === 'pending'),
+        mine: mine
+          ? {
+              id: mine.id,
+              status: mine.status,
+              message: mine.message || '',
+              created_at: mine.created_at,
+            }
+          : null,
+        incoming,
+      };
+    }
+
     // 教程帖：把资料附件一起带上（列表接口只带 tutorial 标志，附件只在详情给全）
     if (detail.tutorial) {
       detail.attachments = db

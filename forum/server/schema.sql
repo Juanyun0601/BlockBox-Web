@@ -600,6 +600,39 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications(user_id, read_at);
 
+-- 转载认领（原创作者认领别人转载的作品，转载作者同意后作品转移给认领人）-----
+-- status：pending 待处理 / approved 已转移 / rejected 已拒绝 / cancelled 已撤回或失效，
+-- 每人对同一作品同时只能有一条待处理认领（部分唯一索引保证）。
+CREATE TABLE IF NOT EXISTS thread_claims (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread_id   INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  claimant_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  author_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  message     TEXT    NOT NULL DEFAULT '',
+  status      TEXT    NOT NULL DEFAULT 'pending'
+              CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled')),
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  handled_at  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_thread_claims_pending
+  ON thread_claims(thread_id, claimant_id) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_thread_claims_thread ON thread_claims(thread_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_thread_claims_claimant ON thread_claims(claimant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_thread_claims_author ON thread_claims(author_id, status, created_at DESC);
+
+-- 认领沟通：认领人和转载作者在认领单里对话（处理完的认领只读）
+CREATE TABLE IF NOT EXISTS thread_claim_messages (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  claim_id   INTEGER NOT NULL REFERENCES thread_claims(id) ON DELETE CASCADE,
+  sender_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content    TEXT    NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_thread_claim_messages_claim ON thread_claim_messages(claim_id, id);
+
 -- 举报（楼层被举报后进管理后台审核队列）---------------------------------
 CREATE TABLE IF NOT EXISTS reports (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,

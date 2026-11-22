@@ -693,6 +693,35 @@ body[data-page="thread"] .wrap { max-width: 1200px; }
 }
 .thread-source .thread-source-note { flex-basis: 100%; font-size: 12px; color: var(--ink-3); }
 .thread-source a { color: var(--brand); word-break: break-all; }
+
+/* 转载认领：出处行下面的认领入口与沟通弹窗 */
+.thread-claim {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 8px; padding: 9px 12px;
+  background: var(--brand-soft); border: 1px solid var(--brand-line); border-radius: 8px;
+}
+.thread-claim-hint { font-size: 12px; color: var(--ink-2); }
+.thread-claim-note {
+  font-size: 12.5px; color: var(--ink-2); background: var(--bg-tint);
+  border-radius: 8px; padding: 8px 10px; margin: 10px 0 0;
+}
+.claim-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.claim-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px; background: var(--card-2);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
+.claim-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.claim-messages {
+  display: flex; flex-direction: column; gap: 8px;
+  max-height: 240px; overflow-y: auto; margin-top: 10px; padding: 2px;
+}
+.claim-msg {
+  background: var(--card-2); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 8px 10px;
+}
+.claim-msg-head { font-size: 11.5px; color: var(--ink-3); }
+.claim-msg-body { font-size: 13px; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
 .thread-hero h1 {
   font-size: clamp(20px, 2.1vw, 25px); font-weight: 800; letter-spacing: -0.4px;
   line-height: 1.5; color: var(--ink); text-wrap: balance;

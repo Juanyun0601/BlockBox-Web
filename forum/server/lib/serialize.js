@@ -214,6 +214,68 @@ export function commentOut(row) {
   };
 }
 
+/**
+ * 转载认领单 → 对外 JSON。
+ * claimant 是提交认领的人（自称原创作者），author 是转载帖作者（当前持作品的人）；
+ * message_count / last_message 供列表行直接展示「双方已经聊了几句」。
+ */
+export function claimOut(row, { withThread = false } = {}) {
+  const claim = {
+    id: row.id,
+    thread_id: row.thread_id,
+    message: row.message || '',
+    status: row.status || 'pending',
+    created_at: row.created_at,
+    updated_at: row.updated_at || row.created_at || 0,
+    handled_at: row.handled_at || 0,
+    claimant: row.claimant_id
+      ? {
+          id: row.claimant_id,
+          username: row.claimant_username || '',
+          display_name: row.claimant_display_name || row.claimant_username || '',
+          avatar: row.claimant_avatar || '',
+        }
+      : null,
+    author: row.author_id
+      ? {
+          id: row.author_id,
+          username: row.author_username || '',
+          display_name: row.author_display_name || row.author_username || '',
+          avatar: row.author_avatar || '',
+        }
+      : null,
+    message_count: row.message_count || 0,
+    last_message: row.last_message || '',
+    last_message_at: row.last_message_at || 0,
+  };
+  if (withThread) {
+    claim.thread = {
+      id: row.thread_id,
+      title: row.thread_title || '',
+      status: row.thread_deleted ? 'deleted' : 'active',
+    };
+  }
+  return claim;
+}
+
+/** 认领沟通里的一条消息 → 对外 JSON */
+export function claimMessageOut(row) {
+  return {
+    id: row.id,
+    claim_id: row.claim_id,
+    content: row.content || '',
+    created_at: row.created_at,
+    sender: row.sender_id
+      ? {
+          id: row.sender_id,
+          username: row.sender_username || '',
+          display_name: row.sender_display_name || row.sender_username || '',
+          avatar: row.sender_avatar || '',
+        }
+      : null,
+  };
+}
+
 export function postOut(row) {  return {
     id: row.id,
     thread_id: row.thread_id,

@@ -18,6 +18,7 @@ BB.boot(async () => {
   hint.textContent = `${data.pagination.total} 组通知，${data.unread} 条未读`;
 
   const actionText = (item) => {
+    if (item.target_kind === 'claim') return '发来一条认领消息';
     if (item.type === 'system') return '发来一条消息';
     if (item.type === 'mention') return '在帖子里提到了你';
     if (item.type === 'reply' && item.target_kind === 'post') return '回复了你的回复';

@@ -43,6 +43,7 @@ import registerMedals from './routes/medals.js';
 import registerActivity from './routes/activity.js';
 import registerPay from './routes/pay.js';
 import registerComments from './routes/comments.js';
+import registerClaims from './routes/claims.js';
 import registerOAuth from './routes/oauth.js';
 import registerDev from './routes/dev.js';
 import { isVerified } from './lib/human-check.js';
@@ -95,7 +96,7 @@ function createRouter() {
 }
 
 const router = createRouter();
-for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerOAuth, registerDev]) {
+for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerClaims, registerOAuth, registerDev]) {
   register(router);
 }
 

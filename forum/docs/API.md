@@ -1075,7 +1075,7 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 ```
 
 - `type`：`reply` / `mention` / `system`
-- `target_kind`：`thread`（回复我的主题）或 `post`（回复我的楼层 / 楼中楼），前端据此显示不同文案
+- `target_kind`：`thread`（回复我的主题）、`post`（回复我的楼层 / 楼中楼）或 `claim`（转载认领相关，见下文「转载认领」），前端据此显示不同文案
 - `ids`：这一组里所有通知的 id，点开时一次性标记已读
 - `pagination.total` 是**分组后**的条数
 
@@ -1091,6 +1091,105 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 ### DELETE /api/notifications/:id · 删除一条通知
 
 返回 `{ "ok": true, "unread": 0 }`。
+
+---
+
+## 转载认领
+
+转载作品（`source.type = "repost"`）的原创作者可以「认领该内容」：先提交认领并和转载作者沟通，
+转载作者同意后，作品作者改成认领人，转载标记与原链接一并清掉，同帖其他待处理认领自动作废。
+
+只能认领别人发的转载作品；不能认领自己的作品；每人每帖同时只能有一条待处理认领。
+
+### GET /api/threads/:id 的认领字段
+
+主题详情里，转载帖会多带一个 `claim`（原创帖没有这个字段）：
+
+```json
+"claim": {
+  "can_claim": true,
+  "mine": { "id": 3, "status": "pending", "message": "我是这个作品的原创作者", "created_at": 1793428700 },
+  "incoming": 0
+}
+```
+
+- `can_claim`：当前登录用户能不能提交认领（未登录、本帖作者、已有待处理认领时为 false）
+- `mine`：我自己最近一次认领（被拒绝 / 已撤回也会带上一次结果），没有就是 `null`
+- `incoming`：我是本帖作者时，等待我处理的认领数量
+
+### POST /api/threads/:id/claim · 提交认领（需登录 + 入站答题）
+
+```json
+{ "message": "我是这个作品的原创作者，原帖在 https://…" }
+```
+
+`message` 可空，最多 300 字。返回 `{ "claim": {…} }`；重复提交、认领自己的帖子、
+原创帖都会返回带 `code` 的 400（`claim_exists` / `claim_self` / `not_repost`）。
+
+### GET /api/me/claims?box=incoming&status=pending&thread_id=0&page=1 · 我的认领列表
+
+`box=incoming` 是别人认领我的作品（创作中心用），`box=outgoing` 是我认领的作品。
+`status` 可选 `pending` / `approved` / `rejected` / `cancelled` / `all`（默认 `all`，待处理的排前面）。
+`thread_id` 可选，只看某个帖子。返回：
+
+```json
+{
+  "box": "incoming",
+  "claims": [
+    {
+      "id": 3, "thread_id": 12, "status": "pending",
+      "message": "我是这个作品的原创作者",
+      "claimant": { "id": 2, "username": "红石工程师", "display_name": "红石工程师", "avatar": "" },
+      "author": { "id": 5, "username": "搬运工", "display_name": "搬运工", "avatar": "" },
+      "thread": { "id": 12, "title": "1.20.4 整合包配置", "status": "active" },
+      "message_count": 2, "last_message": "能发一下原帖链接吗？",
+      "created_at": 1793428700, "updated_at": 1793428800, "handled_at": 0
+    }
+  ],
+  "pagination": { "page": 1, "per_page": 20, "total": 1, "pages": 1 }
+}
+```
+
+### GET /api/claims/:id · 认领详情与沟通记录（仅当事人与管理员）
+
+```json
+{
+  "claim": { "id": 3, "status": "pending", "thread": { "id": 12, "title": "…" }, "...": "同上" },
+  "messages": [
+    { "id": 9, "claim_id": 3, "content": "能发一下原帖链接吗？", "created_at": 1793428800,
+      "sender": { "id": 5, "username": "搬运工", "display_name": "搬运工", "avatar": "" } }
+  ],
+  "my_role": "author"
+}
+```
+
+`my_role`：`claimant`（认领人）/ `author`（转载作者）/ `admin`。
+
+### POST /api/claims/:id/messages · 在认领单里发消息
+
+```json
+{ "content": "原帖链接在这里：https://…" }
+```
+
+双方都能发，最多 500 字；认领处理完成后不能再发（`code: "claim_closed"`）。
+返回 `{ "message": {…} }`。
+
+### POST /api/claims/:id/approve · 同意转移作品（仅转载作者或管理员）
+
+作品作者改成认领人，`source_type` 变回 `original` 并清空原链接与转载说明，
+一楼作者同步改成认领人；同帖其他待处理认领自动作废。返回 `{ "claim": {…}, "thread": {…} }`。
+
+### POST /api/claims/:id/reject · 拒绝认领（仅转载作者或管理员）
+
+```json
+{ "reply": "这个作品其实也是我自己的，抱歉" }
+```
+
+`reply` 可空，最多 300 字，会作为一条消息记进沟通记录。返回 `{ "claim": {…} }`。
+
+### POST /api/claims/:id/cancel · 认领人撤回
+
+返回 `{ "claim": {…} }`。
 
 ---
 

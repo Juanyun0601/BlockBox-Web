@@ -570,6 +570,248 @@ BB.boot(async () => {
     updateCount();
   }
 
+  // ---------------------------------------------------------------- 转载认领
+
+  const claimNameOf = (user) =>
+    (user && (user.display_name || user.username)) || '某位用户';
+
+  function claimStatusText(status) {
+    if (status === 'pending') return '等待作者确认';
+    if (status === 'approved') return '已转移作品';
+    if (status === 'rejected') return '已被拒绝';
+    if (status === 'cancelled') return '已撤回';
+    return '';
+  }
+
+  /** 认领相关弹窗（同款居中遮罩）：点遮罩或 Esc 关闭 */
+  function showClaimModal(innerHtml) {
+    const mask = document.createElement('div');
+    mask.className = 'modal-mask';
+    mask.innerHTML = `<div class="modal-card modal-wide" role="dialog" aria-modal="true">${innerHtml}</div>`;
+    document.body.appendChild(mask);
+    document.body.classList.add('modal-open');
+    const onKey = (event) => {
+      if (event.key === 'Escape') close();
+    };
+    const close = () => {
+      mask.remove();
+      document.body.classList.remove('modal-open');
+      document.removeEventListener('keydown', onKey);
+    };
+    document.addEventListener('keydown', onKey);
+    mask.addEventListener('click', (event) => {
+      if (event.target === mask) {
+        close();
+        return;
+      }
+      if (event.target.closest('[data-close]')) close();
+    });
+    return { mask, close };
+  }
+
+  /** 提交认领：填一句说明，提交后等转载作者确认 */
+  function openClaimSubmit(thread) {
+    const { mask, close } = showClaimModal(`
+      <h3>认领该内容</h3>
+      <p class="muted small">作品：《${BB.esc(thread.title)}》 · 转载作者：${BB.esc(claimNameOf(thread.author))}</p>
+      <p class="muted small">如果你是原作品的作者，可以提交认领并向转载作者说明情况；对方同意后，作品会转到你的创作中心。</p>
+      <div class="field">
+        <label>认领说明（最多 300 字）</label>
+        <textarea class="textarea" id="claimMessage" maxlength="300">我是这个作品的原创作者，请把作品转给我。</textarea>
+      </div>
+      <div class="modal-error" id="claimSubmitError"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-close>取消</button>
+        <button type="button" class="btn btn-primary btn-sm" data-submit>提交认领</button>
+      </div>`);
+    const errorHost = mask.querySelector('#claimSubmitError');
+    const submit = mask.querySelector('[data-submit]');
+    submit.addEventListener('click', async () => {
+      const message = (mask.querySelector('#claimMessage').value || '').trim();
+      submit.disabled = true;
+      try {
+        await BB.api(`/api/threads/${thread.id}/claim`, { method: 'POST', body: { message } });
+        close();
+        BB.toast('认领已提交，转载作者确认后作品会转到你名下', 'ok');
+        location.reload();
+      } catch (error) {
+        submit.disabled = false;
+        errorHost.textContent = error.message || '提交失败，稍后再试';
+      }
+    });
+  }
+
+  /** 转载作者：列出这个帖子里等待处理的认领（多条时先选人） */
+  async function openThreadClaims(thread) {
+    let data;
+    try {
+      data = await BB.api(`/api/me/claims?box=incoming&status=pending&thread_id=${thread.id}`);
+    } catch (error) {
+      BB.toast(error.message || '读取认领请求失败', 'error');
+      return;
+    }
+    const claims = data.claims || [];
+    if (!claims.length) {
+      BB.toast('目前没有待处理的认领请求');
+      return;
+    }
+    if (claims.length === 1) {
+      openClaimChat(claims[0].id, () => location.reload());
+      return;
+    }
+    const { mask, close } = showClaimModal(`
+      <h3>认领请求（${claims.length}）</h3>
+      <div class="claim-list">
+        ${claims
+          .map(
+            (claim) => `<div class="claim-item">
+              <div class="claim-item-main">
+                <b>${BB.esc(claimNameOf(claim.claimant))}</b>
+                <span class="muted small">${BB.time(claim.created_at)}</span>
+                <div class="muted small">${BB.esc(claim.message || '（没有填写认领说明）')}</div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" data-claim-open="${claim.id}">沟通并处理</button>
+            </div>`,
+          )
+          .join('')}
+      </div>
+      <div class="modal-actions"><button type="button" class="btn btn-ghost btn-sm" data-close>关闭</button></div>`);
+    mask.querySelectorAll('[data-claim-open]').forEach((button) => {
+      button.addEventListener('click', () => {
+        close();
+        openClaimChat(Number(button.dataset.claimOpen), () => location.reload());
+      });
+    });
+  }
+
+  /** 认领沟通：双方发消息；转载作者可以同意转移 / 拒绝，认领人可以撤回 */
+  function openClaimChat(claimId, onChanged) {
+    const { mask, close } = showClaimModal(`
+      <h3>认领沟通</h3>
+      <div id="claimChatBody"><p class="muted small">正在读取…</p></div>`);
+    const body = mask.querySelector('#claimChatBody');
+    let detail = null;
+    let busy = false;
+
+    const refresh = async () => {
+      try {
+        detail = await BB.api(`/api/claims/${claimId}`);
+        render();
+      } catch (error) {
+        body.innerHTML = `<p class="modal-error">${BB.esc(error.message || '读取失败')}</p>`;
+      }
+    };
+
+    const render = () => {
+      const claim = detail.claim || {};
+      const messages = detail.messages || [];
+      const pending = claim.status === 'pending';
+      const role = detail.my_role;
+      body.innerHTML = `
+        <p class="muted small">作品：《${BB.esc((claim.thread && claim.thread.title) || '')}》 · ${claimStatusText(claim.status)}</p>
+        <p class="muted small">认领人：${BB.esc(claimNameOf(claim.claimant))} · 转载作者：${BB.esc(claimNameOf(claim.author))}</p>
+        ${claim.message ? `<p class="thread-claim-note">认领说明：${BB.esc(claim.message)}</p>` : ''}
+        <div class="claim-messages">
+          ${
+            messages.length
+              ? messages
+                  .map(
+                    (message) => `<div class="claim-msg">
+                      <div class="claim-msg-head">${BB.esc(claimNameOf(message.sender))} · ${BB.time(message.created_at)}</div>
+                      <div class="claim-msg-body">${BB.esc(message.content)}</div>
+                    </div>`,
+                  )
+                  .join('')
+              : '<p class="muted small">还没有沟通记录，可以先和对方说明情况。</p>'
+          }
+        </div>
+        ${
+          pending
+            ? `<div class="field">
+                 <label>发消息</label>
+                 <textarea class="textarea" id="claimChatInput" maxlength="500" placeholder="和对方说明情况（最多 500 字）"></textarea>
+               </div>
+               <div class="modal-error" id="claimChatError"></div>
+               <div class="modal-actions">
+                 ${role === 'claimant' ? '<button type="button" class="btn btn-ghost btn-sm" data-act="cancel">撤回认领</button>' : ''}
+                 ${role === 'author' ? '<button type="button" class="btn btn-ghost btn-sm" data-act="reject">拒绝认领</button>' : ''}
+                 <button type="button" class="btn btn-primary btn-sm" data-act="send">发送</button>
+                 ${role === 'author' ? '<button type="button" class="btn btn-primary btn-sm" data-act="approve">同意转移作品</button>' : ''}
+               </div>`
+            : `<div class="modal-error" id="claimChatError"></div>
+               <p class="muted small">这张认领单已经处理完了，只能查看沟通记录。</p>`
+        }
+        <div class="modal-actions"><button type="button" class="btn btn-ghost btn-sm" data-close>关闭</button></div>`;
+    };
+
+    mask.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-act]');
+      if (!button || busy) return;
+      const action = button.dataset.act;
+      const errorHost = mask.querySelector('#claimChatError');
+      const fail = (error) => {
+        if (errorHost) errorHost.textContent = error.message || '操作失败，稍后再试';
+      };
+      try {
+        if (action === 'send') {
+          const input = mask.querySelector('#claimChatInput');
+          const content = (input ? input.value : '').trim();
+          if (!content) {
+            if (errorHost) errorHost.textContent = '先写点内容再发送';
+            return;
+          }
+          busy = true;
+          button.disabled = true;
+          await BB.api(`/api/claims/${claimId}/messages`, { method: 'POST', body: { content } });
+          busy = false;
+          await refresh();
+          return;
+        }
+        if (action === 'approve') {
+          if (
+            !confirm(
+              `确定把《${detail.claim.thread.title}》转移给${claimNameOf(detail.claim.claimant)}吗？\n\n转移后作品归对方所有，转载标记和原链接会被去掉。`,
+            )
+          )
+            return;
+          busy = true;
+          button.disabled = true;
+          await BB.api(`/api/claims/${claimId}/approve`, { method: 'POST' });
+          close();
+          BB.toast('作品已转移给认领人', 'ok');
+          if (onChanged) onChanged();
+          return;
+        }
+        if (action === 'reject') {
+          const reply = prompt('写一句拒绝理由（可留空，会记进沟通记录）', '');
+          if (reply === null) return;
+          busy = true;
+          button.disabled = true;
+          await BB.api(`/api/claims/${claimId}/reject`, { method: 'POST', body: { reply } });
+          close();
+          BB.toast('已拒绝这次认领', 'ok');
+          if (onChanged) onChanged();
+          return;
+        }
+        if (action === 'cancel') {
+          if (!confirm('确定撤回这次认领吗？撤回后可以重新提交。')) return;
+          busy = true;
+          button.disabled = true;
+          await BB.api(`/api/claims/${claimId}/cancel`, { method: 'POST' });
+          close();
+          BB.toast('已撤回认领', 'ok');
+          if (onChanged) onChanged();
+        }
+      } catch (error) {
+        busy = false;
+        button.disabled = false;
+        fail(error);
+      }
+    });
+
+    refresh();
+  }
+
   function renderHead(thread) {
     // 有奖问答不再额外挂一个同名徽章：板块胶囊已经写着「有奖问答」，多一个反而重复
     const flags = `${thread.pinned ? '<span class="chip chip-warn">置顶</span>' : ''}${
@@ -601,7 +843,37 @@ BB.boot(async () => {
       ? `<span>${BB.num(thread.comment_count || 0)} 条评论</span>`
       : `<span>${BB.num(thread.reply_count || 0)} 条回复</span>`;
 
-    // 转载作品：亮出转载徽章和原作品链接，说明也一并交代（服务端只在转载帖上带 source）
+    // 转载作品：亮出转载徽章和原作品链接，说明也一并交代（服务端只在转载帖上带 source）；
+    // 认领入口跟在出处行下面：原创作者可以认领，转载作者看到的是待处理请求数。
+    const claim = thread.claim || null;
+    let claimHtml = '';
+    if (claim) {
+      if (claim.incoming > 0) {
+        claimHtml = `<span class="thread-claim-hint">有 ${BB.num(claim.incoming)} 个认领请求，可在「创作中心」处理</span>
+          <button type="button" class="btn btn-primary btn-sm" data-claim-act="handle">处理认领</button>`;
+      } else if (claim.mine) {
+        const mineText =
+          claim.mine.status === 'pending'
+            ? '已提交认领，等待转载作者确认'
+            : claim.mine.status === 'rejected'
+              ? '上次认领被转载作者拒绝了'
+              : claim.mine.status === 'cancelled'
+                ? '上次认领已撤回'
+                : '上次认领已处理';
+        claimHtml = `<span class="thread-claim-hint">${mineText}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-claim-act="view">查看沟通</button>${
+            claim.mine.status !== 'pending'
+              ? '<button type="button" class="btn btn-primary btn-sm" data-claim-act="claim">重新认领</button>'
+              : ''
+          }`;
+      } else if (!me) {
+        claimHtml = `<a class="btn btn-ghost btn-sm" href="${BB.loginLink()}">认领该内容</a>
+          <span class="thread-claim-hint">登录后，如果这是你的原创作品可以认领</span>`;
+      } else if (claim.can_claim) {
+        claimHtml = `<button type="button" class="btn btn-primary btn-sm" data-claim-act="claim">认领该内容</button>
+          <span class="thread-claim-hint">原创作者可以认领，转载作者同意后作品会转到你名下</span>`;
+      }
+    }
     const sourceBlock =
       thread.source && thread.source.type === 'repost' && thread.source.url
         ? `<div class="thread-source">
@@ -613,7 +885,9 @@ BB.boot(async () => {
               ? `<span class="thread-source-note">转载说明：${BB.esc(thread.source.note)}</span>`
               : ''
           }
-           </div>`
+          </div>${
+            claimHtml ? `<div class="thread-claim">${claimHtml}</div>` : ''
+          }`
         : '';
 
     document.getElementById('threadHead').innerHTML = `
@@ -715,6 +989,17 @@ BB.boot(async () => {
         if (img.complete && img.naturalWidth === 0) fallback();
       });
     }
+
+    // 转载认领：提交认领 / 查看沟通 / 转载作者处理请求
+    head.querySelectorAll('[data-claim-act]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const action = button.dataset.claimAct;
+        if (action === 'claim') openClaimSubmit(thread);
+        else if (action === 'view' && claim && claim.mine)
+          openClaimChat(claim.mine.id, () => location.reload());
+        else if (action === 'handle') openThreadClaims(thread);
+      });
+    });
 
     // 轮播：翻页、圆点、B 站播放与自动轮播都在这里接上事件
     bindCarousel(head, thread);
