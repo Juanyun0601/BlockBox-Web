@@ -19,9 +19,8 @@ import { db, now, transaction } from '../db.js';
 import { HttpError, badRequest, notFound, serveFile } from './http.js';
 import { isVerified, signDownloadToken, verifyDownloadToken } from './human-check.js';
 
-/** 版本说明（Markdown）与版本号长度上限 */
+/** 版本号长度上限（版本说明 Markdown 不限字数，超长请求由 MAX_BODY_BYTES 兜底） */
 const MAX_VERSION = 32;
-const MAX_NOTES = 8000;
 /** 允许的平台标记（上传表单与启动器资产名共用这套词表） */
 export const PLATFORMS = [
   ['win64', 'Windows x64'],
@@ -420,9 +419,7 @@ function syncAfterMutation() {
  */
 export function publishVersion({ version: rawVersion, notes, link123pan, linkQuark, linkGithub, createdAt, admin }) {
   const version = cleanVersion(rawVersion);
-  const text = String(notes == null ? '' : notes)
-    .replace(/\r\n?/g, '\n')
-    .slice(0, MAX_NOTES);
+  const text = String(notes == null ? '' : notes).replace(/\r\n?/g, '\n');
   const link123 = sanitizeHttpLink(link123pan);
   const linkQuarkClean = sanitizeHttpLink(linkQuark);
   const linkGithubClean = sanitizeHttpLink(linkGithub);

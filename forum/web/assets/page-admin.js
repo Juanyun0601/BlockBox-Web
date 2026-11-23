@@ -535,7 +535,7 @@ BB.boot(async () => {
           <input class="input" id="releaseLinkGithub" maxlength="500" placeholder="GitHub Release 链接（可选，https://github.com/…）">
         </div>
         <div class="important-body">
-          <textarea class="input textarea-lg" id="releaseNotes" maxlength="8000" placeholder="更新日志，支持 Markdown：&#10;## 修复&#10;- 修了某某问题"></textarea>
+          <textarea class="input textarea-lg" id="releaseNotes" placeholder="更新日志，支持 Markdown：&#10;## 修复&#10;- 修了某某问题"></textarea>
         </div>
         <div class="important-actions">
           <button class="btn btn-primary btn-sm" id="publishReleaseBtn">发布 / 更新版本</button>
