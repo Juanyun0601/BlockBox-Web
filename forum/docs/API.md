@@ -55,6 +55,34 @@
 成功返回 `{ "user": {...}, "first_user": true }` 并写入登录 Cookie。
 **站点第一个注册的账号自动是管理员。** 限流：同一 IP 每小时 6 次。
 
+### POST /api/auth/recover/code · 找回账号：给绑定邮箱发验证码
+
+```json
+{ "email": "player@example.com" }
+```
+
+给已绑定该邮箱的账号发一封找回验证码（6 位数字，10 分钟内有效），返回
+`{ "ok": true, "expires_in": 600, "username": "player" }`。`username` 用来告诉用户这个
+邮箱对应哪个账号，忘了用户名的玩家也能对上号。邮箱没绑账号返回 `email_not_found`、
+账号被封禁返回 `banned`。限流：同一 IP 每小时 10 封、同一邮箱每小时 3 封；
+没配 SMTP 时返回 `503 mail_disabled`。
+
+### POST /api/auth/recover/reset · 找回账号：重设密码并登录
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `email` | 是 | 注册时绑定的邮箱 |
+| `code` | 是 | 上一步邮件里的 6 位验证码 |
+| `password` | 是 | 新密码，6–72 位 |
+
+```json
+{ "email": "player@example.com", "code": "123456", "password": "newsecret123" }
+```
+
+验证码通过后重设密码并**作废该账号所有旧会话**，然后用同一个账号写入新的登录 Cookie，
+返回 `{ "user": {...} }`。验证码不对 / 过期返回 `email_code_invalid`。限流：同一 IP 每小时
+10 次、同一邮箱每小时 10 次。
+
 ### POST /api/auth/login · 登录
 
 ```json
@@ -108,6 +136,52 @@
 设备码放在请求体里而不是 URL 上，避免被访问日志记下来；手工排查时也支持
 `GET /api/auth/oauth/device/status?device_code=…`。
 
+### POST /api/auth/qr/create · 电脑端申请登录二维码
+
+```json
+{ "device": "Windows 11 · 方块盒子 beta11" }
+```
+
+返回 `{ "ticket": "…", "scan_url": "https://站点/qrlogin.html?t=…", "expires_in": 180 }`。
+`ticket` 就是这次登录的凭据（等同设备码），电脑端把它画成二维码；`scan_url` 是二维码里
+真正编码的地址，用系统相机扫到会打开一个只做提示的静态页面。限流：同一 IP 10 分钟 20 次。
+
+### POST /api/auth/qr/status · 电脑端轮询扫码结果
+
+```json
+{ "ticket": "…" }
+```
+
+- 还没人扫：`{ "status": "pending", "expires_in": 172 }`
+- 手机已扫待确认：`{ "status": "scanned", "user_name": "扫码人昵称", "expires_in": 165 }`
+- 手机确认了：`{ "status": "confirmed", "token": "会话令牌", "user": { … } }`
+- 手机取消了：`{ "status": "rejected", "message": "已在手机上取消登录" }`
+- 过期 / 不存在：`{ "status": "expired", "message": "…" }`
+
+`token` 和网页、第三方登录拿到的是同一类会话，电脑端存下来即可。票据放请求体里，
+别放 URL。限流：同一 IP 每分钟 120 次。
+
+### POST /api/auth/qr/scan · 手机端扫码核验（需登录）
+
+```json
+{ "ticket": "…" }
+```
+
+返回 `{ "ok": true, "ticket": "…", "device": "电脑设备名", "ip": "发起登录的电脑 IP",
+"expires_in": 150, "user": { … } }`，同时把这张码标成「已扫码」，电脑端界面随即变成
+「请在手机上确认」。过期 / 已被用过返回 400 `qr_expired`，被别的账号扫过返回 400
+`qr_taken`，被封禁返回 403 `banned`。
+
+### POST /api/auth/qr/confirm · 手机端确认 / 取消（需登录）
+
+```json
+{ "ticket": "…", "approve": true }
+```
+
+`approve` 为 `true` 时给**电脑端**新建一个会话并写进票据，电脑端下次轮询就能拿到
+`token`（不会给手机种 Cookie）；为 `false` 时置为 rejected。返回
+`{ "ok": true, "status": "confirmed" }` 或 `{ "ok": true, "status": "rejected" }`。
+
 ### GET /oauth/start/:provider · 浏览器授权起点
 
 查询参数：
@@ -153,7 +227,7 @@
 ```
 
 未登录时 `user` 为 `null`（注意不是 401，方便前端判断），`unread` 为 0。`friend_unread` 是
-「未读私信 + 待处理好友申请」合计，给顶栏好友角标用。
+「未读私信 + 待处理好友申请」合计，给右上角账号菜单里的「好友」角标用。
 
 ---
 
@@ -1074,10 +1148,13 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 }
 ```
 
-- `type`：`reply` / `mention` / `system`
-- `target_kind`：`thread`（回复我的主题）、`post`（回复我的楼层 / 楼中楼）或 `claim`（转载认领相关，见下文「转载认领」），前端据此显示不同文案
+- `type`：`reply` / `mention` / `system` / `friend`（好友申请）/ `friend_accepted`（对方通过了我的申请）
+- `target_kind`：`thread`（回复我的主题）、`post`（回复我的楼层 / 楼中楼）、`friend`（好友相关）或 `claim`（转载认领相关，见下文「转载认领」），前端据此显示不同文案
 - `ids`：这一组里所有通知的 id，点开时一次性标记已读
+- `request_id`：仅好友申请类通知带，是那条待处理申请的记录 id，前端可直接 `POST /api/friends/requests/:id/accept`（申请已被处理时为 0）
 - `pagination.total` 是**分组后**的条数
+
+好友申请写进同一张通知表：有人申请加你为好友时生成一条 `type = "friend"` 的通知（`target_kind = "friend"`，`actors` 是申请人）；同意 / 拒绝 / 撤回后，收件人那条未读的申请通知会被自动删除，通过时再给申请人补一条 `friend_accepted`。`friend` / `friend_accepted` 和 `system` 一样一人一条，不参与折叠。
 
 ### POST /api/notifications/read · 标记已读
 
@@ -1315,6 +1392,68 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 标记为 `resolved` / `ignored` 时，会自动给反馈人发一条系统通知（「您的反馈有了新回复」，正文用 `reply`，为空则用固定文案）；重新打开不通知。反馈人已注销时不发。
 
 回复内容有变化时，还会把处理结果同时发到反馈人的注册邮箱（邮箱已验证才发，邮件里带反馈标题、管理员回复和反馈页链接）；同一回复重复处理不会重复发信，SMTP 未配置时只发站内通知。发信在后台进行，发信失败不影响处理结果。
+
+---
+
+## 邮件收件箱
+
+用户把问题发到方块盒子的收件地址（默认 `support@mcblockbox.top`），论坛有两种收法：
+服务器内置 SMTP 直接收（`SMTP_IN_*`，投递即入库），或按 `IMAP_*` 配置定时从外部邮箱拉取。
+两种方式都写进 `mail_messages`，管理员在「管理后台 → 邮件」查看。
+只收信、不回信；邮件正文截断到 `MAIL_INBOX_MAX_BODY_BYTES`，附件只记录文件名和大小。
+以下接口都需要管理员权限。
+
+### GET /api/admin/mail/status · 收信状态
+
+```json
+{ "configured": false, "address": "support@mcblockbox.top", "imap_host": "",
+  "mailbox": "INBOX", "last_uid": 0, "last_checked_at": 0,
+  "last_error": "", "total": 12, "unread": 3,
+  "smtp_in": { "enabled": true, "listening": true, "host": "0.0.0.0", "port": 25,
+               "addresses": ["support@mcblockbox.top"], "started_at": 1793600000,
+               "accepted": 12, "last_error": "", "received": 12 } }
+```
+
+`configured` 只表示 IMAP 方式是否配置；`smtp_in.listening` 表示内置 SMTP 是否在监听。
+两种方式可以同时开，`total` / `unread` 统计的是全部邮件。
+
+### GET /api/admin/mail/messages?filter=unread&page=1 · 邮件列表
+
+`filter` 支持 `unread` / `all`，缺省 `all`；按收信时间倒序，带 `counts` 与 `pagination`。
+列表里的 `preview` 是正文前 140 字，`attachments` 是附件数量。
+
+```json
+{ "filter": "unread",
+  "messages": [ { "id": 9, "from": { "name": "张三", "address": "zhangsan@example.com" },
+                  "subject": "启动 1.20.1 实例闪退", "received_at": 1793600000,
+                  "is_read": false, "size": 4321, "preview": "你好，我这边启动时……",
+                  "attachments": 1 } ],
+  "counts": { "total": 12, "unread": 3 },
+  "pagination": { "page": 1, "per_page": 20, "total": 3, "pages": 1 } }
+```
+
+### GET /api/admin/mail/messages/:id · 邮件详情
+
+返回纯文本 `text` 与 HTML `html`（原文，前端用沙箱 iframe 预览）、附件清单；打开时自动标记为已读。
+
+### PATCH /api/admin/mail/messages/:id · 标记已读 / 未读
+
+```json
+{ "read": true }
+```
+
+### DELETE /api/admin/mail/messages/:id · 删除后台副本
+
+只删后台这份记录，原邮箱里的邮件不受影响。
+
+### POST /api/admin/mail/fetch · 立即收一轮（IMAP 方式）
+
+```json
+{ "ok": true, "configured": true, "fetched": 2, "stored": 2, "last_uid": 130, "mailbox": "INBOX" }
+```
+
+只有 IMAP 拉取方式需要它；服务器直收是投递即入库，不需要手动触发。
+收信失败时返回 `{ "ok": false, "error": "…" }`（HTTP 仍是 200，错误原因会同时写进 `status.last_error`）。
 
 ---
 

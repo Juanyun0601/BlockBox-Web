@@ -292,4 +292,38 @@ export const config = {
   mailFrom: (env.MAIL_FROM || '').trim(),
   // 外部 SMTP 服务器用自签名证书时设 1（连本机 Postfix 不用配，自动信任）
   smtpAllowSelfSigned: bool(env.SMTP_ALLOW_SELF_SIGNED, false),
+
+  // 邮件收件（IMAP）：用户把问题发到方块盒子的专属邮箱，后台定时收进管理后台「邮件」页。
+  // IMAP_HOST 留空表示不收信；QQ / 163 邮箱填 imap.qq.com / imap.163.com，
+  // IMAP_PASS 填授权码（不是登录密码），邮箱设置里要把 IMAP 服务打开。
+  imapHost: (env.IMAP_HOST || '').trim(),
+  imapPort: num(env.IMAP_PORT, 993),
+  imapSecure: bool(env.IMAP_SECURE, true),
+  imapUser: (env.IMAP_USER || '').trim(),
+  imapPass: env.IMAP_PASS || '',
+  imapMailbox: (env.IMAP_MAILBOX || 'INBOX').trim() || 'INBOX',
+  // 外部 IMAP 服务器用自签名证书时设 1（连本机回环地址自动信任）
+  imapAllowSelfSigned: bool(env.IMAP_ALLOW_SELF_SIGNED, false),
+  // 展示在管理后台 / 文档里的收件地址，不填就显示 IMAP_USER
+  mailInboxAddress: (env.MAIL_INBOX_ADDRESS || '').trim(),
+  // 收信频率（秒）、每轮最多收几封、首次启用只回捞最近几封
+  mailInboxPollSeconds: Math.max(30, num(env.MAIL_INBOX_POLL_SECONDS, 120)),
+  mailInboxMaxPerPoll: Math.max(1, num(env.MAIL_INBOX_MAX_PER_POLL, 50)),
+  mailInboxBackfill: Math.max(1, num(env.MAIL_INBOX_BACKFILL, 20)),
+  // 单封邮件正文最多存多少字节（纯文本 / HTML 各自截断，附件只记名字和大小）
+  mailInboxMaxBodyBytes: Math.max(4096, num(env.MAIL_INBOX_MAX_BODY_BYTES, 256 * 1024)),
+
+  // 服务器直接收信（内置 SMTP 服务）：按域名 MX 记录直接监听 25 端口，
+  // 收下发给 support@mcblockbox.top 的邮件，投递即入管理后台「邮件」。
+  // SMTP_IN_ENABLED=1 才启动；25 端口被 Postfix 占用或没有权限时启动日志会给出提示。
+  smtpInEnabled: bool(env.SMTP_IN_ENABLED, false),
+  smtpInHost: (env.SMTP_IN_HOST || '0.0.0.0').trim(),
+  smtpInPort: num(env.SMTP_IN_PORT, 25),
+  // 允许收信的地址，逗号分隔；支持 support+任意后缀@ 的别名
+  smtpInAddresses: (env.SMTP_IN_ADDRESSES || 'support@mcblockbox.top').trim(),
+  // EHLO 时回报的主机名（一般填收信域名）
+  smtpInBanner: (env.SMTP_IN_BANNER || 'mcblockbox.top').trim(),
+  smtpInMaxBytes: Math.max(65536, num(env.SMTP_IN_MAX_BYTES, 20 * 1024 * 1024)),
+  smtpInMaxConnections: Math.max(1, num(env.SMTP_IN_MAX_CONNECTIONS, 50)),
+  smtpInTimeoutSeconds: Math.max(30, num(env.SMTP_IN_TIMEOUT_SECONDS, 300)),
 };

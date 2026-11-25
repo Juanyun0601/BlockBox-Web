@@ -36,6 +36,12 @@ BB.boot(async () => {
   let announcementData = null;
   let releaseData = null;
 
+  // 邮件收件箱：状态 / 列表 / 当前打开的邮件
+  let mailStatus = null;
+  let mailData = null;
+  let mailFilter = 'unread';
+  let mailDetail = null;
+
   // 客服工作台：会话列表 / 当前打开的玩家 / 已加载的消息
   let supportData = null;
   let supportPeer = null;
@@ -52,6 +58,7 @@ BB.boot(async () => {
     ['content', '内容', '/admin-content.html'],
     ['reports', '举报', '/admin-reports.html'],
     ['feedback', '反馈', '/admin-feedback.html'],
+    ['mail', '邮件', '/admin-mail.html'],
     ['translations', '翻译', '/admin-translations.html'],
     ['support', '客服', '/admin-support.html'],
     ['users', '用户', '/admin-users.html'],
@@ -115,7 +122,7 @@ BB.boot(async () => {
     ['成员', '禁言（可分开发帖 / 回复 / 私信）、解除禁言、封禁账号'],
     ['权限', '给别的成员授予或取消管理员（不能改自己）'],
     ['板块标签', '新增、改名、排序、删除板块；推荐、合并、删除标签'],
-    ['公告反馈', '发布或删除启动器首页公告；处理并回复用户反馈'],
+    ['公告反馈', '发布或删除启动器首页公告；处理并回复用户反馈；查看用户发来的邮件'],
     ['版本发布', '发布新版本、上传安装包、写更新日志、上线或下架版本'],
     ['访问数据', '浏览趋势、访客数、热门页面和全站统计'],
   ];
@@ -129,6 +136,7 @@ BB.boot(async () => {
     else if (section === 'content') await bootContent();
     else if (section === 'reports') await bootReports();
     else if (section === 'feedback') await bootFeedback();
+    else if (section === 'mail') await bootMail();
     else if (section === 'translations') await bootTranslations();
     else if (section === 'support') await bootSupport();
     else if (section === 'users') await bootUsers();
@@ -142,12 +150,13 @@ BB.boot(async () => {
 
   /** 首页只放统计数字和各子页面入口；带待处理数量的入口标红提醒 */
   async function bootHome() {
-    const [data, reportData, feedbackResult, supportResult] = await Promise.all([
+    const [data, reportData, feedbackResult, supportResult, mailResult] = await Promise.all([
       BB.api('/api/admin/overview'),
-      // 下面三项只为了拿「待处理」角标，接口出问题就不显示角标，不影响其余统计
+      // 下面几项只为了拿「待处理」角标，接口出问题就不显示角标，不影响其余统计
       BB.api('/api/admin/reports?status=open').catch(() => null),
       BB.api('/api/admin/feedbacks?status=open&per_page=1').catch(() => null),
       BB.api('/api/admin/support/overview').catch(() => null),
+      BB.api('/api/admin/mail/status').catch(() => null),
     ]);
     overview = data;
 
@@ -162,6 +171,7 @@ BB.boot(async () => {
         ? `待处理 ${feedbackResult.counts.open}`
         : '';
     const supportBadge = supportResult && supportResult.unread_total > 0 ? `待回复 ${supportResult.unread_total}` : '';
+    const mailBadge = mailResult && mailResult.unread > 0 ? `未读 ${mailResult.unread}` : '';
 
     const entries = [
       ['📢', '公告管理', '启动器首页公告与重要弹窗公告', '/admin-announcements.html', ''],
@@ -170,6 +180,7 @@ BB.boot(async () => {
       ['🗃️', '内容管理', '板块、标签与最近主题', '/admin-content.html', ''],
       ['🚩', '举报审核', '处理玩家举报的帖子、维护违禁词', '/admin-reports.html', reportBadge],
       ['📝', '反馈管理', '查看和回复用户反馈', '/admin-feedback.html', feedbackBadge],
+      ['✉️', '邮件收件箱', '用户发到专属邮箱的信，只收不回', '/admin-mail.html', mailBadge],
       ['🎧', '客服消息', '回复玩家给官方客服的提问', '/admin-support.html', supportBadge],
       ['👥', '用户管理', '搜索用户、禁言、授予管理员', '/admin-users.html', ''],
     ];
@@ -1642,6 +1653,301 @@ BB.boot(async () => {
         }
       });
     });
+  }
+
+  // ---------------- 邮件收件箱 ----------------
+
+  /** 文件大小给人看：B / KB / MB */
+  function mailSizeLabel(bytes) {
+    const size = Number(bytes) || 0;
+    if (size >= 1024 * 1024) return `${(size / 1048576).toFixed(1)} MB`;
+    if (size >= 1024) return `${Math.round(size / 1024)} KB`;
+    return `${size} B`;
+  }
+
+  async function bootMail() {
+    host.innerHTML = `
+      <section class="card admin-section">
+        <h2>邮件收件箱 <span id="mailCountChip"></span></h2>
+        <p class="small muted" style="margin-bottom: 10px">
+          用户把问题发到方块盒子的收件地址：服务器可以直接用 SMTP 收（投递即入库），
+          也可以从 IMAP 邮箱定时拉取；这里只负责收信和查看，要回复直接在邮件客户端里回即可。
+        </p>
+        <div id="mailStatusLine" class="small muted" style="margin-bottom: 12px"></div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center">
+          <button class="btn btn-primary btn-sm" id="mailFetchBtn">立即收信</button>
+          <button class="btn btn-ghost btn-sm" id="mailRefreshBtn">刷新</button>
+          <span id="mailFilters" style="display: flex; gap: 6px; margin-left: auto"></span>
+        </div>
+        <div id="mailDetailHost"></div>
+        <div id="mailRows"></div>
+      </section>`;
+
+    document.getElementById('mailFetchBtn').addEventListener('click', async () => {
+      const button = document.getElementById('mailFetchBtn');
+      if (button.disabled) return;
+      button.disabled = true;
+      button.textContent = '收取中…';
+      try {
+        const result = await BB.api('/api/admin/mail/fetch', { method: 'POST' });
+        if (!result.ok) {
+          BB.toast(result.error || '收信失败', 'error');
+        } else {
+          BB.toast(result.stored > 0 ? `收到 ${result.stored} 封新邮件` : '没有新邮件', 'ok');
+        }
+        await reloadMail();
+      } catch (error) {
+        BB.toast(error.message, 'error');
+      } finally {
+        button.disabled = false;
+        button.textContent = '立即收信';
+      }
+    });
+    document.getElementById('mailRefreshBtn').addEventListener('click', () => {
+      reloadMail().catch((error) => BB.toast(error.message, 'error'));
+    });
+    document.getElementById('mailFilters').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-mail-filter]');
+      if (!button) return;
+      mailFilter = button.dataset.mailFilter;
+      reloadMail().catch((error) => BB.toast(error.message, 'error'));
+    });
+    document.getElementById('mailRows').addEventListener('click', (event) => {
+      const toggle = event.target.closest('[data-mail-toggle]');
+      if (toggle) {
+        event.stopPropagation();
+        toggleMailRead(Number(toggle.dataset.mailToggle), !toggle.dataset.mailRead || toggle.dataset.mailRead === '0');
+        return;
+      }
+      const row = event.target.closest('[data-mail-id]');
+      if (row) openMail(Number(row.dataset.mailId));
+    });
+    document.getElementById('mailDetailHost').addEventListener('click', (event) => {
+      const close = event.target.closest('[data-mail-close]');
+      if (close) {
+        mailDetail = null;
+        renderMailDetail();
+        return;
+      }
+      const toggle = event.target.closest('[data-mail-toggle]');
+      if (toggle) {
+        toggleMailRead(Number(toggle.dataset.mailToggle), toggle.dataset.mailRead !== '1');
+        return;
+      }
+      const remove = event.target.closest('[data-mail-delete]');
+      if (remove && confirm('删除后台这封邮件的副本？原邮箱里的邮件不受影响。')) {
+        deleteMail(Number(remove.dataset.mailDelete));
+      }
+    });
+
+    await reloadMail();
+  }
+
+  async function reloadMail() {
+    const [data, status] = await Promise.all([
+      BB.api(`/api/admin/mail/messages?filter=${mailFilter}&per_page=100`),
+      BB.api('/api/admin/mail/status'),
+    ]);
+    mailData = data;
+    mailStatus = status;
+    renderMailHead();
+    renderMailRows();
+  }
+
+  function renderMailHead() {
+    if (!mailStatus || !mailData) return;
+    const counts = mailData.counts || {};
+    const smtp = mailStatus.smtp_in || {};
+    const imapOk = !!mailStatus.configured;
+
+    const chip = document.getElementById('mailCountChip');
+    chip.innerHTML =
+      counts.unread > 0
+        ? `<span class="chip chip-danger">未读 ${counts.unread}</span>`
+        : '<span class="chip chip-grey">没有未读邮件</span>';
+
+    // 「立即收信」只对 IMAP 拉取有意义；服务器直收是投递即入库
+    const fetchBtn = document.getElementById('mailFetchBtn');
+    if (fetchBtn) {
+      fetchBtn.style.display = imapOk ? '' : 'none';
+      fetchBtn.disabled = !imapOk;
+    }
+
+    const statusLine = document.getElementById('mailStatusLine');
+    if (smtp.listening) {
+      const addresses = (smtp.addresses || []).join('、') || mailStatus.address || '—';
+      const endpoint =
+        smtp.host && smtp.host !== '0.0.0.0'
+          ? `SMTP ${BB.esc(smtp.host)}${smtp.port ? `:${smtp.port}` : ''}`
+          : `SMTP ${smtp.port || 25} 端口`;
+      const parts = [
+        `收件方式：<b>服务器直接收信</b>（${endpoint}）`,
+        `收件地址：<b>${BB.esc(addresses)}</b>`,
+        `已收到 ${BB.num(smtp.received)} 封`,
+      ];
+      if (imapOk) {
+        parts.push(
+          `IMAP 邮箱 ${BB.esc(mailStatus.address || mailStatus.imap_host)}（上次收取 ${mailStatus.last_checked_at ? BB.datetime(mailStatus.last_checked_at) : '还没收过'}）`,
+        );
+      }
+      statusLine.innerHTML =
+        parts.join(' · ') +
+        (smtp.last_error
+          ? `<div class="small" style="color: var(--danger); margin-top: 6px">收信服务异常：${BB.esc(smtp.last_error)}</div>`
+          : '') +
+        (mailStatus.last_error
+          ? `<div class="small" style="color: var(--danger); margin-top: 6px">IMAP 收取失败：${BB.esc(mailStatus.last_error)}</div>`
+          : '');
+    } else if (imapOk) {
+      const parts = [
+        `收件方式：<b>IMAP 邮箱</b>（收件地址 <b>${BB.esc(mailStatus.address || mailStatus.imap_host)}</b>）`,
+        `上次收取：${mailStatus.last_checked_at ? BB.datetime(mailStatus.last_checked_at) : '还没收过'}`,
+        `共 ${BB.num(mailStatus.total)} 封，未读 ${BB.num(mailStatus.unread)}`,
+      ];
+      statusLine.innerHTML =
+        parts.join(' · ') +
+        (mailStatus.last_error
+          ? `<div class="small" style="color: var(--danger); margin-top: 6px">上次收取失败：${BB.esc(mailStatus.last_error)}</div>`
+          : '') +
+        (smtp.enabled && !smtp.listening
+          ? `<div class="small" style="color: var(--danger); margin-top: 6px">服务器直收没起来：${BB.esc(smtp.last_error || '端口被占用或没有监听权限')}</div>`
+          : '');
+    } else if (smtp.enabled) {
+      statusLine.innerHTML =
+        '<span class="chip chip-warn">服务器收信没起来</span> SMTP 服务没能监听端口（可能被 Postfix 占用或没有 25 端口权限），' +
+        `原因：${BB.esc(smtp.last_error || '未知')}。也可以改用 IMAP 方式收信。`;
+    } else {
+      statusLine.innerHTML =
+        '<span class="chip chip-warn">收信未配置</span> 想直接收 support@ 的来信，在论坛 .env 里设 <b>SMTP_IN_ENABLED=1</b>' +
+        '（并让域名 MX 指到这台服务器）；或者填 <b>IMAP_HOST / IMAP_USER / IMAP_PASS</b> 收外部邮箱。改完重启服务。';
+    }
+
+    document.getElementById('mailFilters').innerHTML = [
+      ['unread', `未读 ${counts.unread || 0}`],
+      ['all', `全部 ${counts.total || 0}`],
+    ]
+      .map(
+        ([value, label]) =>
+          `<button class="btn btn-sm ${mailFilter === value ? 'btn-primary' : 'btn-ghost'}" data-mail-filter="${value}">${label}</button>`,
+      )
+      .join('');
+  }
+
+  function renderMailRows() {
+    if (!mailData) return;
+    const rows = document.getElementById('mailRows');
+    if (!mailData.messages || mailData.messages.length === 0) {
+      rows.innerHTML =
+        mailFilter === 'unread'
+          ? '<div class="empty">没有未读邮件，切到「全部」看看历史邮件。</div>'
+          : '<div class="empty">还没有收到邮件。用户在任意邮箱里发到上面的收件地址就会出现在这里。</div>';
+      return;
+    }
+
+    rows.innerHTML =
+      mailData.messages
+        .map((item) => {
+          const fromName = item.from.name || item.from.address || '未知发件人';
+          const fromAddress = item.from.name && item.from.address ? ` &lt;${BB.esc(item.from.address)}&gt;` : '';
+          return `
+      <div class="feedback-admin-row" data-mail-id="${item.id}" style="cursor: pointer">
+        <div class="feedback-admin-main">
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+            ${item.is_read ? '<span class="chip chip-grey">已读</span>' : '<span class="chip chip-danger">未读</span>'}
+            <b>${BB.esc(item.subject)}</b>
+            ${item.attachments ? `<span class="chip chip-grey">附件 ${item.attachments}</span>` : ''}
+          </div>
+          <div class="feedback-admin-meta">
+            ${BB.esc(fromName)}${fromAddress} · ${BB.datetime(item.received_at)} · ${mailSizeLabel(item.size)}
+          </div>
+          ${item.preview ? `<div class="small muted" style="margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${BB.esc(item.preview)}</div>` : ''}
+        </div>
+        <div class="feedback-admin-actions" style="width: auto">
+          <button class="btn btn-ghost btn-sm" data-mail-toggle="${item.id}" data-mail-read="${item.is_read ? 1 : 0}">
+            ${item.is_read ? '标为未读' : '标为已读'}
+          </button>
+        </div>
+      </div>`;
+        })
+        .join('') +
+      (mailData.messages.length >= 100
+        ? '<div class="small muted" style="padding: 10px 16px">只显示最近 100 封，更早的邮件请到邮箱里查看。</div>'
+        : '');
+  }
+
+  async function openMail(id) {
+    try {
+      const data = await BB.api(`/api/admin/mail/messages/${id}`);
+      mailDetail = data.message;
+      renderMailDetail();
+      document.getElementById('mailDetailHost').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      await reloadMail();
+    } catch (error) {
+      BB.toast(error.message, 'error');
+    }
+  }
+
+  function renderMailDetail() {
+    const hostEl = document.getElementById('mailDetailHost');
+    if (!hostEl) return;
+    if (!mailDetail) {
+      hostEl.innerHTML = '';
+      return;
+    }
+    const item = mailDetail;
+    const attachments = (item.attachments || [])
+      .map((file) => `${BB.esc(file.name)}（${mailSizeLabel(file.size)}）`)
+      .join('、');
+    const body = item.html
+      ? `<iframe sandbox="" srcdoc="${BB.esc(item.html)}" style="width: 100%; height: 320px; border: 1px solid var(--line); border-radius: 8px; background: #fff"></iframe>`
+      : `<pre style="white-space: pre-wrap; word-break: break-word; margin: 0; font: inherit">${BB.esc(item.text || '（这封邮件没有正文）')}</pre>`;
+
+    hostEl.innerHTML = `
+      <section class="card" style="margin-bottom: 14px; padding: 16px; background: var(--card-2)">
+        <div style="display: flex; gap: 12px; align-items: flex-start">
+          <div style="min-width: 0; flex: 1">
+            <h3 style="margin: 0 0 8px">${BB.esc(item.subject)}</h3>
+            <div class="small muted">发件人：${BB.esc(item.from.name || item.from.address || '未知')}${
+              item.from.name && item.from.address ? ` &lt;${BB.esc(item.from.address)}&gt;` : ''
+            }</div>
+            <div class="small muted">收件人：${BB.esc(item.to || '—')} · ${BB.datetime(item.received_at)} · ${mailSizeLabel(item.size)}</div>
+            ${attachments ? `<div class="small muted">附件：${attachments}</div>` : ''}
+          </div>
+          <div style="display: flex; gap: 6px; flex: none; flex-wrap: wrap">
+            <button class="btn btn-ghost btn-sm" data-mail-toggle="${item.id}" data-mail-read="${item.is_read ? 1 : 0}">
+              ${item.is_read ? '标为未读' : '标为已读'}
+            </button>
+            <button class="btn btn-ghost btn-sm" data-mail-delete="${item.id}">删除</button>
+            <button class="btn btn-ghost btn-sm" data-mail-close="1">关闭</button>
+          </div>
+        </div>
+        <div style="margin-top: 12px">${body}</div>
+      </section>`;
+  }
+
+  async function toggleMailRead(id, read) {
+    try {
+      await BB.api(`/api/admin/mail/messages/${id}`, { method: 'PATCH', body: { read } });
+      if (mailDetail && mailDetail.id === id) mailDetail.is_read = read;
+      renderMailDetail();
+      await reloadMail();
+    } catch (error) {
+      BB.toast(error.message, 'error');
+    }
+  }
+
+  async function deleteMail(id) {
+    try {
+      await BB.api(`/api/admin/mail/messages/${id}`, { method: 'DELETE' });
+      BB.toast('已删除', 'ok');
+      if (mailDetail && mailDetail.id === id) {
+        mailDetail = null;
+        renderMailDetail();
+      }
+      await reloadMail();
+    } catch (error) {
+      BB.toast(error.message, 'error');
+    }
   }
 
   // ---------------- 内容翻译审核 ----------------

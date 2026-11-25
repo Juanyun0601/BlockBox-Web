@@ -14,6 +14,8 @@
     "admin": "node --disable-warning=ExperimentalWarning scripts/set-admin.js",
     "backup": "node --disable-warning=ExperimentalWarning scripts/backup.js",
     "smoke": "node --disable-warning=ExperimentalWarning scripts/smoke.js",
+    "mail:smoke": "node --disable-warning=ExperimentalWarning scripts/mail-inbox-smoke.js",
+    "smtp:smoke": "node --disable-warning=ExperimentalWarning scripts/smtp-in-smoke.js",
     "dev:smoke": "node --disable-warning=ExperimentalWarning scripts/dev-smoke.js",
     "pay:smoke": "node --disable-warning=ExperimentalWarning scripts/pay-smoke.js"
   }

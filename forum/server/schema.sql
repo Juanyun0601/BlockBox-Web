@@ -1150,3 +1150,36 @@ CREATE TABLE IF NOT EXISTS user_playtime_sessions (
 
 CREATE INDEX IF NOT EXISTS idx_playtime_user_day ON user_playtime_sessions(user_id, day);
 CREATE INDEX IF NOT EXISTS idx_playtime_user_start ON user_playtime_sessions(user_id, start_at);
+
+-- 邮件收件箱（用户发到方块盒子专属邮箱的信，后台 SMTP/IMAP 收进来）-------
+-- 只收不回复：用户发什么内容都落库，正文超长按配置截断，附件只记文件名 / 大小。
+-- (mailbox, uid) 唯一，保证同一个邮箱（或 SMTP 桶）的同一封信只入一次库。
+CREATE TABLE IF NOT EXISTS mail_messages (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  mailbox     TEXT    NOT NULL DEFAULT 'INBOX',
+  uid         INTEGER NOT NULL,
+  message_id  TEXT    NOT NULL DEFAULT '',
+  from_addr   TEXT    NOT NULL DEFAULT '',
+  from_name   TEXT    NOT NULL DEFAULT '',
+  to_addr     TEXT    NOT NULL DEFAULT '',
+  subject     TEXT    NOT NULL DEFAULT '',
+  body_text   TEXT    NOT NULL DEFAULT '',
+  body_html   TEXT    NOT NULL DEFAULT '',
+  attachments TEXT    NOT NULL DEFAULT '[]',
+  size        INTEGER NOT NULL DEFAULT 0,
+  received_at INTEGER NOT NULL DEFAULT 0,
+  is_read     INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL,
+  UNIQUE (mailbox, uid)
+);
+
+CREATE INDEX IF NOT EXISTS idx_mail_messages_received ON mail_messages(received_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_mail_messages_read ON mail_messages(is_read, received_at DESC);
+
+-- 每个邮箱收到哪一封了（IMAP 的 UID 游标）；SMTP 直收不用它
+CREATE TABLE IF NOT EXISTS mail_inbox_state (
+  mailbox         TEXT PRIMARY KEY,
+  last_uid        INTEGER NOT NULL DEFAULT 0,
+  last_checked_at INTEGER NOT NULL DEFAULT 0,
+  last_error      TEXT    NOT NULL DEFAULT ''
+);

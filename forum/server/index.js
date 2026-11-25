@@ -29,6 +29,7 @@ import registerCommunity from './routes/community.js';
 import registerFriends from './routes/friends.js';
 import registerSupport from './routes/support.js';
 import registerFeedback from './routes/feedback.js';
+import registerMail from './routes/mail.js';
 import registerContentTranslations from './routes/content-translations.js';
 import registerQuiz from './routes/quiz.js';
 import registerLobby from './routes/lobby.js';
@@ -55,6 +56,8 @@ import { handleReleaseFileRequest, initReleases } from './lib/releases.js';
 import { ensureAllSupportFriends, supportUserId } from './lib/support.js';
 import { ensureAllOfficialGroupMembers } from './lib/official-group.js';
 import { ensureOfficialDevPlatformApp } from './lib/dev.js';
+import { startMailInboxPolling } from './lib/mail-inbox.js';
+import { startSmtpInbound } from './lib/smtp-in.js';
 
 const VERSION = '0.1.0';
 
@@ -96,7 +99,7 @@ function createRouter() {
 }
 
 const router = createRouter();
-for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerClaims, registerOAuth, registerDev]) {
+for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerMail, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerClaims, registerOAuth, registerDev]) {
   register(router);
 }
 
@@ -411,6 +414,9 @@ if (isMain) {
   // 活动上线时自动往首页公告栏补一条通知（只补一次，运营删掉后不会反复出现）
   if (ensureActivityAnnouncement()) syncAnnouncementFile();
   initReleases();
+  // 邮件收件：IMAP 拉取 + 服务器 SMTP 直收
+  startMailInboxPolling();
+  startSmtpInbound();
   purgeExpiredSessions();
   purgeOldVisits();
   purgeExpiredEmailCodes();
