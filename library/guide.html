@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方块盒子使用教程 — 从下载安装到联机开黑 | 方块图书馆</title>
+<meta name="description" content="方块盒子（BlockBox）使用教程：下载安装、首次启动向导、账户登录、Java、实例与加载器、资源中心与整合包、任务中心与下载、搜索与收藏、地图、联机开黑、社区与好友、创作发布、皮肤站、投影编辑、基岩版、游戏统计、AI 助手、插件与故障排查，按章节一步步来。">
+<meta name="keywords" content="方块盒子教程,BlockBox使用教程,方块盒子怎么用,我的世界启动器教程,方块盒子任务中心,方块盒子下载慢,方块盒子社区,方块盒子年度报告,方块盒子种子地图,方块盒子联机,方块盒子插件,投影编辑">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="theme-color" content="#2e7d32">
+<meta name="author" content="方块盒子 BlockBox">
+<link rel="canonical" href="https://mcblockbox.top/library/guide.html">
+<link rel="icon" href="../assets/img/icon.ico">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="方块盒子 BlockBox">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="方块盒子使用教程 — 从下载安装到联机开黑">
+<meta property="og:description" content="从下载安装、首次启动向导，到实例、模组、联机、皮肤、投影、AI 助手与故障排查，一份写给所有玩家的方块盒子教程。">
+<meta property="og:url" content="https://mcblockbox.top/library/guide.html">
+<meta property="og:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="方块盒子使用教程">
+<meta name="twitter:description" content="从下载安装到联机开黑，一份写给所有玩家的方块盒子教程。">
+<meta name="twitter:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<link rel="stylesheet" href="assets/library.css?v=20261125a">
+<script src="../assets/theme.js?v=20261030"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://mcblockbox.top/library/guide.html#article",
+  "headline": "方块盒子使用教程",
+  "description": "方块盒子（BlockBox）使用教程：下载安装、首次启动、账户、Java、实例与加载器、资源与整合包、联机、皮肤、投影、基岩版、AI 助手、插件与故障排查。",
+  "url": "https://mcblockbox.top/library/guide.html",
+  "inLanguage": "zh-CN",
+  "isPartOf": { "@id": "https://mcblockbox.top/library/#page" },
+  "about": { "@id": "https://mcblockbox.top/#app" },
+  "publisher": { "@id": "https://mcblockbox.top/#organization" },
+  "breadcrumb": {
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "首页", "item": "https://mcblockbox.top/" },
+      { "@type": "ListItem", "position": 2, "name": "方块图书馆", "item": "https://mcblockbox.top/library/" },
+      { "@type": "ListItem", "position": 3, "name": "使用教程", "item": "https://mcblockbox.top/library/guide.html" }
+    ]
+  }
+}
+</script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+
+<header class="site-head">
+  <div class="nav-inner">
+    <a class="brand" href="../index.html" aria-label="方块盒子官网首页">
+      <img class="brand-logo-light" src="../assets/img/logo.png?v=20261030" alt="方块盒子 BlockBox" width="319" height="111">
+      <img class="brand-logo-dark" src="../assets/img/logo-dark.png?v=20261030" alt="" width="319" height="111" aria-hidden="true">
+    </a>
+    <span class="brand-div" aria-hidden="true"></span>
+    <a class="brand-lib" href="./">方块图书馆 <small>library</small></a>
+
+    <nav class="nav-tabs" aria-label="文档分区">
+      <a href="./">文档首页</a>
+      <a href="guide.html" aria-current="page">使用教程</a>
+      <a href="plugin-dev.html">插件开发</a>
+      <a href="open-api.html">开放平台 API</a>
+      <a href="mcp.html">MCP 接入</a>
+    </nav>
+
+    <div class="nav-actions">
+      <button class="search-btn" type="button" data-search-open aria-label="搜索全部文档">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.6-3.6"></path></svg>
+        <span class="sb-text">搜索文档</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <a class="btn btn-ghost btn-sm" href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛</a>
+      <a class="btn btn-ghost btn-sm" href="../changelog.html">更新日志</a>
+      <a class="btn btn-primary btn-sm" href="../download.html">免费下载</a>
+      <button class="nav-burger nav-toggle" type="button" aria-label="打开文档目录" aria-expanded="false" aria-controls="navDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+  <nav class="nav-drawer" id="navDrawer" aria-label="移动端文档导航">
+    <a href="./">文档首页</a>
+    <a href="guide.html" aria-current="page">使用教程<span aria-hidden="true">→</span></a>
+    <a href="plugin-dev.html">插件开发<span aria-hidden="true">→</span></a>
+    <a href="open-api.html">开放平台 API<span aria-hidden="true">→</span></a>
+    <a href="mcp.html">MCP 接入<span aria-hidden="true">→</span></a>
+    <div class="drawer-sep" aria-hidden="true"></div>
+    <a class="ext" href="../download.html">下载方块盒子</a>
+    <a class="ext" href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛 ↗</a>
+  </nav>
+</header>
+
+<div class="doc-shell">
+  <aside class="doc-side" id="sideNav">
+    <div class="side-head">
+      <b>使用教程</b>
+      <button class="side-close" type="button" aria-label="收起目录">×</button>
+    </div>
+    <nav class="side-nav" aria-label="教程目录">
+      <div class="side-group">
+        <button class="side-group-btn" type="button" aria-expanded="true">入门 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="side-links">
+          <a href="#intro">认识方块盒子</a>
+          <a href="#install">下载与安装</a>
+          <a href="#first-run">第一次启动向导</a>
+          <a href="#account">账户与登录</a>
+        </div>
+      </div>
+      <div class="side-group">
+        <button class="side-group-btn" type="button" aria-expanded="true">把游戏装起来 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="side-links">
+          <a href="#java">Java 运行时</a>
+          <a href="#instance">安装并启动实例</a>
+          <a href="#manage">实例管理</a>
+          <a href="#tasks">任务中心与下载</a>
+          <a href="#lan">局域网与远程传文件</a>
+          <a href="#mods">资源中心与模组</a>
+          <a href="#modpack">整合包</a>
+          <a href="#search">搜索与收藏</a>
+          <a href="#backup">存档与备份</a>
+          <a href="#maps">地图与种子预测</a>
+        </div>
+      </div>
+      <div class="side-group">
+        <button class="side-group-btn" type="button" aria-expanded="true">玩得更好 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="side-links">
+          <a href="#assistant">实例助手与开服</a>
+          <a href="#multiplayer">联机开黑</a>
+          <a href="#community">社区与好友</a>
+          <a href="#publish">创作与发布</a>
+          <a href="#skin">皮肤与皮肤站</a>
+          <a href="#projection">投影与蓝图</a>
+          <a href="#bedrock">基岩版</a>
+          <a href="#stats">游戏记录与统计</a>
+        </div>
+      </div>
+      <div class="side-group">
+        <button class="side-group-btn" type="button" aria-expanded="true">扩展与设置 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="side-links">
+          <a href="#ai">AI 助手</a>
+          <a href="#plugins">插件与技能</a>
+          <a href="#settings">设置详解</a>
+        </div>
+      </div>
+      <div class="side-group">
+        <button class="side-group-btn" type="button" aria-expanded="true">求助 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="side-links">
+          <a href="#troubleshooting">故障排查</a>
+        </div>
+      </div>
+    </nav>
+    <div class="side-foot">
+      <a href="./">← 返回图书馆首页</a>
+    </div>
+  </aside>
+  <div class="side-scrim" aria-hidden="true"></div>
+
+  <main class="doc-main" id="main">
+    <nav class="crumb" aria-label="面包屑">
+      <a href="./">方块图书馆</a><span class="sep" aria-hidden="true">/</span><span>使用教程</span>
+    </nav>
+
+    <article class="doc">
+      <header class="doc-head">
+        <p class="kicker">第 1 卷 · 使用教程</p>
+        <h1>方块盒子使用教程</h1>
+        <p class="lead">从下载安装到和朋友一起开黑，这一卷把所有玩家向的操作按顺序讲清楚。第一次用建议顺着读一遍，之后遇到问题按左侧目录直接跳章节。</p>
+        <p class="doc-meta">
+          <span class="tag-chip dot">面向所有玩家</span>
+          <span class="tag-chip">26 节</span>
+          <span class="tag-chip">配合启动器最新公测版</span>
+        </p>
+      </header>
+
+      <div class="doc-body">
+
+        <!-- ============ 认识 ============ -->
+        <h2 id="intro">认识方块盒子</h2>
+        <p>方块盒子（BlockBox）是一款社区开发的 Minecraft 启动器：完全免费、以 GPL-3.0 开源，支持 Windows、Linux、鸿蒙 HarmonyOS 与 Android 四大平台，macOS 版本还在计划中。除了下载和启动游戏，它还内置了实例助手、AI 助手、3D 皮肤编辑器、联机、投影编辑和插件生态。</p>
+
+        <h3 id="intro-s1">它和普通启动器有什么不一样</h3>
+        <ul>
+          <li><strong>实例助手</strong>：游戏运行时全程陪着你——看 CPU / 内存曲线、翻日志、管模组、一键开服。</li>
+          <li><strong>AI 助手</strong>：云端模型和本地 Ollama 都能接；Agent 模式带着一组工具，能真的去查模组、读配置、分析崩溃日志。</li>
+          <li><strong>皮肤编辑器</strong>：2D 画布逐格改像素，右边 3D 模型实时转着看，画完直接穿上。</li>
+          <li><strong>插件生态</strong>：只装你需要的功能，也能自己写一个（见<a href="plugin-dev.html">插件开发文档</a>）。</li>
+          <li><strong>联机与投影</strong>：不折腾端口就能开黑；<code>.litematic</code> 投影能预览、能改方块、能算材料。</li>
+        </ul>
+
+        <h3 id="intro-s2">先把几个词记住</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>名词</th><th>在方块盒子里指什么</th></tr></thead>
+            <tbody>
+              <tr><td><strong>实例</strong></td><td>一套独立的游戏环境：某个 MC 版本 + 某个加载器 + 自己的 mods、存档和配置。多开不同版本靠它隔离。</td></tr>
+              <tr><td><strong>加载器</strong></td><td>Forge、NeoForge、Fabric、OptiFine 这类让模组跑起来的底层框架，装上才能用对应模组。</td></tr>
+              <tr><td><strong>整合包</strong></td><td>打包好的一整套版本 + 加载器 + 模组 + 配置，导入后直接能玩。</td></tr>
+              <tr><td><strong>投影</strong></td><td><code>.litematic</code> 蓝图文件，用来照着盖建筑。</td></tr>
+              <tr><td><strong>皮肤站</strong></td><td>方块盒子自己的皮肤 / 披风社区（<code>skin.mcblockbox.top</code>），和论坛账号互通。</td></tr>
+              <tr><td><strong>方块盒子账号</strong></td><td>论坛那一套账号，用于聊天、皮肤站、开发者平台；它和「游戏账户」（微软 / 离线）是两回事。</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note"><strong>急着开玩？</strong>直接跳到 <a href="#install">下载与安装</a> → <a href="#first-run">第一次启动向导</a> → <a href="#instance">安装并启动实例</a>，三步就能进游戏。</div>
+
+        <!-- ============ 下载安装 ============ -->
+        <h2 id="install">下载与安装</h2>
+        <p>安装包只从官方渠道拿：下载页（<code>mcblockbox.top/download.html</code>）提供 123 盘（免登录）、夸克网盘和 GitHub Releases 三个入口。国内网络优先前两个，海外网络用 GitHub 更快。</p>
+
+        <h3 id="install-s1">按系统和架构选文件</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>系统</th><th>可用安装包</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td>Windows x64</td><td><code>setup.exe</code> / <code>portable.zip</code></td><td>安装版会写注册表、建快捷方式；免安装版解压即用，可放 U 盘。</td></tr>
+              <tr><td>Windows ARM64</td><td><code>setup.exe</code> / <code>portable.zip</code></td><td>骁龙本等 ARM 设备选这个，别下成 x64 版。</td></tr>
+              <tr><td>Linux x64</td><td><code>.deb</code> / <code>.tar.gz</code></td><td>Debian/Ubuntu 用 deb，其它发行版解压 tar.gz 直接运行；目前只提供 x64。</td></tr>
+              <tr><td>HarmonyOS</td><td><code>.hap</code></td><td>鸿蒙设备直装。</td></tr>
+              <tr><td>Android</td><td><code>.apk</code></td><td>手机 / 平板安装。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>下载页会自动识别你当前用的是哪个系统、哪种架构，并在按钮上方提示该下哪一个文件；拿不准就看一眼再点。</p>
+
+        <h3 id="install-s2">确认安装包没被换过</h3>
+        <p>官方会在<a href="../trust/">可信下载校验页</a>公示各平台安装包的 SHA-256 与数字签名。下载完自己算一遍、和公示值对上，就说明文件是官方原版。</p>
+        <pre class="code-block"><code># Windows（命令提示符或 PowerShell）
+certutil -hashfile BlockBox-beta7-win64-setup.exe SHA256
+
+# Linux / macOS
+sha256sum BlockBox-beta7-linux-x64.deb</code></pre>
+        <div class="warn"><strong>别用来路不明的「加速包」「绿色版」。</strong>只认 <code>mcblockbox.top</code>、<code>forum.mcblockbox.top</code>、<code>cdn.mcblockbox.top</code> 这三个域名。个别杀毒软件会对未广泛签名的安装包报警，先按上面的方法核对哈希，确认是官方文件再决定是否放行。</div>
+
+        <h3 id="install-s3">安装与升级</h3>
+        <div class="steps">
+          <div class="step"><span class="step-no">1</span><div><h4>运行安装包</h4><p>Windows 双击 <code>setup.exe</code>，选安装位置（不建议装在需要管理员权限的系统盘根目录）；Linux 用 <code>sudo dpkg -i</code> 或解压后运行。</p></div></div>
+          <div class="step"><span class="step-no">2</span><div><h4>首次启动</h4><p>装完直接打开，进入引导向导；安装包不会自动下载游戏，所有游戏文件都是之后按需下载的。</p></div></div>
+          <div class="step"><span class="step-no">3</span><div><h4>以后升级</h4><p>下载新版本安装包直接覆盖安装即可，实例、存档、配置和账户都保存在数据目录里，不会被覆盖掉。</p></div></div>
+        </div>
+
+        <!-- ============ 首次启动 ============ -->
+        <h2 id="first-run">第一次启动向导</h2>
+        <p>第一次打开会进一个引导向导，把语言、账户、Java、实例目录和外观一次配好。除了语言这一步，其它都能「跳过」或之后再改。</p>
+
+        <div class="steps">
+          <div class="step"><span class="step-no">1</span><div><h4>语言设置</h4><p>先选界面语言。简体中文和 English 随安装包内置，其它语言选中后按需下载语言包。</p></div></div>
+          <div class="step"><span class="step-no">2</span><div><h4>下载源（仅繁體中文时出现）</h4><p>由你决定走官方源还是 BMCL 镜像源；其它语言会自动用官方源，之后在设置里也能换。</p></div></div>
+          <div class="step"><span class="step-no">3</span><div><h4>引导方式</h4><p>三条路：手动填写、从现有启动器导入、跳过。想省事就选导入，版本目录会一起带过来。</p></div></div>
+          <div class="step"><span class="step-no">4</span><div><h4>导入启动器 / 添加账户</h4><p>选导入会扫描 PCL2、PCL CE、HMCL、MultiMC、BakaXL（安卓端是 FCL、Zalith Launcher 2、PojavLauncher 等）；手动填写则在这一步加账户：微软正版、离线或第三方认证。</p></div></div>
+          <div class="step"><span class="step-no">5</span><div><h4>Java 运行时（手动填写时）</h4><p>轻量扫描本机 Java，列出可用版本与兼容范围，缺哪个可以直接下载。从现有启动器导入会带回原来的配置，这一步自动跳过。</p></div></div>
+          <div class="step"><span class="step-no">6</span><div><h4>实例文件夹（手动填写时）</h4><p>决定实例、存档和模组放在哪个目录。机械硬盘和 SSD 都行，但别放系统临时目录，重装系统会丢档。</p></div></div>
+          <div class="step"><span class="step-no">7</span><div><h4>样式设置</h4><p>挑主题、背景和强调色；老机器顺手把低配置模式打开。</p></div></div>
+          <div class="step"><span class="step-no">8</span><div><h4>完成</h4><p>向导会汇总这次配好的项目，确认后进主界面。</p></div></div>
+        </div>
+        <h4 id="first-run-s1">下载源：先选对，后面省一半时间</h4>
+        <ul>
+          <li><strong>官方源</strong>：Mojang 官方地址，海外或代理网络更稳。</li>
+          <li><strong>BMCL 镜像源</strong>：国内镜像，通常速度更快。</li>
+          <li><strong>手动填写</strong>：自建或第三方镜像地址，公司/校园网环境偶尔用得上。</li>
+        </ul>
+        <p>选完可以随时在设置里换；下载慢了先换源再考虑加线程，比干等有效。</p>
+
+        <h3 id="first-run-s2">进来之后先认认路</h3>
+        <p>主界面左侧是主要入口：<strong>首页</strong>（启动按钮、公告、新闻）、<strong>资源</strong>（模组、整合包、资源包、光影、存档、投影、插件）、<strong>设置</strong>、<strong>AI 助手</strong>、<strong>社区</strong>（论坛）、<strong>发布</strong>（发布中心）、<strong>更多</strong>和<strong>反馈</strong>；其中「更多」把放不下的入口收在一起（方块图书馆、皮肤站、种子地图、投影编辑器、插件管理、新手引导）。</p>
+        <p>顶栏刷新按钮旁边有一本小书，点开就是软件内置的<strong>方块图书馆</strong>：使用教程、插件开发、开放平台 API、MCP 接入四卷都在里面，能按章翻也能搜，联网时自动同步、断网时显示上次的内容。窗口底部在下载或启动时还会浮出<strong>任务栏</strong>，进度和失败原因都在那里，见<a href="#tasks">任务中心与下载</a>。首页公告栏会显示官方通知，右上角可以切换明暗主题。</p>
+
+        <!-- ============ 账户 ============ -->
+        <h2 id="account">账户与登录</h2>
+        <p>方块盒子里有两套完全不同的账户，先分清再登录，能省掉不少困惑。</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>账户类型</th><th>用途</th><th>没有会怎样</th></tr></thead>
+            <tbody>
+              <tr><td><strong>游戏账户</strong>（离线 / 微软正版 / 第三方认证）</td><td>进游戏时用的身份，决定皮肤、名字和能不能进正版服</td><td>不能启动游戏</td></tr>
+              <tr><td><strong>方块盒子账号</strong>（与论坛同账号）</td><td>聊天、皮肤站、开发者平台、社区功能</td><td>照样能下游戏、能玩，只是社区功能用不了</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="account-s1">加一个离线账户</h3>
+        <p>在账户页点「添加账户」，选「离线」页签，填一个游戏昵称后点「创建离线账户」即可。离线账户可以进单人游戏、离线服务器和局域网联机，是最省事的起步方式（用不了正版服务器、皮肤同步和成就）。</p>
+
+        <h3 id="account-s2">微软正版登录</h3>
+        <p>选「微软正版」页签后会打开浏览器走微软官方授权，登录完回到启动器即可。正版账号能保持皮肤和头像同步，也能进开启正版验证的服务器。具体版本是否已开放正版登录以启动器内提示为准；如果当前版本提示暂不可用，用离线账户先玩，等版本更新后再登录。</p>
+
+        <h3 id="account-s3">方块盒子账号</h3>
+        <p>和论坛是同一套账号，登录一次，聊天、皮肤站、开发者平台都通了。电脑端可以点「手机扫码登录」，用手机端方块盒子扫二维码并在手机上确认，省得敲密码；忘了账号密码可以在登录卡上切到「找回账号」，用注册邮箱收验证码重置。</p>
+
+        <div class="ok"><strong>小提示：</strong>多个账户可以同时存在，账户页切换即可。换账户不会影响实例和存档，只影响进游戏时用的名字和皮肤。</div>
+
+        <!-- ============ Java ============ -->
+        <h2 id="java">Java 运行时</h2>
+        <p>Minecraft 的 Java 版要靠 Java 运行环境启动，不同游戏版本对 Java 大版本的要求不一样。装错了的典型表现是：启动瞬间失败、日志里出现 <code>UnsupportedClassVersionError</code>，或者游戏内某些模组直接报错。</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Minecraft 版本</th><th>推荐 Java</th></tr></thead>
+            <tbody>
+              <tr><td>1.7 – 1.16</td><td>Java 8</td></tr>
+              <tr><td>1.17 – 1.20</td><td>Java 17</td></tr>
+              <tr><td>1.20.5 及以上</td><td>Java 21</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="java-s1">让启动器自己找</h3>
+        <p>打开「设置 → Java 管理」（实例里还有「实例助手 → Java」），点「扫描本机 Java」会把常见安装位置（各发行版目录、系统 PATH、游戏目录）扫一遍，列出每个 Java 的版本与兼容范围。看到版本前面打勾，就说明这个实例能用它。</p>
+
+        <h3 id="java-s2">没有合适的版本怎么办</h3>
+        <p>直接在 Java 管理页点「下载」：可以选发行版（如 Temurin、Zulu 等）、镜像源和具体版本，下完自动登记，能一键设为默认。下载走跟游戏相同的源设置，国内网络建议用镜像源。</p>
+
+        <h3 id="java-s3">手动指定某个实例的 Java</h3>
+        <p>如果要精调，在实例设置里单独给这个实例指定 Java 路径，和全局设置互不影响。适合一个旧版模组实例 + 一个新版原版实例同时存在的情况。</p>
+
+        <div class="note"><strong>内存不够也会「像 Java 问题」。</strong>启动时闪退、进游戏后卡死，先看实例设置里的内存上限：4GB 内存的机器给 1.5–2GB，8GB 给 3–4GB，16GB 给 6–8GB 通常比较稳。给太多反而会因为系统内存不足而崩溃。</div>
+
+        <!-- ============ 实例 ============ -->
+        <h2 id="instance">安装并启动实例</h2>
+
+        <h3 id="instance-s1">装一个新实例</h3>
+        <div class="steps">
+          <div class="step"><span class="step-no">1</span><div><h4>打开「资源 → 安装新实例」</h4><p>左侧资源里选「安装新实例」，这里同时是原版和加载器安装的总入口。</p></div></div>
+          <div class="step"><span class="step-no">2</span><div><h4>选游戏版本</h4><p>列表会标出正式版与快照；不确定就选标着「正式版」的最新稳定版本。版本兼容性提示会告诉你哪些加载器支持它。</p></div></div>
+          <div class="step"><span class="step-no">3</span><div><h4>选加载器（可选）</h4><p>要装模组才需要：Forge、NeoForge、Fabric、OptiFine 都能一键安装。加载器版本列表里会标出推荐版本，不确定就选推荐。</p></div></div>
+          <div class="step"><span class="step-no">4</span><div><h4>命名并安装</h4><p>起一个能认出来的名字（比如「1.20.1 Forge 生存」），点安装。接下来是下载进度，版本文件、资源库、启动器组件都会在这一步补齐。</p></div></div>
+        </div>
+
+        <div class="warn"><strong>安装途中别关启动器。</strong>下载可以暂停和续传，但强行退出可能留下不完整的版本文件。真中断了也不要紧，重新点安装会续上。</div>
+
+        <h3 id="instance-s2">启动游戏</h3>
+        <p>安装完成后回到首页或实例列表，选中实例点「启动」。首次启动会补全缺失的资源文件和 Java 校验，需要多等一会儿；进度窗口会显示当前阶段。进游戏后可以按需要切出去看实例助手的性能曲线。</p>
+
+        <h3 id="instance-s3">启动失败了先看日志</h3>
+        <p>启动失败时启动器会把错误分析直接摆出来（常见的是 Java 版本不匹配、内存不足、缺少依赖库、模组冲突）。更详细的原因在实例管理的「日志」页和 <code>logs/latest.log</code> 里，也可以把崩溃报告丢给 AI 助手分析，或者到<a href="#troubleshooting">故障排查</a>照着清单走一遍。</p>
+
+        <!-- ============ 实例管理 ============ -->
+        <h2 id="manage">实例管理</h2>
+        <p>实例是方块盒子的核心单位：多开不同版本靠它隔离，换整合包不污染主环境也靠它。每个实例都有独立的 mods、config、saves、日志目录。</p>
+
+        <h3 id="manage-s1">一个实例里能做什么</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>入口</th><th>用途</th></tr></thead>
+            <tbody>
+              <tr><td>概览 / 设置 / 修改</td><td>看实例信息、改内存与 Java、换游戏版本或加载器</td></tr>
+              <tr><td>导出整合包</td><td>把当前实例打包成整合包分享给别人，或做服务端整合包</td></tr>
+              <tr><td>存档 / 服务器 / 截图 / 录像</td><td>管存档、编辑 <code>servers.dat</code>、翻截图和录像</td></tr>
+              <tr><td>模组 / 资源包 / 光影包 / 数据包</td><td>分类管理资源，能启停、搜索、检查更新</td></tr>
+              <tr><td>投影 / 蓝图</td><td>管理 <code>.litematic</code> 投影文件，进入 3D 编辑</td></tr>
+              <tr><td>日志</td><td>看运行日志、崩溃报告，一键导出</td></tr>
+              <tr><td>文件传输</td><td>在实例目录和外部之间搬文件</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="manage-s2">从别的启动器搬过来</h3>
+        <p>PCL2、HMCL、BakaXL、MultiMC 和官方启动器的存量实例都能一键导入：启动器会扫描这些启动器的常见目录，列出版本、账户和 Java 配置，勾选后直接变成方块盒子的实例，原来的存档和模组一起带过来，不用重新下载。</p>
+
+        <h3 id="manage-s3">目录里都有什么</h3>
+        <pre class="code-block"><code>&lt;实例目录&gt;/
+├── versions/        # 各个游戏版本与加载器文件
+├── mods/            # 模组
+├── config/          # 模组配置
+├── saves/           # 存档
+├── resourcepacks/   # 资源包
+├── shaderpacks/     # 光影包
+├── schematics/      # 投影（.litematic）
+├── logs/            # 运行日志、崩溃报告
+└── servers.dat      # 多人游戏服务器列表</code></pre>
+        <p>想手动放文件进实例，用「文件传输」或者「打开所在文件夹」都行；改完回到启动器刷新一下列表就能看到。</p>
+
+        <!-- ============ 任务中心 ============ -->
+        <h2 id="tasks">任务中心与下载</h2>
+        <p>下载版本、装加载器、拉模组、启动游戏，在方块盒子里都算「任务」。它们的进度统一收在底部任务栏和「更多 → 任务中心」里，不用盯着一闪而过的进度窗。</p>
+
+        <h3 id="tasks-s1">底部任务栏</h3>
+        <ul>
+          <li>开始下载或启动游戏时，窗口底部中间浮出一条任务栏：一个下载任务、一个正在启动的实例各占一张卡片，卡片上直接显示进度和速度。</li>
+          <li>点下载卡片会进到这个任务的详情；点启动卡片会切回那个实例的启动窗口。同时开几个实例时一张卡片对一个实例，互不覆盖。</li>
+          <li>卡片行末尾的「全部任务 ›」直接进任务中心；没有任务时整条任务栏会自动隐藏。</li>
+          <li>嫌它挡画面：点任务栏顶部中间的「收起」，整条会滑到窗口下沿，只在底部留一枚写着当前任务数的「展开」小胶囊，点一下又滑回来。</li>
+        </ul>
+
+        <h3 id="tasks-s2">任务中心</h3>
+        <p>入口是底部任务栏右侧的「全部任务 ›」；点开卡片则直接进那一个任务。列表按<strong>进行中 / 已失败 / 已完成</strong>分组：</p>
+        <ul>
+          <li>进行中的任务可以<strong>暂停 / 继续</strong>，也可以<strong>取消</strong>。取消会把已经下了一半的临时文件删掉，想再下得从头上开始，犹豫的时候先暂停更划算。</li>
+          <li>点开一个任务，能看到它在下载哪些文件、进行到哪一步，以及过去 60 秒的实时速度曲线。卡在某个文件上、速度时有时无，看曲线比看百分比直观。</li>
+          <li>失败的任务会写明原因，多半是网络或磁盘的问题，照着提示换源、清空间再重来。</li>
+          <li>启动游戏也是一类任务：游戏运行期间显示「游戏运行中」，正常退出变成「已停止」，崩了则是「启动失败」。</li>
+        </ul>
+
+        <h3 id="tasks-s3">下载老是不动怎么办</h3>
+        <ol>
+          <li>先看速度曲线是不是真的为 0。偶尔停顿多半是源在排队，等一两分钟再判断。</li>
+          <li>去设置里换下载源（官方源 / BMCL 镜像）。国内网络下载慢，十有八九是源的问题，换源比加线程有效。</li>
+          <li>确认磁盘剩余空间够用：装一个带加载器的实例通常要几百 MB 到 2 GB，整合包更大。</li>
+          <li>实在不动就先把任务暂停再继续，或者取消掉重新发起，比干等着快。取消会删掉临时文件，所以别在快下完的时候随手取消。</li>
+        </ol>
+
+        <div class="note"><strong>关窗口不等于退出。</strong>默认点右上角关闭会收进系统托盘，下载、启动和联机上报都继续跑；想彻底退出就用托盘右键的「退出方块盒子」。这个行为可以在「设置 → 常规设置 → 启动行为」里改。</div>
+
+        <!-- ============ 局域网传输 ============ -->
+        <h2 id="lan">局域网与远程传文件</h2>
+        <p>换电脑、把整合包拷给同寝室的朋友、或者把录像搬到另一台机器，都可以用实例管理里的<strong>「文件传输」</strong>，不必再找 U 盘。</p>
+
+        <h3 id="lan-s1">局域网互传</h3>
+        <ul>
+          <li><strong>接收方</strong>打开「文件传输 → 局域网接收」，点「开启接收」。页面会显示设备名、本机地址、传输端口和共享位置，同一个局域网里的其它方块盒子就能发现它。</li>
+          <li><strong>发送方</strong>在「局域网发送」里选文件或整个文件夹，点「刷新设备」让列表保持最新，选中目标设备后点「发送到设备」。</li>
+          <li>传输进度直接显示在页面上；收到的东西进「最近接收」，点「打开最近接收位置」就能看到。</li>
+        </ul>
+
+        <h3 id="lan-s2">远程互传（不在同一个网）</h3>
+        <ul>
+          <li>两边都先点「下载传输组件」，再打开「开启远程互传」。</li>
+          <li>开启后会拿到一串<strong>「网络名|密钥」</strong>格式的邀请码，发给对方；对方粘进邀请码框、回车（或点「应用」），两边就进入同一个虚拟网络，设备列表里能看到彼此。</li>
+          <li>连上之后的用法和局域网一样：选资源、选设备、发送；远程接收页负责收，状态在两处同步显示。</li>
+        </ul>
+
+        <h3 id="lan-s3">几个容易踩的点</h3>
+        <ul>
+          <li>局域网互传要求两台机器在同一个网络里，而且接收方的接收服务开着，否则设备列表里是「暂未发现」。</li>
+          <li>跨网传输走远程组件，第一次用要等组件下载完；系统防火墙拦截时，放行方块盒子再试。</li>
+          <li>传大文件前先确认接收方磁盘剩余空间够用；传输中别关启动器。</li>
+        </ul>
+
+        <!-- ============ 资源与模组 ============ -->
+        <h2 id="mods">资源中心与模组</h2>
+        <p>资源中心聚合了 CurseForge、Modrinth 和 MCMod 中文百科：模组、资源包、光影、世界、数据包、投影、插件、皮肤都能在这里搜。中文说明也能看到，不用再对着英文页面猜。</p>
+
+        <h3 id="mods-s1">搜到想要的模组</h3>
+        <ul>
+          <li>按版本和加载器筛选，避免下到不兼容的版本；列表里会写清支持的 MC 版本范围。</li>
+          <li>详情页能看截图、说明、依赖关系；有前置模组的会提示，安装时一起装上。</li>
+          <li>下载时可以选择装进哪个实例，默认是当前选中的实例。</li>
+          <li>在别处复制了 CurseForge / Modrinth 链接，启动器能识别剪贴板里的链接并直接打开对应页面。</li>
+        </ul>
+
+        <h3 id="mods-s2">管理已经装上的模组</h3>
+        <p>实例的「模组」页可以按名称搜索、按状态筛选、批量启用或停用。排查冲突时最常用的手法就是关掉一半模组再启动，用二分法缩小范围。</p>
+        <p>「检查更新」会联网比对每个模组的可用新版本，列出当前版本和新版本号；确认后一键更新，更新完重启游戏生效。</p>
+
+        <h3 id="mods-s3">资源包、光影与数据包</h3>
+        <ul>
+          <li><strong>资源包 / 光影包</strong>：下载后自动进对应目录，实例里能启停和排序。</li>
+          <li><strong>数据包</strong>：可以给单个存档启用 / 禁用、调整加载顺序；不用进游戏就能预览包里的函数、进度、配方、战利品表和结构，还会提示和存档版本是否匹配、有没有多个包改了同一个文件。</li>
+          <li><strong>世界 / 存档</strong>：下载的地图会进存档列表，能直接开图。</li>
+        </ul>
+
+        <div class="note"><strong>模组装多了先看内存。</strong>光影 + 大量模组对内存和显卡都有要求。装完新模组启动报内存不足，先把实例内存调高 1–2GB 再试。</div>
+
+        <!-- ============ 整合包 ============ -->
+        <h2 id="modpack">整合包</h2>
+        <p>整合包把版本、加载器、模组和配置打包在一起，导入就能玩，是体验大型整合最省事的方式。</p>
+
+        <h3 id="modpack-s1">三种拿到整合包的姿势</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>方式</th><th>怎么做</th></tr></thead>
+            <tbody>
+              <tr><td>资源中心下载</td><td>「资源 → 下载整合包」里搜 CurseForge / Modrinth 的整合包，选版本后一键安装成新实例。</td></tr>
+              <tr><td>本地导入</td><td>「资源 → 导入整合包」，或者干脆把 zip / <code>.mrpack</code> 拖进启动器窗口，会按包里的版本和加载器自动建好实例再铺内容。</td></tr>
+              <tr><td>别人分享的服务端包</td><td>服务端整合包也能直接拖进来导入，包里附的使用说明会写清客户端怎么装、自己开服要装什么。</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="modpack-s2">把实例分享出去</h3>
+        <p>实例页的「导出整合包」能把当前实例打包：可以选择是否包含存档、是否需要客户端额外配置。想连服务端一起给，就导出「服务端整合包」——包里会写清开服步骤，还带一份让玩家模组跟着服务器增量更新的说明。</p>
+
+        <div class="warn"><strong>整合包首次启动会很慢。</strong>几千个模组文件要解压、加载器要初始化，第一次进游戏等几分钟是正常的。别在进度条卡住时强杀进程，容易留下半截文件。</div>
+
+        <!-- ============ 搜索与收藏 ============ -->
+        <h2 id="search">搜索与收藏</h2>
+        <p>找东西有两个习惯值得先养成：用顶栏搜，用星标收。</p>
+
+        <h3 id="search-s1">两种搜索</h3>
+        <ul>
+          <li><strong>过滤当前页</strong>：顶栏那条搜索框只管当前页面的内容——在资源页筛资源、在设置页筛设置项，提示文字会写成「搜索资源以及其他内容」这样。</li>
+          <li><strong>全站搜索</strong>：点顶栏的搜索按钮（可以在「设置 → 按键绑定」里给它配快捷键）进入搜索结果页，一次搜两处。</li>
+        </ul>
+
+        <h3 id="search-s2">搜索结果页：在线资源 + 社区讨论</h3>
+        <ul>
+          <li>结果分成两块：<strong>在线资源</strong>（模组、整合包、光影包等）和<strong>社区讨论</strong>（论坛帖子），各自标出命中数量。</li>
+          <li>点资源结果进详情页，点帖子结果直接打开帖子；帖子会带上回复数和浏览数，好分辨哪个更值得看。</li>
+          <li>在线资源暂时连不上时，页面会说明「只显示了社区结果」，网络恢复后重新搜一次即可。</li>
+        </ul>
+
+        <h3 id="search-s3">收藏夹</h3>
+        <ul>
+          <li>在资源详情页点<strong>星标</strong>就能收藏，可以选已有分组，也能顺手「新建收藏夹」。</li>
+          <li>侧边栏的「收藏夹」下面列出全部分组，点进去是卡片墙，标题旁显示「共 N 个资源」。</li>
+          <li>右键卡片可以：查看详情、分享给好友、复制名称、复制链接、在浏览器中打开、从收藏夹移除。</li>
+          <li>分组支持新建和重命名；在详情页再点一次星标就是取消收藏。</li>
+        </ul>
+
+        <div class="note"><strong>收藏只记在这台电脑上。</strong>换机器不会跟着走；要搬家可以用「文件传输」把数据目录带过去，或者在新的机器上重新收藏。基岩版有自己独立的一本收藏夹，和 Java 版不混在一起。</div>
+
+        <!-- ============ 存档 ============ -->
+        <h2 id="backup">存档与备份</h2>
+        <p>存档是最不能丢的东西。方块盒子把存档管理做成了可视化页面，但定期自己备份一份仍然是最稳的习惯。</p>
+
+        <h3 id="backup-s1">存档页能做什么</h3>
+        <ul>
+          <li>看到每个世界的地图、版本、游玩时长，直接启动进入。</li>
+          <li>改世界名、游戏模式、难度、出生点等 <code>level.dat</code> 里的设置，不用开游戏。</li>
+          <li>给单个存档启用 / 禁用数据包、调整顺序、删除，或者把资源中心下好的数据包直接导进这个存档。</li>
+          <li>新建、复制、删除、导入导出存档。</li>
+        </ul>
+
+        <h3 id="backup-s2">手动备份的笨办法最可靠</h3>
+        <p>把 <code>saves/&lt;存档名&gt;/</code> 整个文件夹复制一份，改成带日期的名字放着即可。进阶一点：先退出游戏再复制，避免复制到写入一半的文件。AI 助手和实例助手也支持备份 / 恢复存档，适合在装新模组、改数据包之前留一个还原点。</p>
+
+        <div class="ok"><strong>升级版本前先备份。</strong>跨大版本打开老存档会提示版本转换，转换不可逆；确认要升就先把存档复制一份。</div>
+
+        <!-- ============ 地图 ============ -->
+        <h2 id="maps">地图：存档地表与种子预测</h2>
+        <p>方块盒子里有两种地图：一种是读你存档里已经生成的地表，一种是只凭一个种子预测出来的地形。前者看「我走过了哪」，后者看「这串种子会长成什么样」。</p>
+
+        <h3 id="maps-s1">存档地图</h3>
+        <ul>
+          <li><strong>入口</strong>：实例管理 →「存档」，在存档卡片上点「地图」。</li>
+          <li><strong>看什么</strong>：顶部能切维度（主世界 / 下界 / 末地，切换后自动重新渲染），换着色方式（地表方块 / 高度 / 地形），开关 3D 立体模式和区块网格；缩放支持放大 / 缩小、「适应」窗口，以及 1 像素 = 1 方块的方块级细节。</li>
+          <li><strong>找地方</strong>：坐标框可以跳到任意 X / Z；「结构」和「种子」两组开关能叠加要塞、村庄等标记，支持全选和清空。</li>
+          <li><strong>导出去</strong>：快速导出当前画面成 PNG，也可以走高级导出或框选区域导出；页脚会显示当前群系、缩放比例和已渲染的区域数。</li>
+        </ul>
+
+        <div class="warn"><strong>看地图前先退出游戏。</strong>它读的是磁盘上的区域文件，游戏还占着文件时可能解析失败；该维度还没生成过区块时，页面会直接说明没有可渲染的内容。</div>
+
+        <h3 id="maps-s2">种子地图</h3>
+        <ul>
+          <li><strong>入口</strong>：「更多 → 种子地图」。不需要先有存档，填种子（数字或文字都行，也能点「随机」换一个）、选版本和维度，点「生成地图」。</li>
+          <li>着色同样有方块色 / 高度 / 地形图；画布可拖动、滚轮缩放，「适应窗口」一键铺满，坐标框能指定中心点重新生成。</li>
+          <li>生成是按区域逐块预测的，范围大时会显示进度；遇到当前版本预测不了的情况，会提示换个版本再试。</li>
+          <li>看着满意就「导出图片」存成 PNG，用来找村庄、挑群系、提前规划出生点都很方便。</li>
+        </ul>
+
+        <div class="note"><strong>两套数据源不一样。</strong>存档地图显示的是真实生成过的区块；种子地图是算出来的预测图，不会反过来改动存档，也不会出现在游戏里。</div>
+
+        <!-- ============ 实例助手 ============ -->
+        <h2 id="assistant">实例助手与开服</h2>
+        <p>实例助手是「游戏运行时」的控制台：从实例进入后，左侧有概览、Java、资源和开服几个页面。</p>
+
+        <h3 id="assistant-s1">概览：卡不卡，一眼看清</h3>
+        <p>实时显示 CPU、内存占用曲线和游戏进程状态，还有当前实例的版本、加载器、模组数量等信息。卡顿发生在哪一段、内存是不是一直顶满，看曲线比猜快。</p>
+
+        <h3 id="assistant-s2">资源与 Java</h3>
+        <ul>
+          <li><strong>资源</strong>：分类管理这个实例的模组、存档、截图、资源包、光影，和主界面的资源页是同一份数据。</li>
+          <li><strong>Java</strong>：扫描、添加、检测这个实例能用的 Java，也能直接下载并设为默认。</li>
+        </ul>
+
+        <h3 id="assistant-s3">日志与崩溃分析</h3>
+        <p>日志页实时滚动 <code>logs/latest.log</code>，崩溃报告单独列出。点「分析」可以让内置的离线规则库和 AI 一起看：内存不足、缺前置模组、模组冲突、Java 版本不对这些常见病，通常几秒钟就能给出定位和修复建议。</p>
+
+        <h3 id="assistant-s4">一键开服</h3>
+        <p>不想只玩单机？实例助手的「开服」页点「一键开服」，会按当前实例的版本自动下载服务端、铺好配置并启动。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>能做</th><th>怎么做</th></tr></thead>
+            <tbody>
+              <tr><td>选服务端类型</td><td>原版 / Paper / Fabric。Fabric 实例直接共用实例里的 <code>mods</code> 目录；Forge、NeoForge 暂时不支持，页面会说明原因和替代办法。</td></tr>
+              <tr><td>改参数</td><td>端口、人数上限、内存、正版验证都能自己调。</td></tr>
+              <tr><td>控制台</td><td>开服后能直接敲 <code>op</code>、<code>whitelist</code>、<code>say</code> 等指令，上下键翻历史，日志可一键复制。</td></tr>
+              <tr><td>进服</td><td>点「用这个实例进游戏」会带着服务器地址启动，进游戏就是连这台服；本机地址也能一键复制或写进服务器列表。</td></tr>
+              <tr><td>让朋友进来</td><td>点「让朋友远程加入」会切到联机页做隧道，把地址发给朋友即可。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>关掉助手窗口不会关服务器，退出方块盒子才会一起关掉；服务端要是自己崩了，页面会给出原因提示。</p>
+
+        <!-- ============ 联机 ============ -->
+        <h2 id="multiplayer">联机开黑</h2>
+        <p>联机基于 Terracotta：房主开一个隧道，朋友凭邀请码连进来，不需要在路由器上做端口映射，也不用公网 IP。</p>
+
+        <h3 id="multiplayer-s1">房主：三步开房</h3>
+        <div class="steps">
+          <div class="step"><span class="step-no">1</span><div><h4>进联机页创建房间</h4><p>选要联机的实例，点创建；隧道建好后页面会给出邀请码。</p></div></div>
+          <div class="step"><span class="step-no">2</span><div><h4>把邀请码或链接发给朋友</h4><p>可以直接复制链接。链接会先存到论坛换成短链，发到聊天里不再是一长串字符；房主还能写一句房间介绍，朋友打开邀请页就能看到。</p></div></div>
+          <div class="step"><span class="step-no">3</span><div><h4>等人进来</h4><p>页面会显示在线玩家列表。联机期间论坛会帮房间信息续期，房间关闭或断线两分钟后自动清理，旧链接会提示「联机可能已经结束」。</p></div></div>
+        </div>
+
+        <h3 id="multiplayer-s2">朋友：怎么加入</h3>
+        <p>拿到邀请码就在联机页填进去；拿到链接的直接在浏览器打开邀请页，点「一键加入」。邀请页上还能看到房主装了什么：必装模组、可选模组、资源包和光影包都会分门别类列出来，客户端加入时可以逐项勾选安装，不用再问「你装了啥」。</p>
+
+        <div class="note"><strong>版本和加载器必须一致。</strong>房主用 1.20.1 Forge，朋友也得是同一个版本、同一个加载器。模组尽量对齐；只装客户端侧模组（如光影、HUD）一般不影响，但装错一个服务端模组就会连不上或被踢。</div>
+
+        <h3 id="multiplayer-s3">把服务器挂到联机大厅</h3>
+        <p>自己长期开的服，可以在开服页点「发布到社区服务器导航」：标题、正文和标签（版本、加载器、人数、正版验证）会按服务器信息自动填好，地址优先用已经建好的隧道地址，确认后发到论坛的服务器导航板块，别人在那里就能看到地址和在线人数。</p>
+
+        <h3 id="multiplayer-s4">连不上先查这几项</h3>
+        <ul>
+          <li>版本 / 加载器 / 服务端模组不一致（最常见）。</li>
+          <li>房主已经关闭房间，或链接超过两分钟没续期。</li>
+          <li>本地防火墙拦了启动器进程；公司/校园网限制 UDP 转发时也容易失败。</li>
+          <li>双方网络环境差异太大时换个隧道节点或让房主重开一次房间。</li>
+        </ul>
+
+        <!-- ============ 社区 ============ -->
+        <h2 id="community">社区与好友</h2>
+        <p>侧边栏的「社区」就是方块盒子论坛的软件内版本：板块、帖子、联机大厅、好友私信和站内通知都在这一页和顶栏入口里，不用再开浏览器。</p>
+
+        <h3 id="community-s1">社区首页</h3>
+        <ul>
+          <li>顶部是论坛头图和全站数据：注册成员、主题数、回复数、15 分钟在线人数；右上角一排是「刷新」「打开网页」「发帖」，旁边还有好友、我的主页、通知和登录几个入口。</li>
+          <li>左栏是板块卡片（按分类进板块）、联机大厅（在线房间进去后按版本 / 加载器 / 模组自动挑最合适的实例，一键加入）和最新讨论。</li>
+          <li>右栏是社区情况、热门标签和发帖小提示，社区活动开着时会有横幅和详情入口。</li>
+          <li>连不上论坛时页面会写清原因，点「刷新」重试；需要人机验证时会先提示完成验证再看内容。</li>
+        </ul>
+
+        <h3 id="community-s2">看帖与发帖</h3>
+        <ul>
+          <li>板块页可以按标签筛选、按关键词搜，排序有最新回复 / 最新发布 / 最热，列表和瀑布流封面两种视图随时切。</li>
+          <li>帖子标题前的「置顶」「锁定」标记能看出状态；列表里直接显示回复数和浏览数。</li>
+          <li>发帖从「发布 → 帖子」或板块右上角的「发帖」进：选板块、填标题、写正文，支持 Markdown 和标签，需要登录论坛账号。</li>
+          <li>别人回复你、在帖子里 @ 你，都会收进站内通知；顶栏铃铛和社区页的通知入口是同一份数据。</li>
+        </ul>
+
+        <h3 id="community-s3">好友与私信</h3>
+        <ul>
+          <li>顶栏的聊天按钮（好友与私信）打开会话页：左栏是一个搜索框加会话列表，好友和群聊按最近聊天时间混排，最上面固定一条「系统通知」。</li>
+          <li>左上角菜单里是「创建群聊」「添加好友」「聊天收藏」「刷新」；发出好友申请，对方同意后就出现在会话列表里。</li>
+          <li>聊天支持文字、表情、图片（也可以直接把截图粘进输入框）和文件（单个不超过 5MB），能引用回复、撤回；会话可以置顶、免打扰，没发完的内容会存成草稿。</li>
+          <li>群聊能看成员、邀请好友、退出；群主退出会解散群聊并清掉群消息。官方客服是默认好友、不能删除，全用户讨论群默认都在里面。</li>
+        </ul>
+
+        <h3 id="community-s4">通知与好友申请</h3>
+        <ul>
+          <li>回复、@ 和好友申请都收在同一份系统通知里（顶栏铃铛、会话页顶部、账户页的通知列表）。</li>
+          <li>好友申请能直接「同意 / 拒绝」，处理完未读角标立刻更新；「全部已读」一键清空未读。</li>
+          <li>没登录时好友和私信会提示先登录，社区浏览和搜索一般不受影响。</li>
+        </ul>
+
+        <!-- ============ 发布 ============ -->
+        <h2 id="publish">创作与发布</h2>
+        <p>侧边栏的「发布」是发布中心，资源、帖子、教程、问答和导航都从这里开始；发过的东西统一在账户页的「创作中心」里管。</p>
+
+        <h3 id="publish-s1">发布中心怎么分工</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>类型</th><th>适合发什么</th></tr></thead>
+            <tbody>
+              <tr><td><strong>资源</strong></td><td>模组、整合包、资源包、光影包、数据包、世界与插件</td></tr>
+              <tr><td><strong>帖子</strong></td><td>选一个社区板块，发讨论、求助或作品</td></tr>
+              <tr><td><strong>教程</strong></td><td>图文 / 视频教程与攻略，正文自动生成目录，可挂资料附件</td></tr>
+              <tr><td><strong>问答</strong></td><td>悬赏方块提问：先托管赏金，采纳回答后发给对方</td></tr>
+              <tr><td><strong>导航</strong></td><td>分享好玩的网站或服务器地址，点开就能一键直达</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="publish-s2">资源：站内发布还是去平台</h3>
+        <ul>
+          <li>模组、整合包、资源包、光影包、数据包和世界，方块盒子会帮你跳到 CurseForge / Modrinth 的发布页，在网页端上传；世界资源只有 CurseForge 有对应分类，Modrinth 会提示暂不支持。</li>
+          <li><strong>插件和投影是站内发布</strong>：直接在这个流程里填信息、传文件，发完资源页就能搜到。</li>
+          <li>平台发布完回到方块盒子即可，资源页能搜到自己的作品；审核在平台侧完成，通常几小时到几天。</li>
+        </ul>
+
+        <h3 id="publish-s3">帖子、教程、问答与导航</h3>
+        <ul>
+          <li><strong>帖子</strong>：选板块、填标题和正文，支持 Markdown 和标签，需要登录论坛账号。</li>
+          <li><strong>教程</strong>：正文会自动生成目录，适合长图文，能挂资料附件，也能放视频链接。</li>
+          <li><strong>问答</strong>：提问时先托管悬赏方块，有人回答后采纳，赏金自动发给对方。</li>
+          <li><strong>导航</strong>：分享网站或服务器地址，别人点开就能直接过去。</li>
+        </ul>
+
+        <h3 id="publish-s4">创作中心：管自己发过的东西</h3>
+        <ul>
+          <li><strong>入口</strong>：账户管理页资料卡上的「创作中心」。</li>
+          <li>顶部汇总作品总数、总浏览、总回复、总下载；有转载认领请求时会单独提示。</li>
+          <li>列表能按全部 / 插件 / 投影 / 普通帖筛选，也能搜标题或标签；每行有编辑、详情、删除，作品详情里还能管版本。</li>
+          <li>别人转载了你的作品，可以提交认领：和对方沟通确认后同意，作品会转到原创作者名下，转载标记一并去掉。</li>
+        </ul>
+
+        <div class="note">发帖和上传都需要登录方块盒子账号；只浏览、搜索和下载不需要登录。</div>
+
+        <!-- ============ 皮肤 ============ -->
+        <h2 id="skin">皮肤与皮肤站</h2>
+
+        <h3 id="skin-s1">皮肤编辑器</h3>
+        <p>内置的皮肤编辑器是「2D 画布 + 3D 预览」的组合：左边逐格画像素，右边模型实时旋转展示效果，改一笔就能看到在手臂、腿上是什么样。支持经典（Classic）和 Slim（细手臂）两种模型，有撤销重做，画完直接保存为 PNG 或上传。</p>
+
+        <h3 id="skin-s2">皮肤站</h3>
+        <p>皮肤站（<code>skin.mcblockbox.top</code>）是方块盒子自己的皮肤 / 披风社区，用论坛账号登录，客户端里也有独立窗口，不用来回切浏览器。</p>
+        <ul>
+          <li><strong>官方预设</strong>：官方准备的皮肤，点一下复制进衣柜并立刻穿上。</li>
+          <li><strong>皮肤库</strong>：可切皮肤 / 披风，「换一批」随机刷公开作品。</li>
+          <li><strong>上传</strong>：把 PNG 直接拖进窗口就能传，上传带 3D 实时预览，可以勾「公开分享」「上传后立即穿上」，还支持一次最多 20 张的批量上传。</li>
+          <li><strong>作品管理</strong>：自己的作品能改名、删除、公开或设为私密，详情里有收藏数、评论数和点赞状态。</li>
+          <li><strong>互动</strong>：选中作品能看评论、发评论（最多 300 字），点作者主页能看对方公开的皮肤和披风。</li>
+        </ul>
+
+        <div class="warn"><strong>像素格式要匹配。</strong>64×32 的旧版皮肤不支持 Slim 模型；超过 1MB 的图片在上传前就会被拦下。上传前先确认尺寸和模型。</div>
+
+        <h3 id="skin-s3">怎么把皮肤穿进游戏</h3>
+        <p>客户端「资源 → 皮肤」里点开一件作品是整页详情：左边大号 3D 预览（可切正面 / 左侧 / 背面 / 右侧），右边是名称、作者、模型、点赞下载收藏数据，下面三个按钮——「穿上到皮肤站」「应用为离线皮肤」「下载 PNG」。离线账户用第二个即可把皮肤写进本地游戏。</p>
+
+        <!-- ============ 投影 ============ -->
+        <h2 id="projection">投影与蓝图</h2>
+        <p>投影（<code>.litematic</code>）是 Litematica 模组用的蓝图文件，用来照着盖建筑。方块盒子把「看投影」和「改投影」都放进了启动器。</p>
+
+        <h3 id="projection-s1">导入与预览</h3>
+        <ul>
+          <li>从资源中心下载投影帖里的文件，会直接存进当前实例的 <code>schematics</code> 文件夹；实例里还没有这个文件夹时会顺带帮你装好 Litematica 并建好目录。</li>
+          <li>本地文件可以手动放进 <code>schematics</code>，或在资源 / 投影页导入。</li>
+          <li>打开 3D 预览可以换视角、切换材质、旋转、全屏，层数滑杆能一层层剥开看内部结构。</li>
+        </ul>
+
+        <h3 id="projection-s2">在启动器里改投影</h3>
+        <p>投影编辑页支持元数据和区域调整、<strong>填充方块</strong>（实心、空心、框架、倾斜地板、方形、三角形、圆形、圆柱，在 3D 视图里点两个对角方块就按形状生成）、<strong>按坐标填充</strong>（精确指定范围）以及「只填充空气」——不会覆盖已有方块。所有改动都能撤销。</p>
+        <p>页面里还能看到材料清单（要准备多少种、多少块方块），改完可以导出新文件，需要的话做一次版本转换再拿去别的版本用。</p>
+
+        <div class="note"><strong>投影不是建筑本身。</strong>它只是一张蓝图，需要在装有 Litematica 的实例里加载出来，再照着搭。想直接生成结构，得用创世神 / WorldEdit 这类工具。</div>
+
+        <!-- ============ 基岩版 ============ -->
+        <h2 id="bedrock">基岩版</h2>
+        <p>方块盒子在 Java 版之外，也把基岩版（Bedrock）纳入了启动器：版本下载、启动和资源浏览都能在同一个界面里完成。</p>
+        <ul>
+          <li><strong>版本下载与启动</strong>：管理基岩版的版本，下载完直接启动，不用另装平台。</li>
+          <li><strong>资源浏览</strong>：资源包、材质包、地图、脚本、附加包、皮肤都有对应分类，下载后装进 <code>com.mojang</code> 对应目录，收藏走基岩版独立的收藏夹。</li>
+          <li><strong>命令助手</strong>：主打 <code>/fill</code>、<code>/setblock</code> 这类方块的语法提示，打到参数位置会给出候选，新手也能把指令敲对。</li>
+        </ul>
+        <div class="warn"><strong>基岩版需要系统里已经装好正版基岩版。</strong>启动器负责管理版本和资源，不会替你绕过平台购买。</div>
+
+        <!-- ============ 统计 ============ -->
+        <h2 id="stats">游戏记录与统计</h2>
+        <p>方块盒子会记录「游戏真正跑起来」的时长，选版本、下载、等进度的时间不算在内。这些数字在账户管理的「游玩」页和年度报告里都能看到。</p>
+
+        <h3 id="stats-s1">游玩时长</h3>
+        <ul>
+          <li><strong>入口</strong>：账户管理 →「游玩」页。没登录也能看，显示的是这台电脑的本地记录。</li>
+          <li>概览卡给出累计、今日、近 7 天的时长，以及累计启动次数和游玩天数。</li>
+          <li>「最近 14 天」是自绘的柱状图，鼠标停在柱子上能看到那天的日期和时长。</li>
+          <li>「实例排行榜」按累计时长取前 5 名；「最近会话」列出最近 8 次，能看出什么时候玩了哪个存档或联机房间。</li>
+        </ul>
+
+        <h3 id="stats-s2">绑定账号后跨设备汇总</h3>
+        <ul>
+          <li>登录方块盒子账号后，本机记录会自动往云端同步，卡片上会显示待同步条数、最近同步时间和云端累计。</li>
+          <li>换一台电脑登录同一账号，游玩页和年度报告会把所有设备的数据合起来算。</li>
+          <li>断网时照常记在本机，联网后补传，不会因为没网就丢记录。</li>
+        </ul>
+
+        <h3 id="stats-s3">年度报告</h3>
+        <ul>
+          <li>从「游玩」页的「查看报告」进入，页顶可以切换年份。</li>
+          <li>主视觉是「20XX 年，你在方块里待了 X 小时」，下面 8 张小卡：启动次数、活跃天数、最长一次、最爱实例、最常玩的时段、最活跃月份、最常玩的星期、点亮成就数。</li>
+          <li>再往下是 12 个月的柱状图，每月一根，看得出寒暑假和周末的差距。</li>
+          <li>没登录时用本机数据（换电脑就看不到）；登录后用账号云端汇总，含其他设备，成就数也从账号读取。</li>
+          <li>点「生成分享图」会导出一张竖版海报，发群里、发动态都合适。</li>
+        </ul>
+
+        <h3 id="stats-s4">录像管理</h3>
+        <ul>
+          <li><strong>入口</strong>：实例管理 →「录像」。会自动识别 Replay Mod 的 <code>replay_recordings</code> 和 Flashback 的 <code>flashback/replays</code> 两个目录。</li>
+          <li>支持按名称搜索，按来源 / 时间 / 大小筛选，排序有名称、大小、时间三种（正序倒序都能选）。</li>
+          <li>每条录像能看所属服务器 / 世界、时长、文件大小和修改时间，可以打开文件位置或删除；还没有录像时，页面上有「快速安装 Replay Mod / Flashback」的入口。</li>
+          <li>顶部会显示共多少个录像、一共占了多少空间，清理硬盘前先看这个数字。</li>
+        </ul>
+
+        <!-- ============ AI ============ -->
+        <h2 id="ai">AI 助手</h2>
+        <p>AI 助手是方块盒子最特别的一块：不只是聊天，它能通过工具真的去 查、读、改 你的本地环境。</p>
+
+        <h3 id="ai-s1">两种模型来源</h3>
+        <ul>
+          <li><strong>云端模型</strong>：填 API Key 即用，响应快、能力强，适合日常问答和复杂分析。</li>
+          <li><strong>本地模型（Ollama）</strong>：断网也能用，数据不出本机；启动器能检测 Ollama 服务、拉取和删除模型。适合不想把日志发到云上的玩家。</li>
+        </ul>
+
+        <h3 id="ai-s2">Agent 模式和它的工具</h3>
+        <p>开启 Agent 模式后，AI 可以调用一批本地工具：查实例列表、读游戏日志、看崩溃报告、列模组、找存档、查下载任务、检测 Java、判断加载器兼容性、按种子算结构坐标等。你说「帮我看看为什么昨晚崩了」，它会自己去翻日志和崩溃报告，而不是让你复制粘贴。</p>
+        <p>装了带 AI 工具的插件，这些工具也会出现在同一套工具里，模型会按你说的需求自己挑；插件一停用，它的工具立刻从 AI 手里收回。插件作者怎么把自己的功能做成工具，见<a href="plugin-dev.html#ai-tools">插件开发卷 · 把能力交给 AI 助手</a>。</p>
+
+        <h3 id="ai-s3">技能（.skill）</h3>
+        <p>技能相当于给 AI 装一本专业手册：放进 <code>.skill</code> 文件或对应的技能目录后，AI 在处理这类问题时会按里面的步骤来。官方渠道会陆续放出技能包，自己也能写。</p>
+
+        <h3 id="ai-s4">崩溃日志分析与模组翻译</h3>
+        <p>把 <code>latest.log</code> 或崩溃报告丢给 AI，它会先跑一遍离线规则库（内存、缺前置、模组冲突、Java 版本），再结合模型给出修复建议。AI 模组翻译工具包则用来把国外模组里的英文说明翻译成中文，玩冷门模组时很实用。</p>
+
+        <div class="warn"><strong>写操作要留意。</strong>涉及删除模组、恢复存档这类动作，AI 会先向你确认；不想让它动文件，就别开相应的写权限。想把工具开放给外部 AI 客户端（Cursor、Claude Code 等），看 <a href="mcp.html">MCP 接入指南</a>；用 DeepSeek Harness 的话，设置里有一键安装。</div>
+
+        <!-- ============ 插件 ============ -->
+        <h2 id="plugins">插件与技能</h2>
+        <p>插件是给启动器加功能的小包（<code>.BlockBox</code>，本质是 zip）。官方预置了一批常用工具，也可以安装社区插件、或者自己写一个。</p>
+
+        <h3 id="plugins-s1">官方插件在做什么</h3>
+        <table>
+          <thead><tr><th>插件</th><th>用途</th></tr></thead>
+          <tbody>
+            <tr><td>内存优化器</td><td>清理进程内存，缓解长时间开启动器后的卡顿</td></tr>
+            <tr><td>磁盘清理</td><td>扫出缓存、日志、旧版本文件，按需删除</td></tr>
+            <tr><td>定时关机</td><td>下载或挂机结束自动关机</td></tr>
+            <tr><td>多线程下载</td><td>分块下载大文件，提速</td></tr>
+            <tr><td>GitHub 加速</td><td>给 GitHub 资源换镜像线路</td></tr>
+            <tr><td>下界坐标转换</td><td>主世界与下界坐标互算</td></tr>
+            <tr><td>服务器浏览器</td><td>按名称 / 地址筛服务器列表</td></tr>
+            <tr><td>网站导航</td><td>把常用 MC 站点收进启动器</td></tr>
+            <tr><td>存档互转</td><td>在 Java 版与基岩版存档之间转换</td></tr>
+            <tr><td>投影编辑器</td><td>3D 查看与编辑 <code>.litematic</code>（原生插件）</td></tr>
+          </tbody>
+        </table>
+
+        <h3 id="plugins-s2">装一个插件</h3>
+        <div class="steps">
+          <div class="step"><span class="step-no">1</span><div><h4>导入</h4><p>「插件 → 导入插件」选择 <code>.BlockBox</code> 文件，或者直接把文件拖进启动器；支持批量导入。</p></div></div>
+          <div class="step"><span class="step-no">2</span><div><h4>看权限、点信任</h4><p>导入时会列出这个插件声明的权限和命令。只给信任的插件放行，来源不明的插件别装。</p></div></div>
+          <div class="step"><span class="step-no">3</span><div><h4>用起来</h4><p>插件详情页有它自己的按钮和表单，执行结果会显示在下方结果区；插件设置页可以改它的参数。</p></div></div>
+        </div>
+
+        <h4 id="plugins-s3">管理</h4>
+        <p>插件页能启用 / 停用、检查更新、导出给别人、查看源码（解包）、打开所在文件夹和卸载。标着「不兼容」或「缺少依赖插件」的会直接提示，按提示补依赖或换版本即可。</p>
+        <p>带界面的插件还能提供启动器主题样式，启用后在「设置 → 界面设置」里就能选到。有的插件还会把自己的功能交给 AI 助手当工具用，详情页会写明它提供了几个、当前是否生效。</p>
+
+        <div class="note">想自己写一个？完整的清单字段、权限、命令、UI 表单、脚本骨架和打包发布都在<a href="plugin-dev.html">插件开发文档</a>里，从「快速开始」复制一个最小插件就能跑起来。</div>
+
+        <!-- ============ 设置 ============ -->
+        <h2 id="settings">设置详解</h2>
+        <p>设置分成几个页面，常用的其实就那几项，下面按页面过一遍。</p>
+
+        <h3 id="settings-s1">常规设置</h3>
+        <ul>
+          <li><strong>启动行为</strong>：默认点关闭按钮会收进系统托盘继续后台跑（下载、启动、联机上报都不中断），不想要可以在「常规设置 → 启动行为」里改掉。</li>
+          <li>更新检查、公告显示、启动时的检查项等开关。</li>
+        </ul>
+
+        <h3 id="settings-s2">界面设置</h3>
+        <ul>
+          <li><strong>主题</strong>：浅色 / 深色，跟随系统也行；主题色和背景图可以另选。</li>
+          <li><strong>语言</strong>：简体中文与 English 随安装包内置；繁體中文、Español、日本語、Русский 在选中时按需下载语言包，下好之后断网也能切。</li>
+          <li>低配置模式：关掉动画和特效，老机器用起来明显轻快。</li>
+        </ul>
+
+        <h3 id="settings-s3">游戏设置 / 实例设置 / Java 管理</h3>
+        <ul>
+          <li><strong>游戏设置</strong>：全局默认内存、JVM 参数、全屏等启动参数；单个实例可以在实例设置里覆盖。</li>
+          <li><strong>实例设置</strong>：默认实例目录、版本隔离策略、新建实例的默认选项。</li>
+          <li><strong>Java 管理</strong>：扫描、添加、下载 Java，设定默认运行时（详见 <a href="#java">Java 运行时</a>）。</li>
+        </ul>
+
+        <h3 id="settings-s4">高级设置</h3>
+        <ul>
+          <li><strong>运行日志</strong>：查看启动器日志，<code>logs/launcher.log</code> 超限会自动轮转；出问题点「一键导出」把日志打包，反馈时附上最快定位。</li>
+          <li>缓存与实验性选项，改动前看清说明，不确定就别动。</li>
+        </ul>
+
+        <h3 id="settings-s5">按键绑定</h3>
+        <p>「按键绑定」页可以改全局快捷键，也能查到当前绑定了什么。常用的是切换页面、打开搜索、显示 / 隐藏窗口。</p>
+
+        <h3 id="settings-s6">AI 助手</h3>
+        <ul>
+          <li><strong>模型与服务商</strong>：先选服务商、再挑模型，密钥只存在本机；也能接本地 Ollama。</li>
+          <li><strong>本地 MCP 服务器</strong>：给 Cursor、Claude Code 这类外部客户端用，默认关闭，开了也只监听 <code>127.0.0.1</code>（配置方法见 <a href="mcp.html">MCP 接入指南</a>）。</li>
+          <li><strong>DeepSeek Harness 插件</strong>：点「一键安装」把方块盒子接进 DSH，装完重启一次 DSH 就能用。</li>
+        </ul>
+
+        <div class="ok"><strong>找不到某个选项？</strong>按分类对号入座最快：窗口、主题、语言在「界面设置」，内存与 JVM 参数在「全局游戏设置」，日志、缓存这类在「高级设置」；另外还有管快捷键的「按键绑定」、看硬件与环境信息的「系统信息」、调投影编辑器的「投影编辑器」和「关于」几页，按需再看。</div>
+
+        <!-- ============ 排查 ============ -->
+        <h2 id="troubleshooting">故障排查</h2>
+        <p>遇到问题先做两件事：<strong>看日志</strong>、<strong>确认版本</strong>。90% 的问题都能靠这两步定位到类别。</p>
+
+        <h3 id="troubleshooting-s1">启动不起来 / 点了没反应</h3>
+        <table>
+          <thead><tr><th>表现</th><th>先查什么</th></tr></thead>
+          <tbody>
+            <tr><td>启动瞬间失败，日志有 <code>UnsupportedClassVersionError</code></td><td>Java 大版本不对，按 <a href="#java">Java 运行时</a>的表换一个</td></tr>
+            <tr><td>卡在「正在启动」很久</td><td>首次启动要补资源文件，等一会儿；一直不动就看日志是不是在下载</td></tr>
+            <tr><td>弹窗提示内存不足 / 游戏被系统杀掉</td><td>实例内存上限太大或太小，按机器内存调</td></tr>
+            <tr><td>加载界面走一半崩</td><td>模组冲突或缺少前置，二分法禁用模组定位</td></tr>
+            <tr><td>双击图标完全没反应</td><td>被杀毒软件拦了，去隔离区还原并加白；或换免安装版试试</td></tr>
+          </tbody>
+        </table>
+
+        <h3 id="troubleshooting-s2">下载慢 / 下载失败</h3>
+        <ul>
+          <li>换下载源（官方 ↔ 镜像），比加线程有效。</li>
+          <li>文件校验失败会自动重试；反复失败多半是网络中间设备在改包，挂代理或换网络。</li>
+          <li>国内访问 GitHub 资源慢，可以打开 GitHub 加速插件。</li>
+        </ul>
+
+        <h3 id="troubleshooting-s3">游戏崩溃</h3>
+        <div class="steps">
+          <div class="step"><span class="step-no">1</span><div><h4>找崩溃报告</h4><p>实例的「日志」页有崩溃报告列表，或直接看 <code>logs/latest.log</code> 最后几十行。</p></div></div>
+          <div class="step"><span class="step-no">2</span><div><h4>让 AI 先看一眼</h4><p>把日志丢给 AI 助手，它跑离线规则库后再给建议；常见结论是缺前置、模组冲突、内存不足。</p></div></div>
+          <div class="step"><span class="step-no">3</span><div><h4>二分法定位</h4><p>禁用一半模组再启动，崩就继续减半，不崩就换另一半。定位到具体模组后查它的依赖和 MC 版本兼容性。</p></div></div>
+        </div>
+
+        <h4 id="troubleshooting-s4">联机 / 皮肤站 / 账号问题</h4>
+        <ul>
+          <li><strong>联机连不上</strong>：版本、加载器、模组先对齐；房间还在不在；防火墙放行。</li>
+          <li><strong>皮肤站登录不上</strong>：皮肤站和论坛账号互通，先在论坛确认能登录；客户端里重新登录一次方块盒子账号即可。</li>
+          <li><strong>皮肤没生效</strong>：正版账号走微软皮肤同步；离线账户要在作品详情里点「应用为离线皮肤」。</li>
+        </ul>
+
+        <h3 id="troubleshooting-s5">怎么反馈才有人管</h3>
+        <p>到<a href="https://forum.mcblockbox.top/feedback.html" target="_blank" rel="noopener">论坛反馈页</a>发帖，或者在客户端反馈页里用「邮件反馈」。带上这几样，处理速度会快很多：</p>
+        <ul>
+          <li>启动器版本号、系统版本、实例的 MC 版本与加载器。</li>
+          <li>「设置 → 高级设置 → 运行日志 → 一键导出」导出的日志包。</li>
+          <li>复现步骤：点哪里、出现了什么、期望是什么。</li>
+        </ul>
+
+        <div class="note"><strong>重装之前先备份。</strong>实例、存档、账户都在数据目录里，卸载启动器一般不会删；但为了保险，重装前把 <code>saves</code> 和整合包导出一次，几分钟的事。</div>
+
+      </div><!-- /.doc-body -->
+
+      <nav class="doc-pager" aria-label="翻页">
+        <a class="prev" href="./">
+          <span class="pg-dir">上一卷</span>
+          <span class="pg-title">方块图书馆首页</span>
+        </a>
+        <a class="next" href="plugin-dev.html">
+          <span class="pg-dir">下一卷</span>
+          <span class="pg-title">插件开发文档</span>
+        </a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="doc-toc" aria-label="本页目录">
+    <p class="toc-title">本页目录</p>
+    <nav id="pageToc"></nav>
+  </aside>
+</div>
+
+<footer class="site-foot">
+  <div class="foot-inner">
+    <div class="foot-brand">
+      <img class="brand-logo-light" src="../assets/img/logo.png?v=20261030" alt="方块盒子 BlockBox" width="319" height="111">
+      <img class="brand-logo-dark" src="../assets/img/logo-dark.png?v=20261030" alt="" width="319" height="111" aria-hidden="true">
+      <p>方块图书馆是方块盒子 BlockBox 的文档中心，内容开源、随版本更新。</p>
+    </div>
+    <div class="foot-cols">
+      <div class="foot-col">
+        <h4>文档</h4>
+        <a href="./">文档首页</a>
+        <a href="plugin-dev.html">插件开发</a>
+        <a href="open-api.html">开放平台 API</a>
+        <a href="mcp.html">MCP 接入</a>
+      </div>
+      <div class="foot-col">
+        <h4>产品</h4>
+        <a href="../index.html">官网首页</a>
+        <a href="../download.html">下载</a>
+        <a href="../changelog.html">更新日志</a>
+        <a href="../trust/">可信校验</a>
+      </div>
+      <div class="foot-col">
+        <h4>社区</h4>
+        <a href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛</a>
+        <a href="https://forum.mcblockbox.top/dev/" target="_blank" rel="noopener">开发者平台</a>
+        <a href="https://github.com/Juanyun0601/BlockBox/" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://forum.mcblockbox.top/feedback.html" target="_blank" rel="noopener">反馈</a>
+      </div>
+    </div>
+  </div>
+  <p class="foot-copy">© 2026 方块盒子 BlockBox · 官网代码以 GPL-3.0 开源 · <a href="../sitemap.html">网站地图</a></p>
+</footer>
+
+<script src="assets/library.js?v=20261125a"></script>
+</body>
+</html>

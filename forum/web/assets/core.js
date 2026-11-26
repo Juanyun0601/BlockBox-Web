@@ -487,13 +487,37 @@
   const CUBE_SVG =
     '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 2.6 21 7.4v9.2L12 21.4 3 16.6V7.4z"/><path d="m3 7.4 9 4.8 9-4.8"/><path d="M12 12.2v9.2"/></svg>';
 
-  function themeButton() {
-    const dark = document.documentElement.dataset.theme === 'dark';
-    return `<button class="icon-btn" id="themeToggle" title="切换深色模式" aria-label="切换深色模式">${
-      dark
-        ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>'
-        : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>'
-    }</button>`;
+  const MOON_SVG =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>';
+  const SUN_SVG =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>';
+  const USER_SVG =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
+  const FRIENDS_SVG =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M16.4 5.2a3.4 3.4 0 0 1 0 6.6"/><path d="M18 14.4a6.2 6.2 0 0 1 3.2 5.6"/></svg>';
+  const GEAR_SVG =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.5-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.5l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4z"/></svg>';
+  const LOGOUT_SVG =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>';
+  const BELL_SVG =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
+  const SEARCH_SVG =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+  const CARET_SVG =
+    '<svg class="nav-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+
+  /** 语言切换：游客顶栏和账号菜单共用；i18n.js 看到 #langSwitch 就不会再插一个 */
+  function langSwitchHtml(extraClass = '', innerId = 'langSwitch') {
+    const langs = (window.BBF && Array.isArray(BBF.languages) && BBF.languages.length
+      ? BBF.languages
+      : [{ code: 'zh-CN', label: '简体中文' }]);
+    const current = (window.BBF && BBF.lang && BBF.lang()) || 'zh-CN';
+    const options = langs
+      .map((lang) => `<option value="${BB.esc(lang.code)}"${lang.code === current ? ' selected' : ''}>${BB.esc(lang.label)}</option>`)
+      .join('');
+    return `<label class="lang-switch${extraClass ? ` ${extraClass}` : ''}" title="Language / 语言">
+      <select id="${innerId}" aria-label="Language" data-i18n-skip>${options}</select>
+    </label>`;
   }
 
   /** 顶栏「好友」入口上的未读角标（未读私信 + 待处理申请） */
@@ -502,29 +526,76 @@
     return n > 0 ? `<span class="badge" id="navFriendBadge">${n > 99 ? '99+' : n}</span>` : '';
   }
 
+  function setMenuOpen(open) {
+    const wrap = document.getElementById('navUserWrap');
+    const btn = document.getElementById('navUserBtn');
+    if (!wrap) return;
+    wrap.classList.toggle('open', !!open);
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
   function renderNav(active) {
     const host = document.getElementById('siteNav');
     if (!host) return;
     const me = BB.state.me;
+    // 游客顶栏比登录后少一大截，窄屏时样式上要单独收一收
+    document.body.classList.toggle('is-guest', !me);
     const is = (key) => (active === key ? ' class="active"' : '');
+    const rowActive = (key) => (active === key ? ' active' : '');
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const name = me ? BB.esc(me.display_name || me.username) : '';
+    const roleTag =
+      me && me.role === 'admin'
+        ? '<span class="nav-menu-role">管理员</span>'
+        : me && me.role === 'moderator'
+          ? '<span class="nav-menu-role">次级管理员</span>'
+          : '';
 
-    const actions = me
-      ? `<a class="btn btn-primary" href="/new.html">发帖</a>
-         <a class="nav-points" href="/points.html" title="我的方块：每天签到可以领" aria-label="我的方块">
-           ${CUBE_SVG}<span id="navPointsValue">${BB.num(me.points || 0)}</span>
-         </a>
-         <a class="icon-btn nav-bell" href="/notifications.html" title="站内通知" aria-label="站内通知">
-           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
-           ${BB.state.unread > 0 ? `<span class="badge">${BB.state.unread > 99 ? '99+' : BB.state.unread}</span>` : ''}
-         </a>
-         <a class="nav-user" href="/user.html?id=${me.id}" title="${BB.esc(me.display_name || me.username)}">
-           ${BB.avatar(me, 'avatar-sm')}<span class="nav-username">${BB.esc(me.display_name || me.username)}</span>
-         </a>
-         <button class="icon-btn" id="logoutBtn" title="退出登录" aria-label="退出登录">
-           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
-         </button>`
-      : `<a class="btn btn-ghost" href="/login.html">登录</a>
-         <a class="btn btn-primary" href="/login.html?tab=register">注册</a>`;
+    // 游客：只有登录 / 注册，语言和明暗直接摆在顶栏
+    const guestActions = `${langSwitchHtml()}
+      <button class="icon-btn" id="themeToggle" title="切换深色模式" aria-label="切换深色模式">${dark ? SUN_SVG : MOON_SVG}</button>
+      <a class="btn btn-ghost" href="/login.html">登录</a>
+      <a class="btn btn-primary" href="/login.html?tab=register">注册</a>`;
+
+    // 登录后：顶栏只留发帖、通知和账号菜单，其余收进菜单里
+    const memberActions = me ? `
+      <a class="btn btn-primary nav-new" href="/new.html">发帖</a>
+      <a class="icon-btn nav-bell" href="/notifications.html" title="站内通知" aria-label="站内通知">
+        ${BELL_SVG}${BB.state.unread > 0 ? `<span class="badge">${BB.state.unread > 99 ? '99+' : BB.state.unread}</span>` : ''}
+      </a>
+      <div class="nav-user-wrap" id="navUserWrap">
+        <button type="button" class="nav-user-btn" id="navUserBtn" aria-haspopup="menu" aria-expanded="false" title="菜单" aria-label="菜单">
+          ${BB.avatar(me, 'avatar-sm')}${CARET_SVG}
+        </button>
+        <div class="nav-menu" id="navMenu" role="menu">
+          <div class="nav-menu-head">
+            ${BB.avatar(me, 'avatar-sm')}
+            <span class="nav-menu-name">${name}</span>
+            ${roleTag}
+          </div>
+          <div class="nav-menu-pages" role="none">
+            <a href="/"${is('home')}>首页</a>
+            <a href="/#boards"${is('boards')}>板块</a>
+            <a href="/lobby.html"${is('lobby')}>联机大厅</a>
+          </div>
+          <a class="nav-menu-row${rowActive('user')}" href="/user.html?id=${me.id}" role="menuitem">${USER_SVG}<span>个人主页</span></a>
+          <a class="nav-menu-row" href="/points.html" role="menuitem" title="我的方块：每天签到可以领">
+            ${CUBE_SVG}<span>我的方块</span><span class="menu-extra" id="navPointsValue">${BB.num(me.points || 0)}</span>
+          </a>
+          <a class="nav-menu-row${rowActive('friends')}" href="/friends.html" id="navFriendLink" role="menuitem">${FRIENDS_SVG}<span>好友</span>${friendBadge()}</a>
+          ${BB.isAdmin() ? `<a class="nav-menu-row${rowActive('admin')}" href="/admin.html" role="menuitem">${GEAR_SVG}<span>管理</span></a>` : ''}
+          <div class="nav-menu-sep"></div>
+          <button type="button" class="nav-menu-row nav-menu-toggle" id="themeToggle" role="switch" aria-checked="${dark ? 'true' : 'false'}" aria-label="深色模式">
+            <span class="menu-row-icon">${dark ? SUN_SVG : MOON_SVG}</span><span>深色模式</span>
+            <span class="nav-switch" aria-hidden="true"><i></i></span>
+          </button>
+          <label class="nav-menu-row nav-menu-lang">
+            <span class="menu-row-label">语言</span>${langSwitchHtml('', 'langSwitch')}
+          </label>
+          <div class="nav-menu-sep"></div>
+          <button type="button" class="nav-menu-row" id="logoutBtn" role="menuitem">${LOGOUT_SVG}<span>退出登录</span></button>
+        </div>
+      </div>` : '';
 
     host.innerHTML = `
       <div class="topbar">
@@ -536,22 +607,47 @@
           <nav class="nav-links" aria-label="主导航">
             <a href="/" data-nav="home"${is('home')}>首页</a>
             <a href="/#boards" data-nav="boards"${is('boards')}>板块</a>
-            <a href="/board.html?slug=tutorial-share" data-nav="tutorials"${is('tutorials')}>教程</a>
             <a href="/lobby.html" data-nav="lobby"${is('lobby')}>联机大厅</a>
-            <a href="/search.html" data-nav="search"${is('search')}>搜索</a>
-            <a href="/dev/" data-nav="dev"${is('dev')}>开发者平台</a>
-            ${me ? `<a href="/friends.html" data-nav="friends" id="navFriendLink"${is('friends')}>好友${friendBadge()}</a>` : ''}
-            ${BB.isAdmin() ? `<a href="/admin.html" data-nav="admin"${is('admin')}>管理</a>` : ''}
           </nav>
           <form class="nav-search" id="navSearch" role="search">
             <input type="search" name="q" placeholder="搜索帖子…" aria-label="搜索帖子">
           </form>
+          <a class="icon-btn nav-search-btn" href="/search.html" title="搜索" aria-label="搜索">${SEARCH_SVG}</a>
           <div class="nav-actions">
-            ${themeButton()}
-            ${actions}
+            ${me ? memberActions : guestActions}
           </div>
         </div>
       </div>`;
+
+    const langSelect = document.getElementById('langSwitch');
+    if (langSelect) {
+      langSelect.addEventListener('change', () => {
+        if (window.BBF && BBF.setLang) BBF.setLang(langSelect.value);
+      });
+    }
+
+    const userBtn = document.getElementById('navUserBtn');
+    if (userBtn) {
+      userBtn.addEventListener('click', () => setMenuOpen(!document.getElementById('navUserWrap').classList.contains('open')));
+      const menu = document.getElementById('navMenu');
+      if (menu) {
+        menu.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => setMenuOpen(false)));
+      }
+      // 每次重画都会换新节点，document 级监听只挂一次，事件里再按 id 找当前节点
+      if (!host.dataset.menuBound) {
+        host.dataset.menuBound = '1';
+        document.addEventListener('click', (event) => {
+          const wrap = document.getElementById('navUserWrap');
+          if (!wrap || !wrap.classList.contains('open')) return;
+          if (!wrap.contains(event.target)) setMenuOpen(false);
+        });
+        document.addEventListener('keydown', (event) => {
+          if (event.key !== 'Escape') return;
+          const wrap = document.getElementById('navUserWrap');
+          if (wrap && wrap.classList.contains('open')) setMenuOpen(false);
+        });
+      }
+    }
 
     const themeBtn = document.getElementById('themeToggle');
     if (themeBtn) {
@@ -563,7 +659,14 @@
         } catch {
           /* 隐私模式忽略 */
         }
-        renderNav(active);
+        // 菜单里的开关原地拨动，不重画也不收起菜单；游客顶栏那颗仍然重画
+        if (themeBtn.getAttribute('role') === 'switch') {
+          themeBtn.setAttribute('aria-checked', next === 'dark' ? 'true' : 'false');
+          const icon = themeBtn.querySelector('.menu-row-icon');
+          if (icon) icon.innerHTML = next === 'dark' ? SUN_SVG : MOON_SVG;
+        } else {
+          renderNav(active);
+        }
       });
     }
 
@@ -728,8 +831,9 @@
           <div class="links">
             <a href="https://mcblockbox.top" target="_blank" rel="noopener">官网</a>
             <a href="/search.html">搜索</a>
+            <a href="/dev/">开发者平台</a>
             <a href="/feedback.html">反馈</a>
-            <a href="https://mcblockbox.top/docs.html" target="_blank" rel="noopener">开发文档</a>
+            <a href="https://mcblockbox.top/library/" target="_blank" rel="noopener">文档中心</a>
           </div>
         </div>`;
     }

@@ -1,0 +1,1810 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>插件开发文档 — plugin.json、权限、命令与打包 | 方块图书馆</title>
+<meta name="description" content="方块盒子（BlockBox）插件开发文档：plugin.json 清单字段、权限与命令声明、内嵌 UI 表单、PowerShell 脚本骨架、进度协议、样式定制、AI 工具接入（aiTools）、打包更新与故障排查。">
+<meta name="keywords" content="方块盒子插件,BlockBox插件开发,plugin.json,启动器插件,插件权限,插件UI,插件 aiTools,插件 AI 工具,插件打包,Minecraft启动器插件">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="theme-color" content="#2e7d32">
+<meta name="author" content="方块盒子 BlockBox">
+<link rel="canonical" href="https://mcblockbox.top/library/plugin-dev.html">
+<link rel="icon" href="../assets/img/icon.ico">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="方块盒子 BlockBox">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="方块盒子插件开发文档">
+<meta property="og:description" content="方块盒子（BlockBox）插件开发文档：plugin.json 清单字段、权限与命令声明、内嵌 UI 表单、PowerShell 脚本骨架、进度协议、样式定制、AI 工具接入（aiTools）、打包更新与故障排查。">
+<meta property="og:url" content="https://mcblockbox.top/library/plugin-dev.html">
+<meta property="og:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="方块盒子插件开发文档">
+<meta name="twitter:description" content="方块盒子（BlockBox）插件开发文档：plugin.json 清单字段、权限与命令声明、内嵌 UI 表单、PowerShell 脚本骨架、进度协议、样式定制、AI 工具接入（aiTools）、打包更新与故障排查。">
+<meta name="twitter:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<link rel="stylesheet" href="assets/library.css?v=20261125a">
+<script src="../assets/theme.js?v=20261030"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://mcblockbox.top/library/plugin-dev.html#article",
+  "headline": "方块盒子插件开发文档",
+  "description": "plugin.json 清单字段、权限与命令声明、内嵌 UI 表单、PowerShell 脚本骨架、打包更新与故障排查。",
+  "url": "https://mcblockbox.top/library/plugin-dev.html",
+  "inLanguage": "zh-CN",
+  "isPartOf": {
+    "@id": "https://mcblockbox.top/library/#page"
+  },
+  "about": {
+    "@id": "https://mcblockbox.top/#app"
+  },
+  "publisher": {
+    "@id": "https://mcblockbox.top/#organization"
+  },
+  "breadcrumb": {
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "首页",
+        "item": "https://mcblockbox.top/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "方块图书馆",
+        "item": "https://mcblockbox.top/library/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 3,
+        "name": "插件开发",
+        "item": "https://mcblockbox.top/library/plugin-dev.html"
+      }
+    ]
+  }
+}
+</script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+
+<!-- 插件开发文档：2026-11 从官网 docs.html 迁入方块图书馆，本文件即正文源稿，直接改这里 -->
+<header class="site-head">
+  <div class="nav-inner">
+    <a class="brand" href="../index.html" aria-label="方块盒子官网首页">
+      <img class="brand-logo-light" src="../assets/img/logo.png?v=20261030" alt="方块盒子 BlockBox" width="319" height="111">
+      <img class="brand-logo-dark" src="../assets/img/logo-dark.png?v=20261030" alt="" width="319" height="111" aria-hidden="true">
+    </a>
+    <span class="brand-div" aria-hidden="true"></span>
+    <a class="brand-lib" href="./">方块图书馆 <small>library</small></a>
+
+    <nav class="nav-tabs" aria-label="文档分区">
+      <a href="./">文档首页</a>
+      <a href="guide.html">使用教程</a>
+      <a href="plugin-dev.html" aria-current="page">插件开发</a>
+      <a href="open-api.html">开放平台 API</a>
+      <a href="mcp.html">MCP 接入</a>
+    </nav>
+
+    <div class="nav-actions">
+      <button class="search-btn" type="button" data-search-open aria-label="搜索全部文档">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.6-3.6"></path></svg>
+        <span class="sb-text">搜索文档</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <a class="btn btn-ghost btn-sm" href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛</a>
+      <a class="btn btn-ghost btn-sm" href="../changelog.html">更新日志</a>
+      <a class="btn btn-primary btn-sm" href="../download.html">免费下载</a>
+      <button class="nav-burger nav-toggle" type="button" aria-label="打开文档目录" aria-expanded="false" aria-controls="navDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+  <nav class="nav-drawer" id="navDrawer" aria-label="移动端文档导航">
+    <a href="./">文档首页<span aria-hidden="true">→</span></a>
+    <a href="guide.html">使用教程<span aria-hidden="true">→</span></a>
+    <a href="plugin-dev.html" aria-current="page">插件开发<span aria-hidden="true">→</span></a>
+    <a href="open-api.html">开放平台 API<span aria-hidden="true">→</span></a>
+    <a href="mcp.html">MCP 接入<span aria-hidden="true">→</span></a>
+    <div class="drawer-sep" aria-hidden="true"></div>
+    <a class="ext" href="../download.html">下载方块盒子</a>
+    <a class="ext" href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛 ↗</a>
+  </nav>
+</header>
+
+<div class="doc-shell">
+  <aside class="doc-side" id="sideNav">
+    <div class="side-head">
+      <b>插件开发</b>
+      <button class="side-close" type="button" aria-label="收起目录">×</button>
+    </div>
+    <nav class="side-nav" aria-label="插件开发目录">
+<div class="side-group">
+                            <button class="side-group-btn" aria-expanded="true" type="button">
+                                <span>入门</span>
+                                <span class="caret" aria-hidden="true">▼</span>
+                            </button>
+                            <div class="side-links">
+                                <a href="#intro" class="nav-item active">平台概览</a>
+                                <a href="#plugin-types">插件类型</a>
+                                <a href="#quick-start">快速开始</a>
+                                <a href="#lifecycle">安装与生命周期</a>
+                            </div>
+                        </div>
+                        <div class="side-group">
+                            <button class="side-group-btn" aria-expanded="true" type="button">
+                                <span>插件开发</span>
+                                <span class="caret" aria-hidden="true">▼</span>
+                            </button>
+                            <div class="side-links">
+                                <a href="#plugin-manifest">plugin.json 参考</a>
+                                <a href="#permissions">权限系统</a>
+                                <a href="#commands">命令声明</a>
+                                <a href="#ui-fields">UI 表单字段</a>
+                                <a href="#ui-actions">UI 动作与参数</a>
+                                <a href="#settings">插件设置</a>
+                                <a href="#scripts">脚本编写</a>
+                                <a href="#progress-protocol">进度协议</a>
+                            </div>
+                        </div>
+                        <div class="side-group">
+                            <button class="side-group-btn" aria-expanded="true" type="button">
+                                <span>内置插件</span>
+                                <span class="caret" aria-hidden="true">▼</span>
+                            </button>
+                            <div class="side-links">
+                                <a href="#builtin-plugins">插件总览</a>
+                                <a href="#memory-optimizer">内存优化器</a>
+                                <a href="#disk-cleaner">磁盘清理</a>
+                                <a href="#shutdown-timer">定时关机</a>
+                                <a href="#downloader">多线程下载</a>
+                                <a href="#github-accelerator">GitHub 加速</a>
+                                <a href="#nether-coords">下界坐标转换</a>
+                                <a href="#server-finder">服务器浏览器</a>
+                                <a href="#world-converter">存档互转</a>
+                                <a href="#website-nav">网站导航</a>
+                                <a href="#projection-editor">投影编辑器</a>
+                            </div>
+                        </div>
+                        <div class="side-group">
+                            <button class="side-group-btn" aria-expanded="true" type="button">
+                                <span>高级主题</span>
+                                <span class="caret" aria-hidden="true">▼</span>
+                            </button>
+                            <div class="side-links">
+                                <a href="#native-plugins">原生插件（内置模块）</a>
+                                <a href="#native-sdk">原生插件 SDK</a>
+                                <a href="#ui-styles">界面样式定制</a>
+                                <a href="#more-entries">更多页入口</a>
+                                <a href="#skills">AI 技能（.skill）</a>
+                                <a href="#ai-tools">AI 工具（aiTools）</a>
+                                <a href="#security">安全机制详解</a>
+                                <a href="#api-reference">宿主 API 与脚本约定</a>
+                            </div>
+                        </div>
+                        <div class="side-group">
+                            <button class="side-group-btn" aria-expanded="true" type="button">
+                                <span>工具资源</span>
+                                <span class="caret" aria-hidden="true">▼</span>
+                            </button>
+                            <div class="side-links">
+                                <a href="#packing">插件打包与更新</a>
+                                <a href="#template">项目模板</a>
+                                <a href="#troubleshooting">故障排查</a>
+                                <a href="#glossary">术语表</a>
+                            </div>
+                        </div>
+    </nav>
+    <div class="side-foot">
+      <a href="./">← 返回图书馆首页</a>
+    </div>
+  </aside>
+  <div class="side-scrim" aria-hidden="true"></div>
+
+  <main class="doc-main" id="main">
+    <nav class="crumb" aria-label="面包屑">
+      <a href="./">方块图书馆</a><span class="sep" aria-hidden="true">/</span><span>插件开发</span>
+    </nav>
+
+    <article class="doc">
+      <header class="doc-head">
+        <p class="kicker">第 2 卷 · 开发者</p>
+        <h1>插件开发文档</h1>
+        <p class="lead">一份 <code>plugin.json</code> 加一个 PowerShell 脚本，就能给方块盒子加一个新功能。这一卷把清单字段、权限与命令、内嵌 UI、脚本骨架、打包发布和故障排查按顺序讲完。</p>
+        <p class="doc-meta">
+          <span class="tag-chip dot">面向插件作者</span>
+          <span class="tag-chip">宿主 API 1.0</span>
+          <span class="tag-chip">含内置插件与原生 SDK</span>
+          <span class="tag-chip">含 AI 工具接入</span>
+        </p>
+      </header>
+
+      <div class="doc-body">
+<!-- ========== 入门 ========== -->
+                        <h2 id="intro">插件平台概览</h2>
+                        <p>方块盒子（BlockBox）插件平台是基于 Qt 启动器宿主的扩展系统。插件以 <code>.BlockBox</code> 包分发（本质是 zip 改后缀），包内用 <code>plugin.json</code> 声明元数据、权限、命令与界面，用 PowerShell 脚本或宿主内置原生模块实现业务逻辑。</p>
+
+                        <div class="callout">
+                            <strong>当前宿主 API 版本：</strong><code>1.0</code>（见 <code>PluginManager::hostApiVersion()</code>）。插件可通过 <code>apiVersion</code> / <code>minApiVersion</code> 声明兼容范围。
+                        </div>
+
+                        <h3 id="intro-s1">平台特征</h3>
+                        <ul>
+                            <li><strong>声明式清单</strong>：一份 <code>plugin.json</code> 描述 ID、版本、权限、命令、表单、设置与样式贡献</li>
+                            <li><strong>脚本驱动</strong>：PowerShell（<code>.ps1</code>，UTF-8 BOM）实现逻辑，无需编译即可运行</li>
+                            <li><strong>内嵌 UI</strong>：通过 <code>ui.fields</code> + <code>ui.actions</code> 在插件详情页渲染表单与按钮，输出回显到结果区</li>
+                            <li><strong>安全风控</strong>：权限声明 + 脚本危险模式扫描 + 越权检测 + 导入时信任确认</li>
+                            <li><strong>原生扩展</strong>：<code>kind: "native"</code> 挂载宿主内置模块，或通过 C++ SDK 加载 DLL</li>
+                            <li><strong>样式贡献</strong>：声明 <code>style</code> 后追加到全局 QSS 末尾，停用自动恢复</li>
+                            <li><strong>AI 工具</strong>：用 <code>aiTools</code> 把插件功能交给 AI 助手，模型在工作模式里自主调用（见 <a href="#ai-tools">AI 工具</a>）</li>
+                        </ul>
+
+                        <h3 id="plugin-types">插件类型</h3>
+                        <p>方块盒子目前支持三类扩展形态：</p>
+
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>类型</th>
+                                    <th>声明方式</th>
+                                    <th>实现</th>
+                                    <th>适用场景</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><strong>脚本插件</strong>（默认）</td>
+                                    <td>省略 <code>kind</code> 或 <code>"kind": "script"</code></td>
+                                    <td><code>scripts/*.ps1</code> + <code>commands</code> / <code>ui</code></td>
+                                    <td>系统工具、下载、清理、表单型工具</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>内置原生模块</strong></td>
+                                    <td><code>"kind": "native"</code> + <code>entry: "native://…"</code></td>
+                                    <td>宿主编译界面（如投影编辑器）</td>
+                                    <td>3D 编辑器等需要 Qt/OpenGL 的复杂 UI</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>SDK 原生 DLL</strong></td>
+                                    <td><code>"kind": "native"</code> + <code>nativeLibrary</code></td>
+                                    <td>C++ 继承 <code>IBlockBoxPlugin</code></td>
+                                    <td>需要本机性能/系统 API 的扩展</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <p>另有独立的 <strong>AI 技能</strong>（<code>.skill</code> / <code>SKILL.md</code>），供 AI 助手调用脚本工具，与插件体系并行，见 <a href="#skills">AI 技能</a>。</p>
+                        <p>插件自己也能提供 AI 工具：在清单里写 <code>aiTools</code> 并申请 <code>ai:tool</code> 权限，插件启用期间这些工具就会出现在 AI 助手的工作模式里，见 <a href="#ai-tools">把能力交给 AI 助手</a>。</p>
+
+                        <h3 id="quick-start">快速开始</h3>
+                        <p>推荐路径：启动器「插件 → 制作插件」生成模板，或手工创建如下目录：</p>
+
+                        <pre class="code-block"><code>my_plugin/
+├── plugin.json        # 插件清单（包内必需）
+├── README.md          # 说明（可选）
+├── scripts/
+│   └── main.ps1       # 业务脚本（UTF-8 BOM）
+└── assets/
+    └── icon.png       # 图标（建议 128×128）</code></pre>
+
+                        <p>最小可用清单：</p>
+                        <pre class="code-block"><code>{
+  "id": "my_plugin",
+  "name": "我的插件",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "description": "示例：点击按钮执行脚本",
+  "icon": "assets/icon.png",
+  "apiVersion": "1.0",
+  "category": "工具",
+  "permissions": [],
+  "commands": [
+    {
+      "id": "run",
+      "label": "执行",
+      "kind": "command",
+      "target": "run:scripts/main.ps1",
+      "risk": "low",
+      "riskNote": "仅输出示例文本"
+    }
+  ]
+}</code></pre>
+
+                        <p>对应脚本 <code>scripts/main.ps1</code>：</p>
+                        <pre class="code-block"><code># 保存为 UTF-8 with BOM
+param([switch]$Silent)
+
+Write-Output "BBSTATUS:正在执行…"
+Write-Output "BBPROGRESS:50"
+Write-Output "BBRESULT:你好，来自 my_plugin"
+Write-Output "BBPROGRESS:100"
+Write-Output "BBRESULT:完成"</code></pre>
+
+                        <ol>
+                            <li>将目录压缩为 <code>my_plugin.BlockBox</code>（zip 改后缀）</li>
+                            <li>在方块盒子「插件页」导入，阅读信任确认后添加</li>
+                            <li>点击命令按钮，在结果区查看 <code>BBRESULT</code> 输出</li>
+                        </ol>
+
+                        <h3 id="lifecycle">安装与生命周期</h3>
+                        <p>插件文件存放在<strong>启动器可执行文件同级</strong>的 <code>BlockBox/</code> 目录（不存在时自动创建）。状态（启用/禁用、设置值）持久化在 <code>QSettings("BlockBox","Plugins")</code>。</p>
+
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>阶段</th>
+                                    <th>行为</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>导入</td>
+                                    <td><code>inspectPluginFile</code> 解析包内清单 → 信任确认 → 复制到插件目录 → <code>refresh()</code></td>
+                                </tr>
+                                <tr>
+                                    <td>启用 / 停用</td>
+                                    <td>默认启用；停用后命令入口与样式贡献一并隐藏/移除</td>
+                                </tr>
+                                <tr>
+                                    <td>执行命令 / UI 动作</td>
+                                    <td>解包到 <code>%TEMP%/BlockBox/&lt;id&gt;</code>，按扩展名选择解释器执行</td>
+                                </tr>
+                                <tr>
+                                    <td>更新</td>
+                                    <td>清单 <code>updateUrl</code> 指向新 <code>.BlockBox</code>，异步下载替换本地文件</td>
+                                </tr>
+                                <tr>
+                                    <td>删除</td>
+                                    <td>移除包文件与图标缓存；设置项可一并清除</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <!-- ========== 清单 ========== -->
+                        <h2 id="plugin-manifest">plugin.json 参考</h2>
+                        <p>清单为 UTF-8 JSON。必填字段保证插件可被识别；其余字段均可选，用于商店展示、兼容检查与扩展能力。</p>
+
+                        <h3 id="plugin-manifest-s1">必填字段</h3>
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>字段</th>
+                                    <th>类型</th>
+                                    <th>说明</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><code>id</code></td>
+                                    <td>string</td>
+                                    <td>唯一标识：英文、数字、下划线；用于目录名、设置分区、依赖引用</td>
+                                </tr>
+                                <tr>
+                                    <td><code>name</code></td>
+                                    <td>string</td>
+                                    <td>显示名称</td>
+                                </tr>
+                                <tr>
+                                    <td><code>version</code></td>
+                                    <td>string</td>
+                                    <td>语义化版本，如 <code>1.2.0</code>（更新时会与远端比较）</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h3 id="plugin-manifest-s2">推荐 / 可选字段</h3>
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>字段</th>
+                                    <th>类型</th>
+                                    <th>说明</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><code>author</code> / <code>description</code></td>
+                                    <td>string</td>
+                                    <td>作者与描述（信任确认弹窗会展示）</td>
+                                </tr>
+                                <tr>
+                                    <td><code>icon</code></td>
+                                    <td>string</td>
+                                    <td>包内图标路径，如 <code>assets/icon.png</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>entry</code></td>
+                                    <td>string</td>
+                                    <td>入口：脚本路径、空字符串，或 <code>native://module</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>kind</code></td>
+                                    <td>string</td>
+                                    <td><code>script</code>（默认）/ <code>native</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>nativeLibrary</code></td>
+                                    <td>string</td>
+                                    <td>SDK 原生插件 DLL 相对路径，如 <code>build/sdk_demo.dll</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>apiVersion</code> / <code>minApiVersion</code></td>
+                                    <td>string</td>
+                                    <td>适配 / 最低宿主 API 版本；当前宿主为 <code>1.0</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>homepage</code> / <code>license</code></td>
+                                    <td>string</td>
+                                    <td>主页与许可证（如 <code>MIT</code>）</td>
+                                </tr>
+                                <tr>
+                                    <td><code>tags</code> / <code>category</code></td>
+                                    <td>array / string</td>
+                                    <td>标签与分类（工具 / 美化 / 功能 / 其他）</td>
+                                </tr>
+                                <tr>
+                                    <td><code>updateUrl</code></td>
+                                    <td>string</td>
+                                    <td>指向新版本 <code>.BlockBox</code> 的下载地址</td>
+                                </tr>
+                                <tr>
+                                    <td><code>dependencies</code></td>
+                                    <td>array</td>
+                                    <td>依赖插件 ID，可带版本要求：<code>"other@&gt;=1.2"</code>；依赖须已安装且启用</td>
+                                </tr>
+                                <tr>
+                                    <td><code>permissions</code></td>
+                                    <td>array</td>
+                                    <td>能力权限 token 列表，见 <a href="#permissions">权限系统</a></td>
+                                </tr>
+                                <tr>
+                                    <td><code>settings</code></td>
+                                    <td>array</td>
+                                    <td>设置项定义，宿主生成「插件设置」表单</td>
+                                </tr>
+                                <tr>
+                                    <td><code>commands</code></td>
+                                    <td>array</td>
+                                    <td>命令/动作列表，见 <a href="#commands">命令声明</a></td>
+                                </tr>
+                                <tr>
+                                    <td><code>ui</code></td>
+                                    <td>object</td>
+                                    <td><code>{ fields, actions, style?, moreEntries? }</code> 内嵌表单与按钮</td>
+                                </tr>
+                                <tr>
+                                    <td><code>ui.moreEntries</code></td>
+                                    <td>array</td>
+                                    <td>在「更多」页添加插件入口；需同时声明 <code>ui:page</code>，见 <a href="#more-entries">更多页入口</a></td>
+                                </tr>
+                                <tr>
+                                    <td><code>style</code></td>
+                                    <td>string | object</td>
+                                    <td>启动器 QSS 贡献；需同时声明 <code>ui:style</code>，见 <a href="#ui-styles">界面样式定制</a></td>
+                                </tr>
+                                <tr>
+                                    <td><code>aiTools</code></td>
+                                    <td>array</td>
+                                    <td>提供给 AI 助手的工具定义；需同时声明 <code>ai:tool</code>，见 <a href="#ai-tools">AI 工具</a></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h3 id="plugin-manifest-s3">完整示例（节选）</h3>
+                        <pre class="code-block"><code>{
+  "id": "multi_thread_downloader",
+  "name": "多线程下载",
+  "version": "1.0.1",
+  "author": "BlockBox Team",
+  "description": "多线程分片加速下载直链文件",
+  "icon": "assets/icon.png",
+  "entry": "scripts/multi_download.ps1",
+  "apiVersion": "1.0",
+  "minApiVersion": "1.0",
+  "license": "MIT",
+  "category": "工具",
+  "tags": ["工具", "下载", "加速"],
+  "permissions": ["network"],
+  "settings": [
+    { "key": "defaultThreads", "label": "默认线程数", "type": "number", "default": "8" }
+  ],
+  "commands": [
+    {
+      "id": "run",
+      "label": "新建下载任务",
+      "kind": "command",
+      "target": "run:scripts/multi_download.ps1"
+    }
+  ],
+  "ui": {
+    "fields": [
+      {
+        "key": "url",
+        "label": "下载链接",
+        "type": "text",
+        "required": true,
+        "placeholder": "http(s)://直链文件地址"
+      },
+      { "key": "savePath", "label": "保存位置", "type": "path" },
+      { "key": "threads", "label": "线程数", "type": "number", "default": "8" }
+    ],
+    "actions": [
+      {
+        "id": "run",
+        "label": "开始下载",
+        "script": "scripts/multi_download.ps1",
+        "args": {
+          "Silent": "true",
+          "Url": "url",
+          "SavePath": "savePath",
+          "Threads": "threads"
+        }
+      }
+    ]
+  }
+}</code></pre>
+
+                        <!-- ========== 权限 ========== -->
+                        <h2 id="permissions">权限系统</h2>
+                        <p>插件在清单顶层通过 <code>permissions</code> 声明所需能力。宿主在<strong>导入信任确认</strong>时展示权限列表与风险说明，并结合脚本扫描做综合风控。</p>
+
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>权限 Token</th>
+                                    <th>含义</th>
+                                    <th>最低风险</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><code>file:read</code></td>
+                                    <td>读取方块盒子（启动器）目录文件</td>
+                                    <td>低</td>
+                                </tr>
+                                <tr>
+                                    <td><code>file:write</code></td>
+                                    <td>修改方块盒子文件/代码（config.ini、资源等）</td>
+                                    <td>中</td>
+                                </tr>
+                                <tr>
+                                    <td><code>registry</code></td>
+                                    <td>读写 Windows 注册表</td>
+                                    <td>中</td>
+                                </tr>
+                                <tr>
+                                    <td><code>network</code></td>
+                                    <td>访问网络</td>
+                                    <td>低</td>
+                                </tr>
+                                <tr>
+                                    <td><code>admin</code></td>
+                                    <td>请求管理员权限（UAC 提权）</td>
+                                    <td>高</td>
+                                </tr>
+                                <tr>
+                                    <td><code>system</code></td>
+                                    <td>系统级操作（服务、关机、格式化等）</td>
+                                    <td>高</td>
+                                </tr>
+                                <tr>
+                                    <td><code>ui:style</code></td>
+                                    <td>修改启动器界面样式（仅外观）</td>
+                                    <td>低</td>
+                                </tr>
+                                <tr>
+                                    <td><code>ui:page</code></td>
+                                    <td>在「更多」页添加插件自己的页面入口（<code>ui.moreEntries</code>）</td>
+                                    <td>低</td>
+                                </tr>
+                                <tr>
+                                    <td><code>ai:tool</code></td>
+                                    <td>让 AI 助手调用插件提供的工具（<code>aiTools</code>）</td>
+                                    <td>中</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h3 id="permissions-s1">声明示例</h3>
+                        <pre class="code-block"><code>{
+  "id": "my_modifier",
+  "name": "修改方块盒子",
+  "permissions": ["file:read", "file:write", "registry"]
+}</code></pre>
+
+                        <div class="callout callout-warning">
+                            <strong>最佳实践：</strong>只声明真正需要的权限。未声明却执行敏感操作会触发<strong>越权检测</strong>，综合风险自动升为「高」，用户必须勾选「我已了解风险」才能继续。
+                        </div>
+
+                        <!-- ========== 命令 ========== -->
+                        <h2 id="commands">命令声明</h2>
+                        <p><code>commands[]</code> 在插件详情页渲染为按钮行。<code>kind</code> 决定点击后的行为：</p>
+
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>kind</th>
+                                    <th>target / 行为</th>
+                                    <th>说明</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><code>command</code></td>
+                                    <td><code>run:scripts/xxx.ps1</code></td>
+                                    <td>解包后执行包内脚本（按扩展名选解释器）</td>
+                                </tr>
+                                <tr>
+                                    <td><code>command</code></td>
+                                    <td>无 <code>run:</code> 前缀</td>
+                                    <td>交给系统 shell 执行</td>
+                                </tr>
+                                <tr>
+                                    <td><code>script</code></td>
+                                    <td>包内脚本路径</td>
+                                    <td>以系统默认方式打开该脚本（查看/编辑）</td>
+                                </tr>
+                                <tr>
+                                    <td><code>url</code></td>
+                                    <td>完整 URL</td>
+                                    <td>用系统浏览器打开链接</td>
+                                </tr>
+                                <tr>
+                                    <td><code>label</code></td>
+                                    <td>标题文本（用 <code>label</code> 字段）</td>
+                                    <td>分类标题，独占一行，不执行动作</td>
+                                </tr>
+                                <tr>
+                                    <td><code>native</code></td>
+                                    <td><code>native://…</code></td>
+                                    <td>原生插件动作，由宿主界面处理</td>
+                                </tr>
+                                <tr>
+                                    <td><code>server-list</code></td>
+                                    <td><code>data/servers.json</code></td>
+                                    <td>内嵌服务器列表（延迟检测、一键加入）</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h3 id="commands-s1">字段说明</h3>
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>字段</th>
+                                    <th>必填</th>
+                                    <th>说明</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td><code>id</code></td><td>是</td><td>命令唯一标识</td></tr>
+                                <tr><td><code>label</code></td><td>是</td><td>按钮/标题显示文本</td></tr>
+                                <tr><td><code>kind</code></td><td>是</td><td>见上表</td></tr>
+                                <tr><td><code>target</code></td><td>视 kind</td><td>脚本路径 / URL / 标题等</td></tr>
+                                <tr><td><code>risk</code></td><td>否</td><td><code>low</code> / <code>medium</code> / <code>high</code>，默认 <code>medium</code></td></tr>
+                                <tr><td><code>riskNote</code></td><td>否</td><td>风险说明，展示在信任确认中</td></tr>
+                            </tbody>
+                        </table>
+
+                        <h3 id="commands-s2">示例：分组命令 + 风险分级</h3>
+                        <pre class="code-block"><code>{
+  "commands": [
+    {
+      "id": "lbl_system",
+      "label": "🧹 系统垃圾清理",
+      "kind": "label",
+      "target": ""
+    },
+    {
+      "id": "sys_quick",
+      "label": "快速清理（推荐）",
+      "kind": "command",
+      "target": "run:scripts/sys_quick.ps1",
+      "risk": "medium",
+      "riskNote": "清理临时文件、预读取缓存、回收站（安全可恢复）"
+    },
+    {
+      "id": "sys_deep",
+      "label": "深度清理",
+      "kind": "command",
+      "target": "run:scripts/sys_deep.ps1",
+      "risk": "high",
+      "riskNote": "额外清理 Windows 更新缓存、系统日志、缩略图缓存"
+    },
+    {
+      "id": "open_docs",
+      "label": "查看文档",
+      "kind": "url",
+      "target": "https://example.com/docs"
+    }
+  ]
+}</code></pre>
+
+                        <!-- ========== UI 字段 ========== -->
+                        <h2 id="ui-fields">UI 表单字段</h2>
+                        <p>声明 <code>ui.fields[]</code> 后，宿主在插件详情卡片下方渲染表单，不再弹出独立 PowerShell 窗口。</p>
+
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>type</th>
+                                    <th>控件</th>
+                                    <th>说明</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td><code>text</code></td><td>单行输入</td><td>默认类型</td></tr>
+                                <tr><td><code>path</code></td><td>路径输入 + 浏览</td><td>打开文件/目录选择对话框</td></tr>
+                                <tr><td><code>number</code></td><td>数字输入</td><td>可配合 min/max 类约束在脚本侧校验</td></tr>
+                                <tr><td><code>bool</code></td><td>复选框</td><td>值映射为 <code>true</code> / <code>false</code></td></tr>
+                                <tr><td><code>select</code></td><td>下拉框</td><td><code>options</code> 为候选项</td></tr>
+                                <tr><td><code>time</code></td><td>时间输入</td><td>如 <code>22:30</code>（部分插件已使用）</td></tr>
+                                <tr><td><code>color</code></td><td>颜色选择</td><td>设置项类型中亦支持</td></tr>
+                            </tbody>
+                        </table>
+
+                        <h3 id="ui-fields-s1">字段属性</h3>
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>属性</th>
+                                    <th>说明</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td><code>key</code></td><td>字段键名，供 <code>ui.actions.args</code> 引用</td></tr>
+                                <tr><td><code>label</code></td><td>显示名称</td></tr>
+                                <tr><td><code>type</code></td><td>控件类型，缺省 <code>text</code></td></tr>
+                                <tr><td><code>default</code></td><td>默认值</td></tr>
+                                <tr><td><code>placeholder</code></td><td>占位提示</td></tr>
+                                <tr><td><code>required</code></td><td>为 <code>true</code> 时，执行前校验非空</td></tr>
+                                <tr><td><code>options</code></td><td><code>select</code> 选项；支持两种写法（见下）</td></tr>
+                            </tbody>
+                        </table>
+
+                        <p><code>options</code> 写法：</p>
+                        <pre class="code-block"><code>// 写法 A：纯字符串数组（显示值即提交值）
+"options": ["查看", "放置", "破坏", "填充"]
+
+// 写法 B：value|label（提交 value，界面显示 label）
+"options": [
+  "overworld_to_nether|主世界 → 下界（X、Z ÷ 8）",
+  "nether_to_overworld|下界 → 主世界（X、Z × 8）"
+]</code></pre>
+
+                        <!-- ========== UI 动作 ========== -->
+                        <h2 id="ui-actions">UI 动作与参数映射</h2>
+                        <p><code>ui.actions[]</code> 渲染为按钮。点击后宿主：</p>
+                        <ol>
+                            <li>校验 <code>required</code> 字段</li>
+                            <li>按 <code>args</code> 组装命令行参数</li>
+                            <li>解包插件并执行 <code>script</code> 指定的脚本</li>
+                            <li>捕获 stdout/stderr 显示在结果区</li>
+                        </ol>
+
+                        <h3 id="ui-actions-s1">动作字段</h3>
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>字段</th>
+                                    <th>说明</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td><code>id</code> / <code>label</code></td><td>标识与按钮文字</td></tr>
+                                <tr><td><code>script</code></td><td>包内相对路径，如 <code>scripts/main.ps1</code></td></tr>
+                                <tr><td><code>args</code></td><td>映射对象：PowerShell 参数名 → 字段 key 或字面量</td></tr>
+                                <tr><td><code>risk</code> / <code>riskNote</code></td><td>与命令相同的可选风险声明</td></tr>
+                            </tbody>
+                        </table>
+
+                        <h3 id="ui-actions-s2">参数组装规则</h3>
+                        <p>宿主按 <code>args</code> 生成 PowerShell 命令行：</p>
+                        <ul>
+                            <li>字面值 <code>"true"</code> → 开关 <code>-Name</code></li>
+                            <li>字面值 <code>"false"</code> → <code>-Name:$false</code></li>
+                            <li>其他值：先取对应字段当前值，再生成 <code>-Name value</code></li>
+                        </ul>
+
+                        <pre class="code-block"><code>// 清单
+"args": {
+  "Silent": "true",
+  "Action": "action",
+  "Hours": "hours",
+  "Deep": "deep"
+}
+
+// 用户选择 action=shutdown, hours=1, deep=false 时，等价执行：
+// powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden ^
+//   -File scripts\shutdown_timer.ps1 -Silent -Action shutdown -Hours 1 -Deep:$false</code></pre>
+
+                        <p>脚本侧对应声明：</p>
+                        <pre class="code-block"><code>param(
+    [switch]$Silent,
+    [string]$Action = '',
+    [int]$Hours = 0,
+    [switch]$Deep
+)</code></pre>
+
+                        <div class="callout">
+                            <strong>约定：</strong>内嵌 UI 动作请始终接受 <code>-Silent</code>，静默模式下用 <code>Write-Output</code> 输出协议行/结果，不要弹 WinForms 窗口，否则与宿主结果区体验冲突。
+                        </div>
+
+                        <!-- ========== 设置 ========== -->
+                        <h2 id="settings">插件设置</h2>
+                        <p><code>settings[]</code> 与 <code>ui.fields</code> 不同：设置是<strong>持久化偏好</strong>，由「插件设置」对话框编辑，保存在 <code>QSettings</code> 的 <code>&lt;pluginId&gt;/&lt;key&gt;</code> 下；UI 字段是<strong>单次表单输入</strong>。</p>
+
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>属性</th>
+                                    <th>说明</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td><code>key</code></td><td>设置键名</td></tr>
+                                <tr><td><code>label</code></td><td>设置界面显示名</td></tr>
+                                <tr><td><code>type</code></td><td><code>text</code> / <code>bool</code> / <code>number</code> / <code>select</code> / <code>color</code> / <code>time</code></td></tr>
+                                <tr><td><code>default</code></td><td>未保存时的默认值</td></tr>
+                                <tr><td><code>options</code></td><td><code>select</code> 候选项</td></tr>
+                            </tbody>
+                        </table>
+
+                        <pre class="code-block"><code>{
+  "settings": [
+    { "key": "defaultProjection", "label": "默认投影文件", "type": "text", "default": "" },
+    { "key": "showAir", "label": "默认显示空气方块", "type": "bool", "default": "false" },
+    {
+      "key": "defaultTool",
+      "label": "默认工具",
+      "type": "select",
+      "default": "查看",
+      "options": ["查看", "放置", "破坏", "填充"]
+    }
+  ]
+}</code></pre>
+
+                        <p>脚本若需读取设置，可在开发阶段通过约定路径或由 UI 动作把设置值映射进 <code>args</code>；宿主 C++ 侧使用 <code>PluginManager::pluginSetting()</code> / <code>setPluginSetting()</code>。</p>
+
+                        <!-- ========== 脚本 ========== -->
+                        <h2 id="scripts">脚本编写指南</h2>
+                        <h3 id="scripts-s1">编码与启动方式</h3>
+                        <ul>
+                            <li>PowerShell 脚本使用 <strong>UTF-8 with BOM</strong> 编码（避免中文乱码）</li>
+                            <li>宿主启动参数固定为：<br>
+                                <code>powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File &lt;script&gt; …</code></li>
+                            <li>按扩展名选择解释器：<code>.ps1</code> → PowerShell；<code>.bat</code>/<code>.cmd</code> → cmd</li>
+                            <li>包内路径相对于 <code>plugin.json</code> 所在根目录</li>
+                        </ul>
+
+                        <h3 id="scripts-s2">推荐脚本骨架</h3>
+                        <pre class="code-block"><code># ============================================================
+# 示例工具 - BlockBox 插件脚本
+# 静默: powershell -NoProfile -ExecutionPolicy Bypass -File main.ps1 -Silent -Name value
+# ============================================================
+param(
+    [switch]$Silent,
+    [string]$Name = '',
+    [switch]$Deep
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Write-BbProgress([int]$Percent) {
+    if ($Percent -lt 0) { $Percent = 0 }
+    if ($Percent -gt 100) { $Percent = 100 }
+    Write-Output "BBPROGRESS:$Percent"
+}
+function Write-BbStatus([string]$Text) {
+    Write-Output "BBSTATUS:$Text"
+}
+function Write-BbResult([string]$Text) {
+    Write-Output "BBRESULT:$Text"
+}
+
+try {
+    Write-BbStatus "开始执行…"
+    Write-BbProgress 10
+
+    # —— 业务逻辑 ——
+    Write-BbResult "处理参数 Name=$Name Deep=$Deep"
+
+    Write-BbProgress 100
+    Write-BbResult "完成"
+    exit 0
+}
+catch {
+    Write-BbResult "错误: $($_.Exception.Message)"
+    exit 1
+}</code></pre>
+
+                        <h3 id="scripts-s3">交互模式与静默模式</h3>
+                        <p>内置工具普遍支持两种模式：无 <code>-Silent</code> 时可弹自研窗体做交互；有 <code>-Silent</code> 时只输出到 stdout，供宿主捕获。</p>
+                        <pre class="code-block"><code># 交互
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\clean_system.ps1
+
+# 静默（宿主 UI 动作常用）
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\scan_large.ps1 `
+  -Silent -Path "D:\" -MinSizeMB 200</code></pre>
+
+                        <h3 id="progress-protocol">进度协议（PluginRunnerDialog）</h3>
+                        <p>当脚本在<strong>命令执行进度对话框</strong>中运行时，可用以下协议行驱动 UI：</p>
+
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>协议行</th>
+                                    <th>效果</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><code>BBPROGRESS:&lt;0-100&gt;</code></td>
+                                    <td>更新进度条（超出范围会被钳制到 0–100）</td>
+                                </tr>
+                                <tr>
+                                    <td><code>BBSTATUS:&lt;text&gt;</code></td>
+                                    <td>更新状态标签文案</td>
+                                </tr>
+                                <tr>
+                                    <td><code>BBRESULT:&lt;text&gt;</code></td>
+                                    <td>向结果/日志区追加一行</td>
+                                </tr>
+                                <tr>
+                                    <td>其他普通行</td>
+                                    <td>原样追加到详细日志</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <pre class="code-block"><code>Write-Output "BBSTATUS:正在清理临时文件"
+Write-Output "BBPROGRESS:40"
+Write-Output "BBRESULT:已删除 128 个文件"
+Write-Output "BBPROGRESS:100"
+Write-Output "BBRESULT:清理完成"</code></pre>
+
+                        <p>内嵌 UI 结果区会直接显示 stdout/stderr 全文；进度对话框会解析上述协议行。两者可同时兼容：始终用 <code>Write-Output</code> 输出协议行即可。</p>
+
+                        <!-- ========== 内置插件 ========== -->
+                        <h2 id="builtin-plugins">内置插件总览</h2>
+                        <p>以下插件源码位于仓库 <code>插件/</code> 目录，可作为参考实现直接阅读或二次打包。</p>
+
+                        <table class="doc-table">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>名称</th>
+                                    <th>类型</th>
+                                    <th>要点</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td><code>memory_optimizer</code></td><td>内存优化</td><td>脚本</td><td>EmptyWorkingSet + DNS 刷新，支持深度多轮</td></tr>
+                                <tr><td><code>disk_cleaner</code></td><td>磁盘清理</td><td>脚本</td><td>系统垃圾 / 浏览器缓存 / 大文件 / 重复文件四专项</td></tr>
+                                <tr><td><code>shutdown_timer</code></td><td>定时关机</td><td>脚本</td><td>倒计时或指定时间，可关机/重启/取消</td></tr>
+                                <tr><td><code>multi_thread_downloader</code></td><td>多线程下载</td><td>脚本</td><td>Range 探测 + 分片并行 + 断点能力降级</td></tr>
+                                <tr><td><code>github_accelerator</code></td><td>GitHub 加速</td><td>脚本</td><td>改 hosts + 刷新 DNS，可一键移除</td></tr>
+                                <tr><td><code>nether_coords</code></td><td>下界坐标转换</td><td>脚本</td><td>主世界/下界 8:1 换算，纯表单无弹窗</td></tr>
+                                <tr><td><code>server_finder</code></td><td>服务器浏览器</td><td>数据</td><td><code>server-list</code> 内嵌列表 + 延迟检测</td></tr>
+                                <tr><td><code>website_nav</code></td><td>网站导航</td><td>数据</td><td>大量 <code>url</code> 命令分类平铺</td></tr>
+                                <tr><td><code>world_converter</code></td><td>存档互转</td><td>脚本</td><td>Java ↔ 基岩（Chunker），需 <code>file:read/write</code></td></tr>
+                                <tr><td><code>style_demo</code></td><td>样式演示</td><td>样式</td><td>演示 <code>style</code> + <code>ui:style</code></td></tr>
+                                <tr><td><code>projection_editor</code></td><td>投影方块编辑器</td><td>原生</td><td>3D 编辑 .litematic，宿主内置界面</td></tr>
+                                <tr><td><code>sdk_demo</code> / <code>syntax_parser</code></td><td>SDK / 语法解析示例</td><td>SDK 原生</td><td>DLL + <code>IBlockBoxPlugin</code></td></tr>
+                            </tbody>
+                        </table>
+
+                        <h3 id="memory-optimizer">内存优化器 <span class="badge">memory_optimizer</span></h3>
+                        <p>遍历进程调用 <code>EmptyWorkingSet</code> 释放工作集，对比优化前后可用内存；可选深度模式多轮清理，并刷新 DNS 缓存。</p>
+                        <pre class="code-block"><code># UI 字段
+"deep": bool  # 深度优化
+
+# 映射到脚本
+param([switch]$Silent, [switch]$Deep)</code></pre>
+                        <ul>
+                            <li>权限：无特殊敏感权限（进程工作集操作）</li>
+                            <li>参考：<code>插件/memory_optimizer/scripts/optimize.ps1</code></li>
+                        </ul>
+
+                        <h3 id="disk-cleaner">磁盘清理 <span class="badge">disk_cleaner</span></h3>
+                        <p>四类专项，命令区用 <code>label</code> 分组：</p>
+                        <table class="doc-table">
+                            <thead>
+                                <tr><th>专项</th><th>脚本</th><th>风险</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>系统垃圾快速/深度清理</td><td><code>sys_quick.ps1</code> / <code>sys_deep.ps1</code></td><td>中 / 高</td></tr>
+                                <tr><td>浏览器缓存（Edge/Chrome/Firefox）</td><td><code>clean_browser.ps1</code></td><td>低</td></tr>
+                                <tr><td>大文件扫描（C/D 盘）</td><td><code>scan_large_*.ps1</code></td><td>低（只读）</td></tr>
+                                <tr><td>重复文件检测（SHA256）</td><td><code>find_dup_*.ps1</code></td><td>低（只读）</td></tr>
+                            </tbody>
+                        </table>
+                        <ul>
+                            <li>权限声明：<code>["system"]</code>（高风险，导入需勾选确认）</li>
+                            <li>扫描类操作<strong>不会删除文件</strong>，可在 <code>riskNote</code> 中写明以降低用户顾虑</li>
+                        </ul>
+
+                        <h3 id="shutdown-timer">定时关机 <span class="badge">shutdown_timer</span></h3>
+                        <p>表单驱动：操作类型（关机/重启/取消、倒计时或指定时间）、时长、执行时间。</p>
+                        <pre class="code-block"><code>"fields": [
+  { "key": "action", "type": "select", "options": [
+      "shutdown|多久后关机",
+      "restart|多久后重启",
+      "shutdownAt|指定时间关机",
+      "restartAt|指定时间重启",
+      "cancel|取消定时任务"
+  ]},
+  { "key": "hours", "type": "number" },
+  { "key": "minutes", "type": "number" },
+  { "key": "atTime", "type": "time", "default": "22:30" }
+]</code></pre>
+
+                        <h3 id="downloader">多线程下载 <span class="badge">multi_thread_downloader</span></h3>
+                        <ul>
+                            <li>HEAD + Range 探测是否支持断点/分片；不支持则降级单线程</li>
+                            <li>表单：<code>url</code>（必填）、<code>savePath</code>、<code>threads</code></li>
+                            <li>设置项 <code>defaultThreads</code> 可作为默认线程数</li>
+                            <li>权限建议：<code>["network"]</code></li>
+                            <li>注意：网盘分享链不是直链，需用户自行获取真实下载地址</li>
+                        </ul>
+
+                        <h3 id="github-accelerator">GitHub 加速 <span class="badge">github_accelerator</span></h3>
+                        <p>修改本地 hosts 添加 GitHub 域名映射，并刷新 DNS；提供「启用加速 / 移除加速」两个 UI 动作（共用同一脚本，用 <code>Remove</code> 参数区分）。</p>
+                        <pre class="code-block"><code>"actions": [
+  { "id": "enable",  "label": "启用加速", "script": "scripts/github_accelerate.ps1",
+    "args": { "Silent": "true" } },
+  { "id": "disable", "label": "移除加速", "script": "scripts/github_accelerate.ps1",
+    "args": { "Silent": "true", "Remove": "true" } }
+]</code></pre>
+                        <ul>
+                            <li>hosts 修改属敏感操作，导入时可能升为高风险；建议声明 <code>file:write</code> 或 <code>system</code> 并在 <code>riskNote</code> 说明可回滚</li>
+                        </ul>
+
+                        <h3 id="nether-coords">下界坐标转换 <span class="badge">nether_coords</span></h3>
+                        <p>纯表单工具：选择方向，填 X/Y/Z，点击「转换坐标」在结果区显示。适合学习 <code>select</code> 的 <code>value|label</code> 写法与只读计算类插件（无破坏性操作，<code>risk: "low"</code>）。</p>
+
+                        <h3 id="server-finder">服务器浏览器 <span class="badge">server_finder</span></h3>
+                        <pre class="code-block"><code>{
+  "permissions": ["network"],
+  "commands": [
+    {
+      "id": "server_list",
+      "label": "服务器列表",
+      "kind": "server-list",
+      "target": "data/servers.json",
+      "risk": "low",
+      "riskNote": "访问网络检测服务器状态；加入服务器时使用当前实例启动游戏。"
+    }
+  ]
+}</code></pre>
+                        <p>包内需提供 <code>data/servers.json</code>；宿主并发检测延迟与在线人数，并支持「加入」启动当前实例。</p>
+
+                        <h3 id="website-nav">网站导航 <span class="badge">website_nav</span></h3>
+                        <p>大量 <code>kind: "url"</code> 命令，配合 <code>label</code> 分类标题平铺展示，点击用系统默认浏览器打开。权限：<code>["network"]</code>（或按需省略，若宿主仅外开浏览器）。</p>
+
+                        <h3 id="world-converter">存档互转 <span class="badge">world_converter</span></h3>
+                        <ul>
+                            <li>基于 HiveGamesOSS/Chunker（MIT）；Java ↔ 基岩双向</li>
+                            <li>权限：<code>["file:read", "file:write"]</code></li>
+                            <li>命令与动作均建议 <code>risk: "medium"</code> + 提醒用户<strong>先备份存档</strong></li>
+                            <li>UI 含路径选择、版本 select、多项 bool/开关，是复杂表单的完整范例</li>
+                        </ul>
+
+                        <h3 id="projection-editor">投影方块编辑器 <span class="badge">projection_editor</span> <span class="badge badge-native">native</span></h3>
+                        <pre class="code-block"><code>{
+  "id": "projection_editor",
+  "kind": "native",
+  "entry": "native://projection_editor",
+  "settings": [
+    { "key": "defaultProjection", "type": "text", "label": "默认投影文件" },
+    { "key": "showAir", "type": "bool", "label": "默认显示空气方块" },
+    { "key": "useTextures", "type": "bool", "label": "启用实例材质" },
+    { "key": "sourceInstance", "type": "text", "label": "材质来源实例目录" },
+    { "key": "useShapes", "type": "bool", "label": "真实形状渲染（活板门等）" }
+  ],
+  "commands": [
+    {
+      "id": "select_projection",
+      "label": "选择投影并编辑…",
+      "kind": "native",
+      "target": "native://select_projection"
+    }
+  ]
+}</code></pre>
+                        <ul>
+                            <li>宿主提供 <code>SchematicDocument</code> 读写核心；界面在 <code>ProjectionBlockEditorDialog</code> + <code>VoxelViewWidget</code></li>
+                            <li>停用插件后，投影管理页「编辑投影方块」入口自动隐藏</li>
+                        </ul>
+
+                        <!-- ========== 高级 ========== -->
+                        <h2 id="native-plugins">原生插件开发（内置模块）</h2>
+                        <p>当功能必须以 Qt 控件形式嵌入启动器时，使用 <code>kind: "native"</code> 并将 <code>entry</code> 指到宿主已注册的模块：</p>
+                        <pre class="code-block"><code>{
+  "id": "my_native",
+  "name": "我的原生插件",
+  "kind": "native",
+  "entry": "native://module_name",
+  "apiVersion": "1.0"
+}</code></pre>
+                        <ul>
+                            <li>宿主按 <code>id</code> / <code>entry</code> 映射到内置功能</li>
+                            <li>仍遵循启停生命周期与信任导入流程</li>
+                            <li>通用能力（文件读写、文档模型）放宿主核心；插件专有交互放插件侧</li>
+                        </ul>
+
+                        <h2 id="native-sdk">原生插件 SDK（C++ DLL）</h2>
+                        <p>头文件位于启动器源码 <code>sdk/</code>：<code>BlockBoxPlugin.h</code>、<code>BlockBoxHostAPI.h</code>、<code>BlockBoxTypes.h</code>。</p>
+
+                        <h3 id="native-sdk-s1">必须导出的符号</h3>
+                        <pre class="code-block"><code>#include "BlockBoxPlugin.h"
+
+class MyPlugin : public IBlockBoxPlugin {
+public:
+    const char* name() const override { return "My Plugin"; }
+    const char* version() const override { return "1.0.0"; }
+    const char* author() const override { return "Me"; }
+    const char* description() const override { return "示例"; }
+
+    bool initialize(IBlockBoxHostAPI* host) override {
+        // 保存 host，注册命令、读设置、连日志
+        return true;
+    }
+    void shutdown() override { /* 释放资源 */ }
+
+    int commandCount() const override { return 1; }
+    PluginCommandInfo command(int index) const override { /* … */ }
+    bool executeCommand(const char* cmdId, const char** args, int argCount) override {
+        // 处理命令
+        return true;
+    }
+};
+
+extern "C" {
+    BB_PLUGIN_EXPORT IBlockBoxPlugin* createBlockBoxPlugin() {
+        return new MyPlugin();
+    }
+    BB_PLUGIN_EXPORT void destroyBlockBoxPlugin(IBlockBoxPlugin* p) {
+        delete p;
+    }
+}</code></pre>
+
+                        <h3 id="native-sdk-s2">清单挂载</h3>
+                        <pre class="code-block"><code>{
+  "id": "sdk_demo",
+  "kind": "native",
+  "entry": "native://sdk_demo",
+  "nativeLibrary": "build/sdk_demo.dll",
+  "permissions": ["file:read"],
+  "settings": [ /* … */ ],
+  "commands": [
+    { "id": "show_info", "label": "查看系统信息", "kind": "native", "risk": "low" }
+  ]
+}</code></pre>
+
+                        <h3 id="native-sdk-s3">宿主服务（IBlockBoxHostAPI）</h3>
+                        <table class="doc-table">
+                            <thead>
+                                <tr><th>服务</th><th>能力</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td><code>ISettingsService</code></td><td>读写插件设置（持久化）</td></tr>
+                                <tr><td><code>ILogService</code></td><td>写入启动器日志</td></tr>
+                                <tr><td><code>IUIService</code></td><td>添加操作按钮、通知、状态栏消息</td></tr>
+                                <tr><td><code>IDownloadService</code></td><td>复用宿主下载引擎，支持取消</td></tr>
+                                <tr><td><code>IPluginService</code></td><td>查询其他插件信息</td></tr>
+                                <tr><td><code>ICoreService</code></td><td>启动游戏、获取实例路径等核心能力</td></tr>
+                            </tbody>
+                        </table>
+
+                        <h2 id="ui-styles">界面样式定制</h2>
+                        <p>清单顶层声明 <code>style</code>，并请求权限 <code>ui:style</code>。启用时样式追加到全局 QSS <strong>末尾</strong>（可覆盖内置主题）；停用/删除后自动恢复。</p>
+
+                        <h3 id="ui-styles-s1">两种写法</h3>
+                        <pre class="code-block"><code>// 1) 内联字符串
+{
+  "id": "my_skin",
+  "permissions": ["ui:style"],
+  "style": "TopBar { background-color: @PRIMARY@; }"
+}
+
+// 2) 对象：内联 + 包内文件叠加
+{
+  "permissions": ["ui:style"],
+  "style": {
+    "qss": "/* 可选内联 */",
+    "file": "styles/theme.qss"
+  }
+}</code></pre>
+
+                        <h3 id="ui-styles-s2">@TOKEN@ 占位符</h3>
+                        <p>与主样式相同，随当前主题/主题色解析，常见包括：</p>
+                        <ul>
+                            <li><code>@PRIMARY@</code>、<code>@PRIMARY_DARK@</code>、<code>@PRIMARY_HOVER@</code>、<code>@PRIMARY_PRESSED@</code></li>
+                            <li><code>@PRIMARY_GRAD1@</code>、<code>@PRIMARY_LIGHT@</code>、<code>@PRIMARY_LIGHTER@</code></li>
+                            <li><code>@BG_CARD@</code>、<code>@TEXT_PRIMARY@</code>、<code>@BORDER@</code></li>
+                            <li><code>@WHITE_RGBA_30@</code> 等半透明衍生色</li>
+                        </ul>
+
+                        <p>示例（摘自 <code>style_demo/styles/theme.qss</code>）：</p>
+                        <pre class="code-block"><code>TopBar {
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 @PRIMARY_DARK@,
+        stop:1 @PRIMARY@);
+    border-bottom: 2px solid @PRIMARY_PRESSED@;
+}
+
+QPushButton#cardPrimaryBtn,
+QPushButton#launchGameBtn {
+    background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 @PRIMARY_GRAD1@,
+        stop:1 @PRIMARY@);
+    color: #ffffff;
+    font-weight: 700;
+}</code></pre>
+
+                        <div class="callout callout-warning">
+                            必须同时声明 <code>"permissions": ["ui:style"]</code>，否则视为未声明样式能力。
+                        </div>
+
+                        <h2 id="more-entries">在「更多」页加入口（ui.moreEntries）</h2>
+                        <p>插件想要一个「玩家点得到」的落点，又不打算挤进插件详情页时，可以在清单里声明 <code>ui.moreEntries</code>。声明后：</p>
+                        <ul>
+                            <li>启动器「更多」页会多出一块 <strong>插件入口</strong>，每个入口一张卡片（标题 / 说明 / 图标 / 配色）；</li>
+                            <li>左侧「更多」分类的子导航里也会多出同名一项，位置排在图书馆、皮肤站等六个内置入口之后；</li>
+                            <li>插件停用或删除后入口立即消失，不会留下点不开的死链。</li>
+                        </ul>
+
+                        <div class="callout callout-warning">
+                            必须同时声明 <code>"permissions": ["ui:page"]</code>，否则入口不生效；插件详情页会提示「未声明 ui:page 权限」。
+                        </div>
+
+                        <pre class="code-block"><code>{
+  "id": "log_scanner",
+  "name": "日志扫描",
+  "permissions": ["ui:page"],
+  "ui": {
+    "moreEntries": [
+      {
+        "id": "scan",
+        "title": "日志扫描",
+        "description": "扫一遍实例日志，圈出崩溃原因",
+        "icon": "assets/icon.png",
+        "color": "#0EA5E9",
+        "kind": "url",
+        "target": "https://example.com/help"
+      },
+      {
+        "id": "open_panel",
+        "title": "打开扫描面板",
+        "description": "运行包内脚本",
+        "kind": "script",
+        "target": "scripts/scan.ps1"
+      }
+    ]
+  }
+}</code></pre>
+
+                        <table class="doc-table">
+                            <thead>
+                                <tr><th>字段</th><th>说明</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td><code>id</code></td><td>入口标识，同一插件内唯一（必填）</td></tr>
+                                <tr><td><code>title</code></td><td>卡片标题，也是子导航里的名字（必填）</td></tr>
+                                <tr><td><code>description</code></td><td>卡片说明，一句话讲清入口做什么（可空）</td></tr>
+                                <tr><td><code>icon</code></td><td>包内图标相对路径，支持 PNG / SVG；为空时用启动器内置插件图标</td></tr>
+                                <tr><td><code>color</code></td><td>卡片主题色，如 <code>#0EA5E9</code>；为空时用插件管理同款配色</td></tr>
+                                <tr><td><code>kind</code></td><td><code>url</code> 打开外部链接，<code>script</code> 执行包内脚本（必填）</td></tr>
+                                <tr><td><code>target</code></td><td><code>url</code> 填完整地址；<code>script</code> 填包内相对路径（如 <code>scripts/page.ps1</code>）</td></tr>
+                            </tbody>
+                        </table>
+
+                        <ul>
+                            <li>脚本入口的信任确认在<strong>添加插件时</strong>已经过一次（与命令、AI 工具一致），点卡片直接执行；</li>
+                            <li><code>.ps1</code> 会弹出带输出与进度的运行器窗口，<code>.bat</code> / <code>.cmd</code> 另开命令行窗口；</li>
+                            <li>入口标题、说明、图标都随清单走，改完重新打包即可，不用改启动器。</li>
+                        </ul>
+
+                        <h2 id="skills">AI 技能（.skill / SKILL.md）</h2>
+                        <p>技能供方块盒子 AI 助手调用，与插件并行存放于 <code>插件/skills/&lt;name&gt;/</code>，包含 YAML front matter 与说明正文。</p>
+
+                        <pre class="code-block"><code>---
+name: 系统信息查询
+description: 查询本机系统信息（操作系统、CPU、内存、磁盘、Java 环境）
+version: 1.0.0
+author: BlockBox Team
+permissions:
+  - file:read
+tools:
+  - name: get_system_info
+    description: 获取本机系统信息，包括操作系统、CPU、内存、磁盘使用情况。无参数。
+    parameters:
+      type: object
+      properties: {}
+      required: []
+    script: scripts/get_system_info.ps1
+    timeout: 30
+---
+
+# 系统信息查询技能
+
+正文说明使用场景与输出含义……</code></pre>
+                        <ul>
+                            <li><code>tools[].script</code>：技能包内脚本相对路径</li>
+                            <li><code>timeout</code>：秒级超时</li>
+                            <li><code>parameters</code>：JSON Schema 风格参数描述</li>
+                            <li>管理入口：启动器「AI 技能管理」对话框（查看/启停/导入/删除/信任确认）</li>
+                        </ul>
+
+                        <h2 id="ai-tools">把能力交给 AI 助手（aiTools）</h2>
+                        <p>插件除了能给自己画界面、挂按钮，还能把自己的功能做成 <strong>AI 工具</strong>：用户在 AI 助手的<strong>工作模式</strong>里聊天时，模型会拿到这些工具的定义，自己判断什么时候该调用、该传什么参数，执行完的结果再回填给模型接着分析。比如一个截图管理插件可以提供「列出最近截图」的工具，用户说一句「帮我看看昨天截图里有几张」就能直接拿到结果，不用自己翻目录。</p>
+
+                        <div class="callout">
+                            <strong>和 AI 技能的区别：</strong>AI 技能（<code>.skill</code>）是独立的工具包，单独导入、单独启停；插件里的 <code>aiTools</code> 跟着插件走——插件停用，工具立刻从 AI 手里收回，不会再被调用。两者的工具定义写法相近，技能那边见 <a href="#skills">AI 技能</a>。
+                        </div>
+
+                        <h3 id="ai-tools-s1">生效条件</h3>
+                        <p>工具要被 AI 真正看到并使用，下面三条必须同时成立：</p>
+
+                        <table class="doc-table">
+                            <thead>
+                                <tr><th>条件</th><th>说明</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>清单里写了 <code>aiTools</code></td>
+                                    <td>至少有一个工具通过校验：工具名合法，且 <code>script</code> 与 <code>http.url</code> 有一个有效</td>
+                                </tr>
+                                <tr>
+                                    <td>权限里有 <code>ai:tool</code></td>
+                                    <td>和 <code>style</code> 必须配 <code>ui:style</code> 一样，这是「让 AI 调用插件」的明确授权</td>
+                                </tr>
+                                <tr>
+                                    <td>插件处于启用状态</td>
+                                    <td>停用期间工具不注入、也执行不了，重新启用后自动回来</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <p>只写了 <code>aiTools</code> 却漏了 <code>ai:tool</code> 时，宿主不会把工具交给 AI，插件详情页会标出「<strong>⚠ 本插件提供了 N 个 AI 工具，但清单未声明 ai:tool 权限，暂不生效</strong>」；插件停用时则显示「插件已停用，暂不生效」。导入插件时的信任确认会把「让 AI 助手调用插件提供的工具」列进权限清单，用户点了同意才算数。</p>
+
+                        <div class="note">工具只在<strong>工作模式</strong>下注入；普通聊天模式只聊不干活，不会调用任何工具。</div>
+
+                        <h3 id="ai-tools-s2">字段参考</h3>
+                        <table class="doc-table">
+                            <thead>
+                                <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><code>name</code></td>
+                                    <td>string</td>
+                                    <td>必填。工具名，按函数名规则：ASCII 字母 / 数字 / 下划线 / 连字符，1–64 字符；全局唯一，建议写成 <code>&lt;插件id&gt;_&lt;动作&gt;</code></td>
+                                </tr>
+                                <tr>
+                                    <td><code>label</code></td>
+                                    <td>string</td>
+                                    <td>显示名称；<code>description</code> 留空时拿它兜底</td>
+                                </tr>
+                                <tr>
+                                    <td><code>description</code></td>
+                                    <td>string</td>
+                                    <td>给模型看的用途说明，决定它会不会在合适的时机调用，建议写清「什么时候用、返回什么」</td>
+                                </tr>
+                                <tr>
+                                    <td><code>parameters</code></td>
+                                    <td>object</td>
+                                    <td>参数 JSON Schema（OpenAI function calling 格式）；不写时宿主补一个空的 <code>object</code> schema，等于无参数</td>
+                                </tr>
+                                <tr>
+                                    <td><code>script</code></td>
+                                    <td>string</td>
+                                    <td>包内脚本相对路径（<code>.ps1</code> / <code>.bat</code> / <code>.cmd</code>），与 <code>http</code> 二选一</td>
+                                </tr>
+                                <tr>
+                                    <td><code>http</code></td>
+                                    <td>object</td>
+                                    <td><code>{ method, url, headers, body }</code>，由宿主代发请求，与 <code>script</code> 二选一</td>
+                                </tr>
+                                <tr>
+                                    <td><code>timeout</code></td>
+                                    <td>number</td>
+                                    <td>执行超时（秒），默认 <code>60</code>；写成 0 或负数也按 60 处理</td>
+                                </tr>
+                                <tr>
+                                    <td><code>risk</code> / <code>riskNote</code></td>
+                                    <td>string</td>
+                                    <td>风险等级（low / medium / high）与说明，仅作展示与预留，不参与权限判定</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <p>两种执行方式二选一：<code>http.url</code> 有效就走 HTTP，否则按 <code>script</code> 的扩展名执行。工具名在整个启动器里是唯一的，和内置工具或技能工具重名时，插件这个工具不会注册（先到先得），所以名字带上自己的前缀最保险。</p>
+
+                        <h3 id="ai-tools-s3">执行方式一：包内脚本</h3>
+                        <ul>
+                            <li><strong>支持的类型</strong>：<code>.ps1</code>（用 <code>-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden</code> 跑）、<code>.bat</code> / <code>.cmd</code>。其他扩展名直接判失败。</li>
+                            <li><strong>运行目录</strong>：每次调用都把插件解包到 <code>%TEMP%/BlockBox/plugin_ai_&lt;id&gt;</code> 再执行，与插件页手动执行用的临时目录分开，互不覆盖。脚本路径必须在包内，写 <code>../</code> 越界会被拒绝。</li>
+                            <li><strong>参数怎么进来</strong>：每个参数追加成命令行参数 <code>-Key Value</code>；完整参数另外序列化成 JSON 放进环境变量 <code>PLUGIN_ARGS</code>，同时给 <code>PLUGIN_ID</code> 和 <code>PLUGIN_TOOL</code>。空值参数不进命令行；<code>.bat</code>/<code>.cmd</code> 里带元字符（<code>&amp; | &lt; &gt; ^ % " 换行</code>）的值也只走 <code>PLUGIN_ARGS</code>，免得被重新解析。</li>
+                            <li><strong>结果怎么回去</strong>：脚本的<strong>标准输出</strong>就是工具结果。退出码非 0 时错误信息会一并带回（已输出的内容仍然保留），脚本没有输出时返回「（工具执行完成，无输出）」。</li>
+                            <li>脚本工作目录是解包后的插件根目录，读包内文件用相对路径即可；要碰用户的实例目录，记得先申请对应权限。</li>
+                        </ul>
+
+                        <h3 id="ai-tools-s4">执行方式二：HTTP 请求</h3>
+                        <ul>
+                            <li>宿主直接代发请求，响应体作为工具结果；只允许 <code>http</code> / <code>https</code>，避免插件借 <code>file://</code> 把本机文件读出来回传给模型。</li>
+                            <li><code>url</code> 里可以写 <code>{参数名}</code> 占位，调用时用同名的参数值替换。GET / DELETE 中没被占位符用掉的参数，会自动拼到查询串上。</li>
+                            <li>POST / PUT / PATCH 的请求体：写了 <code>body</code> 就发 <code>body</code>，没写就把整份参数 JSON 发过去。默认 <code>Content-Type: application/json</code>。</li>
+                            <li><code>headers</code> 是写死的键值对，需要鉴权的服务把 key 放这里。注意它跟着插件包一起分发，别把长期密钥写进公开插件。</li>
+                            <li>请求失败或超时会以错误形式回给模型，响应体里已有的内容会一起带回去。</li>
+                        </ul>
+
+                        <h3 id="ai-tools-s5">完整示例</h3>
+                        <p>清单片段（<code>plugin.json</code>）：</p>
+                        <pre class="code-block"><code>{
+  "id": "my_hello",
+  "name": "我的插件",
+  "version": "1.0.0",
+  "permissions": ["ai:tool"],
+  "aiTools": [
+    {
+      "name": "my_hello_say",
+      "label": "打个招呼",
+      "description": "把用户想说的话原样回显，用来验证 AI 是否成功调用了插件工具",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string", "description": "要回显的文字" }
+        },
+        "required": ["text"]
+      },
+      "script": "scripts/ai_tool.ps1",
+      "timeout": 30,
+      "risk": "low",
+      "riskNote": "只读取参数并输出文字"
+    }
+  ]
+}</code></pre>
+
+                        <p>对应脚本 <code>scripts/ai_tool.ps1</code>（保存为 UTF-8 with BOM）：</p>
+                        <pre class="code-block"><code>param([string]$text = "hello")
+
+# 工具参数同时会以 -Key Value 和 $env:PLUGIN_ARGS 两种形式到达
+Write-Output ("插件 " + $env:PLUGIN_ID + " 收到：" + $text)
+Write-Output ("完整参数：" + $env:PLUGIN_ARGS)</code></pre>
+
+                        <ul>
+                            <li>标准输出会原样作为工具结果给模型，所以只打印「结果」，别把调试日志混进去。</li>
+                            <li><code>BBPROGRESS</code> / <code>BBSTATUS</code> / <code>BBRESULT</code> 这套协议行是插件页执行用的，在这里没有意义，会当成普通文字一起交给模型。</li>
+                            <li>想返回结构化数据，直接输出一段 JSON 文本即可，模型能读懂。</li>
+                        </ul>
+
+                        <h3 id="ai-tools-s6">调试与排查</h3>
+                        <table class="doc-table">
+                            <thead>
+                                <tr><th>现象</th><th>排查</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>AI 完全不知道有这个工具</td>
+                                    <td>确认在<strong>工作模式</strong>下聊天；检查是否声明 <code>ai:tool</code>、插件是否启用；工具名是否和内置 / 技能工具重名</td>
+                                </tr>
+                                <tr>
+                                    <td>详情页提示「未声明 ai:tool 权限，暂不生效」</td>
+                                    <td>把 <code>ai:tool</code> 加进 <code>permissions</code>，重新打包、重新导入并在信任确认里放行</td>
+                                </tr>
+                                <tr>
+                                    <td>调用返回「未找到插件工具」或「已停用」</td>
+                                    <td>工具名拼错、插件被停用，或工具在对话中途被收回；重新启用插件后让 AI 再试一次</td>
+                                </tr>
+                                <tr>
+                                    <td>脚本超时</td>
+                                    <td>调大 <code>timeout</code>，并把耗时操作改成先返回中间结果；默认只有 60 秒</td>
+                                </tr>
+                                <tr>
+                                    <td>返回「包内未找到脚本 / 脚本路径越界」</td>
+                                    <td><code>script</code> 是否相对包根目录、大小写是否一致，路径里不能出现 <code>../</code></td>
+                                </tr>
+                                <tr>
+                                    <td>脚本跑了但结果是空的</td>
+                                    <td>是否用了 <code>Write-Output</code>；写进 stderr 的内容只在失败时带回；脚本是否在输出前就退出了</td>
+                                </tr>
+                                <tr>
+                                    <td>工具在列表里但 AI 就是不调用</td>
+                                    <td><code>description</code> 写清适用场景和返回值；参数 <code>description</code> 也补上，模型判断会更准</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <div class="callout">
+                            <strong>「制作插件」模板自带一个能跑的工具。</strong>用启动器生成的插件目录里已经有 <code>scripts/ai_tool.ps1</code> 和一份 <code>aiTools</code> 示例（工具名 <code>&lt;id&gt;_hello</code>），把脚本换成自己的逻辑、再改改描述和参数就能用。
+                        </div>
+
+                        <h2 id="security">安全机制详解</h2>
+                        <p>核心组件：<code>PluginSafetyGuard</code> + 导入时信任确认。</p>
+
+                        <h3 id="security-s1">风险等级</h3>
+                        <table class="doc-table">
+                            <thead>
+                                <tr><th>等级</th><th>含义</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>低</td><td>常规只读或几乎无副作用</td></tr>
+                                <tr><td>中</td><td>可能影响系统/启动器设置（默认）</td></tr>
+                                <tr><td>高</td><td>可能删除数据、改系统、不可逆</td></tr>
+                            </tbody>
+                        </table>
+
+                        <h3 id="security-s2">综合风险计算</h3>
+                        <ol>
+                            <li>取<strong>清单声明</strong>与<strong>脚本扫描</strong>的较高者</li>
+                            <li>声明了敏感权限：升级底线<br>
+                                （<code>admin</code>/<code>system</code> → 高；<code>file:write</code>/<code>registry</code> → 至少中）</li>
+                            <li>存在<strong>越权</strong>（脚本命中敏感操作但未声明对应权限）→ 高</li>
+                        </ol>
+                        <p><code>ai:tool</code> 在权限表里记为「中」：它本身不改文件，但会让 AI 在你说话时主动调用插件，属于需要用户知情的能力。信任确认弹窗会把它写成「让 AI 助手调用插件提供的工具」，用户勾选同意后才生效。</p>
+
+                        <h3 id="security-s3">脚本危险模式扫描</h3>
+                        <p>对去除注释后的行匹配典型危险模式，例如：</p>
+                        <ul>
+                            <li><code>Remove-Item</code>、递归删除、格式化卷</li>
+                            <li><code>shutdown</code>、服务控制</li>
+                            <li>hosts 修改、注册表写入</li>
+                        </ul>
+                        <p>扫描在<strong>导入前</strong>读取包内 <code>ps1/bat/cmd/vbs/js/py/sh</code> 文本汇总完成。</p>
+
+                        <h3 id="security-s4">信任确认流程</h3>
+                        <ol>
+                            <li>展示名称 / 作者 / 版本</li>
+                            <li>展示请求的能力权限列表（中文说明）</li>
+                            <li>展示综合风险等级、<code>riskNote</code>、扫描发现</li>
+                            <li>越权则明确警告并升为高风险</li>
+                            <li>高风险（或 <code>admin</code>/<code>system</code>）必须勾选「我已了解风险…」才能导入</li>
+                            <li>批量导入可「全部信任（仅低/中）」或「逐个确认」</li>
+                        </ol>
+
+                        <div class="callout">
+                            <strong>信任时机：</strong>信任确认在<strong>添加/导入插件</strong>时进行一次；常规动作执行阶段不再重复弹窗（信任已建立）。请在 <code>riskNote</code> 中诚实描述副作用。
+                        </div>
+
+                        <h2 id="api-reference">宿主 API 与脚本约定</h2>
+                        <h3 id="api-reference-s1">宿主侧 C++ API（摘要）</h3>
+                        <table class="doc-table">
+                            <thead>
+                                <tr><th>组件</th><th>职责</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td><code>PluginManager</code></td><td>扫描/导入/导出/解包、启停、依赖与 API 兼容、设置读写、样式收集、异步更新、模板与打包；AI 工具的注入清单与执行</td></tr>
+                                <tr><td><code>PluginInfo</code></td><td>清单数据结构（见源码字段注释），含 <code>aiTools</code> 解析与工具名校验</td></tr>
+                                <tr><td><code>AiService</code></td><td>工作模式下合并内置 / 技能 / 插件三路工具，下发 function calling 定义并回填工具结果</td></tr>
+                                <tr><td><code>PluginSafetyGuard</code></td><td>风险解析、脚本扫描、越权检测、信任弹窗</td></tr>
+                                <tr><td><code>PluginZip</code></td><td>目录 ↔ .BlockBox 压缩</td></tr>
+                                <tr><td><code>NativePluginLoader</code></td><td>加载 SDK DLL</td></tr>
+                                <tr><td><code>PluginRunnerDialog</code></td><td>解析 BB* 协议行的执行进度 UI</td></tr>
+                                <tr><td><code>CreatePluginDialog</code></td><td>制作插件：生成模板并一键打包</td></tr>
+                                <tr><td><code>PluginSettingsDialog</code></td><td>按 settings 动态表单并持久化</td></tr>
+                            </tbody>
+                        </table>
+
+                        <h3 id="api-reference-s2">脚本侧常用 PowerShell 能力</h3>
+                        <pre class="code-block"><code># 路径与文件
+Test-Path $path
+Get-ChildItem $path -Recurse
+Get-Content / Set-Content / Remove-Item
+
+# 网络
+Invoke-WebRequest -Uri $url -OutFile $dest
+Start-BitsTransfer -Source $url -Destination $dest
+
+# 系统
+Get-CimInstance Win32_OperatingSystem
+shutdown.exe /s /t $seconds
+ipconfig /flushdns
+
+# 进度输出
+Write-Output "BBPROGRESS:42"
+Write-Output "BBSTATUS:处理中"
+Write-Output "BBRESULT:已完成一项"</code></pre>
+
+                        <!-- ========== 工具 ========== -->
+                        <h2 id="packing">插件打包与更新</h2>
+                        <h3 id="packing-s1">包格式</h3>
+                        <ul>
+                            <li>扩展名：<code>.BlockBox</code></li>
+                            <li>内容：标准 zip（根目录含 <code>plugin.json</code>）</li>
+                            <li>安装目录：启动器旁 <code>BlockBox/&lt;id&gt;.BlockBox</code></li>
+                        </ul>
+
+                        <h3 id="packing-s2">打包方式</h3>
+                        <ol>
+                            <li><strong>启动器内</strong>：「插件 → 制作插件」→ 生成模板或选择目录 →「打包为 BlockBox 文件」</li>
+                            <li><strong>PowerShell</strong>：</li>
+                        </ol>
+                        <pre class="code-block"><code># 在插件源码根目录执行
+Compress-Archive -Path .\* -DestinationPath .\my_plugin.zip -Force
+Move-Item .\my_plugin.zip .\my_plugin.BlockBox -Force
+
+# 或显式列出
+Compress-Archive -Path .\plugin.json, .\scripts, .\assets, .\styles `
+  -DestinationPath .\my_plugin.zip -Force
+Rename-Item .\my_plugin.zip my_plugin.BlockBox</code></pre>
+                        <ol start="3">
+                            <li><strong>批量脚本</strong>：仓库中可使用类似 <code>pack_plugins.py</code> 的脚本遍历 <code>插件/*/</code> 打包到 <code>packaged/</code></li>
+                        </ol>
+
+                        <h3 id="packing-s3">在线更新</h3>
+                        <ul>
+                            <li>清单填写 <code>updateUrl</code> → 指向新版本 <code>.BlockBox</code> 的直链</li>
+                            <li>宿主 <code>updatePluginAsync</code> 下载后校验版本更高再替换</li>
+                            <li>结果通过 <code>pluginUpdateFinished(id, success, error)</code> 信号返回</li>
+                        </ul>
+
+                        <h3 id="packing-s4">依赖与 API 兼容</h3>
+                        <ul>
+                            <li><code>dependencies</code>：缺失或未启用的依赖会阻止正常使用</li>
+                            <li><code>minApiVersion</code>：高于当前宿主 <code>1.0</code> 则判定不兼容</li>
+                            <li>版本比较为语义化比较；非法版本按 <code>0</code> 处理</li>
+                        </ul>
+
+                        <h2 id="template">项目模板</h2>
+                        <p>调用 <code>PluginManager::createTemplate()</code> 或 UI「制作插件」会生成：</p>
+                        <pre class="code-block"><code>&lt;id&gt;/
+├── plugin.json     # 含示例 settings、aiTools 与扩展元数据字段
+├── main.js         # 入口示例（onEnable/onDisable 钩子注释）
+├── README.md       # 打包与 AI 工具说明
+├── scripts/
+│   └── ai_tool.ps1 # AI 工具示例脚本（回显参数）
+└── assets/
+    └── icon.png    # 128×128 默认图标（首字母）</code></pre>
+                        <p>模板默认就带 <code>permissions: ["ai:tool"]</code> 和一个能跑通的 <code>aiTools</code> 示例，导入后在工作模式里让 AI「打个招呼」就能验证链路通不通。之后把 <code>scripts/ai_tool.ps1</code> 换成自己的逻辑、按需改工具名和参数，再用「打包为 BlockBox 文件」输出到插件目录并自动刷新列表。</p>
+
+                        <h2 id="troubleshooting">故障排查</h2>
+                        <table class="doc-table">
+                            <thead>
+                                <tr><th>现象</th><th>排查</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>导入失败 / 清单损坏</td>
+                                    <td>校验 JSON 语法；根目录必须有 <code>plugin.json</code>；必填 <code>id</code>/<code>name</code>/<code>version</code></td>
+                                </tr>
+                                <tr>
+                                    <td>中文乱码</td>
+                                    <td><code>.ps1</code> 保存为 <strong>UTF-8 with BOM</strong></td>
+                                </tr>
+                                <tr>
+                                    <td>按钮无反应 / 找不到脚本</td>
+                                    <td><code>target</code> 是否为 <code>run:scripts/...</code>；路径大小写与包内一致</td>
+                                </tr>
+                                <tr>
+                                    <td>UI 动作参数未传入</td>
+                                    <td><code>args</code> 值是否指向 <code>fields[].key</code>；脚本 <code>param()</code> 名称是否与 <code>args</code> 键一致</td>
+                                </tr>
+                                <tr>
+                                    <td>结果区空白</td>
+                                    <td>是否用了 <code>Write-Output</code>；是否误弹窗且 <code>-Silent</code> 分支未实现</td>
+                                </tr>
+                                <tr>
+                                    <td>信任确认判为高风险</td>
+                                    <td>补全 <code>permissions</code>；为只读命令标注 <code>risk: "low"</code> + 说明；避免注释外的敏感命令误用</td>
+                                </tr>
+                                <tr>
+                                    <td>越权警告</td>
+                                    <td>脚本行为与 <code>permissions</code> 对齐（写文件→<code>file:write</code>，改 hosts→<code>system</code> 等）</td>
+                                </tr>
+                                <tr>
+                                    <td>样式不生效</td>
+                                    <td>是否声明 <code>ui:style</code>；插件是否启用；选择器/objectName 是否匹配当前主题控件</td>
+                                </tr>
+                                <tr>
+                                    <td>原生插件不出现</td>
+                                    <td><code>kind</code> 是否为 <code>native</code>；宿主是否注册对应 <code>entry</code>；DLL 位数与 Qt 构建是否一致</td>
+                                </tr>
+                                <tr>
+                                    <td>AI 工具不生效</td>
+                                    <td>是否声明 <code>ai:tool</code>；插件是否启用；是否在工作模式下；工具名是否与内置/技能工具重名</td>
+                                </tr>
+                                <tr>
+                                    <td>AI 调用工具报错</td>
+                                    <td>看返回的错误文案：未找到脚本 → 检查 <code>script</code> 路径；超时 → 调大 <code>timeout</code>；HTTP 失败 → 检查 <code>url</code> 与协议是否 http/https</td>
+                                </tr>
+                                <tr>
+                                    <td>更新失败</td>
+                                    <td><code>updateUrl</code> 是否直链 zip；新版本 <code>version</code> 是否更高</td>
+                                </tr>
+                                <tr>
+                                    <td>插件列表不刷新</td>
+                                    <td>文件是否在启动器旁 <code>BlockBox/</code>；手动触发刷新或重启启动器</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <h2 id="glossary">术语表</h2>
+                        <table class="doc-table">
+                            <thead>
+                                <tr><th>术语</th><th>说明</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>宿主 / Host</td><td>方块盒子启动器本体（Qt 应用）</td></tr>
+                                <tr><td>.BlockBox</td><td>插件分发包（zip 改后缀）</td></tr>
+                                <tr><td>plugin.json</td><td>插件清单</td></tr>
+                                <tr><td>commands</td><td>详情页命令按钮声明</td></tr>
+                                <tr><td>ui.fields / ui.actions</td><td>内嵌表单与动作按钮</td></tr>
+                                <tr><td>settings</td><td>持久化插件设置</td></tr>
+                                <tr><td>style</td><td>对启动器全局 QSS 的贡献</td></tr>
+                                <tr><td>aiTools</td><td>插件交给 AI 助手的工具定义清单</td></tr>
+                                <tr><td>ai:tool</td><td>允许 AI 助手调用插件工具的能力权限</td></tr>
+                                <tr><td>PLUGIN_ARGS</td><td>AI 工具执行脚本时，装完整参数 JSON 的环境变量</td></tr>
+                                <tr><td>kind: native</td><td>原生/内置模块型插件</td></tr>
+                                <tr><td>BBPROGRESS / BBSTATUS / BBRESULT</td><td>脚本输出协议行</td></tr>
+                                <tr><td>run: 前缀</td><td>命令 target 表示执行包内脚本</td></tr>
+                                <tr><td>信任确认</td><td>导入插件时的「你信任该插件吗？」流程</td></tr>
+                                <tr><td>越权</td><td>脚本做了敏感操作但未声明对应权限</td></tr>
+                            </tbody>
+                        </table>
+
+                        <div class="callout">
+                            <strong>文档来源：</strong>本页内容与仓库实现对齐（<code>C-BlockBox/utils/plugin/*</code>、<code>sdk/*</code>、<code>插件/*/plugin.json</code>、<code>插件/README.md</code>）。实现演进时请同步更新本页与源码注释。
+                        </div>
+      </div><!-- /.doc-body -->
+
+      <nav class="doc-pager" aria-label="翻页">
+        <a class="prev" href="guide.html">
+          <span class="pg-dir">上一卷</span>
+          <span class="pg-title">方块盒子使用教程</span>
+        </a>
+        <a class="next" href="open-api.html">
+          <span class="pg-dir">下一卷</span>
+          <span class="pg-title">开放平台 API</span>
+        </a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="doc-toc" aria-label="本页目录">
+    <p class="toc-title">本页目录</p>
+    <nav id="pageToc"></nav>
+  </aside>
+</div>
+
+<footer class="site-foot">
+  <div class="foot-inner">
+    <div class="foot-brand">
+      <img class="brand-logo-light" src="../assets/img/logo.png?v=20261030" alt="方块盒子 BlockBox" width="319" height="111">
+      <img class="brand-logo-dark" src="../assets/img/logo-dark.png?v=20261030" alt="" width="319" height="111" aria-hidden="true">
+      <p>方块图书馆是方块盒子 BlockBox 的文档中心，内容开源、随版本更新。</p>
+    </div>
+    <div class="foot-cols">
+      <div class="foot-col">
+        <h4>文档</h4>
+        <a href="./">文档首页</a>
+        <a href="guide.html">使用教程</a>
+        <a href="plugin-dev.html">插件开发</a>
+        <a href="open-api.html">开放平台 API</a>
+        <a href="mcp.html">MCP 接入</a>
+      </div>
+      <div class="foot-col">
+        <h4>产品</h4>
+        <a href="../index.html">官网首页</a>
+        <a href="../download.html">下载</a>
+        <a href="../changelog.html">更新日志</a>
+        <a href="../trust/">可信校验</a>
+      </div>
+      <div class="foot-col">
+        <h4>社区</h4>
+        <a href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛</a>
+        <a href="https://forum.mcblockbox.top/dev/" target="_blank" rel="noopener">开发者平台</a>
+        <a href="https://github.com/Juanyun0601/BlockBox/" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://forum.mcblockbox.top/feedback.html" target="_blank" rel="noopener">反馈</a>
+      </div>
+    </div>
+  </div>
+  <p class="foot-copy">© 2026 方块盒子 BlockBox · 官网代码以 GPL-3.0 开源 · <a href="../sitemap.html">网站地图</a></p>
+</footer>
+
+<script src="assets/library.js?v=20261125a"></script>
+</body>
+</html>

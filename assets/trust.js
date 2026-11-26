@@ -73,8 +73,7 @@
       .replace(/'/g, '&#39;');
   }
 
-  function pad2(n) {
-    return n < 10 ? '0' + n : '' + n;
+  function pad2(n) {    return n < 10 ? '0' + n : '' + n;
   }
 
   function hasClass(el, name) {
@@ -402,6 +401,19 @@
       '</li>';
   }
 
+  /* 带占位符的文案翻译：内容里有版本号 / 日期 / 文件数，纯静态查表对不上，
+     统一走 BB.tf 的模板翻译（字典里存 "已公示 {0} 个平台…" 这种带 {n} 的 key）。 */
+  function tfText(tpl) {
+    if (window.BB && typeof BB.tf === 'function') {
+      try { return BB.tf.apply(BB, arguments); } catch (e) { /* 退回原文 */ }
+    }
+    var s = tpl;
+    for (var i = 1; i < arguments.length; i++) {
+      s = s.split('{' + (i - 1) + '}').join(String(arguments[i]));
+    }
+    return s;
+  }
+
   function renderCard(host, manifest) {
     var list = withPackages(manifest.builds);
     if (!host || !list.length) return 0;
@@ -415,7 +427,7 @@
       var build = split.latest[i];
       var isCurrent = !!current && build.platform === current;
       var extra = build.packages.length > 1
-        ? '共 ' + build.packages.length + ' 个文件，其余见公示页'
+        ? tfText('共 {0} 个文件，其余见公示页', build.packages.length)
         : '';
       rows += miniRowHtml(build.packages[0], build, true, isCurrent, extra);
     }
@@ -429,11 +441,13 @@
   function statusText(mode, count, manifest) {
     var updated = formatTime(manifest.updated);
     if (mode === 'card') {
-      return '已公示 ' + count + ' 个平台的安装包校验值' +
-        (updated ? '（清单更新于 ' + updated + '）' : '') + '；下载后可以自己算一遍对照。';
+      return updated
+        ? tfText('已公示 {0} 个平台的安装包校验值（清单更新于 {1}）；下载后可以自己算一遍对照。', count, updated)
+        : tfText('已公示 {0} 个平台的安装包校验值；下载后可以自己算一遍对照。', count);
     }
-    return '已公示 ' + count + ' 个平台的安装包校验值' +
-      (updated ? '，清单更新于 ' + updated : '') + '。';
+    return updated
+      ? tfText('已公示 {0} 个平台的安装包校验值，清单更新于 {1}。', count, updated)
+      : tfText('已公示 {0} 个平台的安装包校验值。', count);
   }
 
   /* ---------------- 取数 ---------------- */

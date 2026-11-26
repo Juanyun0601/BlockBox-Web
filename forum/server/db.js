@@ -259,6 +259,43 @@ export function migrate() {
     console.log('[论坛] 数据库已升级：threads 增加 cover / cover_thumb（内容封面）');
   }
 
+  // 好友申请也进站内通知：老库的 notifications.type 有 CHECK 约束，只认 reply / mention / system，
+  // 需要按新约束重建一次表（没有别的表引用 notifications，可以安全重建）。
+  const notifSql =
+    db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'notifications'").get()?.sql || '';
+  if (notifSql && !notifSql.includes("'friend'")) {
+    transaction(() => {
+      db.exec(
+        `CREATE TABLE notifications_new (
+          id           INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          type         TEXT    NOT NULL DEFAULT 'reply'
+                               CHECK (type IN ('reply', 'mention', 'system', 'friend', 'friend_accepted')),
+          target_kind  TEXT    NOT NULL DEFAULT 'thread',
+          actor_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+          thread_id    INTEGER REFERENCES threads(id) ON DELETE CASCADE,
+          post_id      INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+          thread_title TEXT    NOT NULL DEFAULT '',
+          excerpt      TEXT    NOT NULL DEFAULT '',
+          read_at      INTEGER NOT NULL DEFAULT 0,
+          created_at   INTEGER NOT NULL
+        )`,
+      );
+      db.exec(
+        `INSERT INTO notifications_new (id, user_id, type, target_kind, actor_id, thread_id, post_id,
+                                        thread_title, excerpt, read_at, created_at)
+         SELECT id, user_id, type, COALESCE(target_kind, 'thread'), actor_id, thread_id, post_id,
+                thread_title, excerpt, read_at, created_at
+           FROM notifications`,
+      );
+      db.exec('DROP TABLE notifications');
+      db.exec('ALTER TABLE notifications_new RENAME TO notifications');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications(user_id, read_at)');
+    });
+    console.log('[论坛] 数据库已升级：站内通知支持好友申请');
+  }
+
   // 投影帖多版本：老帖的投影文件补进 thread_schematic_files（表由 schema.sql 建好）。
   // 老帖只有一份文件，直接当第一份，名字留空表示用文件名。
   const backfilled = db

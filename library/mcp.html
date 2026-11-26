@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MCP 接入指南 — 把方块盒子工具交给外部 AI 客户端 | 方块图书馆</title>
+<meta name="description" content="方块盒子 MCP 接入指南：开启本地 MCP 服务器，把实例、日志、模组、存档等本地工具开放给 Claude Code、Cursor、VS Code Copilot、Cherry Studio 等支持 MCP 的客户端；也可以在设置里一键装进 DeepSeek Harness，含客户端配置、工具清单与安全边界。">
+<meta name="keywords" content="方块盒子,MCP,Model Context Protocol,BlockBox MCP,DeepSeek Harness,DSH 插件,Claude Code,Cursor,MCP 客户端配置,一键安装,我的世界启动器">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="theme-color" content="#2e7d32">
+<meta name="author" content="方块盒子 BlockBox">
+<link rel="canonical" href="https://mcblockbox.top/library/mcp.html">
+<link rel="icon" href="../assets/img/icon.ico">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="方块盒子 BlockBox">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="MCP 接入指南 — 把方块盒子工具交给外部 AI 客户端">
+<meta property="og:description" content="开启方块盒子本地 MCP 服务器，把实例、日志、模组、存档这些工具开放给 Claude Code、Cursor、VS Code 等 AI 客户端。">
+<meta property="og:url" content="https://mcblockbox.top/library/mcp.html">
+<meta property="og:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="MCP 接入指南">
+<meta name="twitter:description" content="把方块盒子的本地工具开放给 Claude Code、Cursor、VS Code 等支持 MCP 的客户端，或在设置里一键接进 DeepSeek Harness。">
+<meta name="twitter:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<link rel="stylesheet" href="assets/library.css?v=20261125a">
+<script src="../assets/theme.js?v=20261030"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://mcblockbox.top/library/mcp.html#article",
+  "headline": "方块盒子 MCP 接入指南",
+  "description": "开启方块盒子本地 MCP 服务器，把实例、日志、模组、存档等本地工具开放给支持 MCP 的 AI 客户端，含 DeepSeek Harness 一键接入。",
+  "url": "https://mcblockbox.top/library/mcp.html",
+  "inLanguage": "zh-CN",
+  "isPartOf": { "@id": "https://mcblockbox.top/library/#page" },
+  "about": { "@id": "https://mcblockbox.top/#app" },
+  "publisher": { "@id": "https://mcblockbox.top/#organization" },
+  "breadcrumb": {
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "首页", "item": "https://mcblockbox.top/" },
+      { "@type": "ListItem", "position": 2, "name": "方块图书馆", "item": "https://mcblockbox.top/library/" },
+      { "@type": "ListItem", "position": 3, "name": "MCP 接入", "item": "https://mcblockbox.top/library/mcp.html" }
+    ]
+  }
+}
+</script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+
+<header class="site-head">
+  <div class="nav-inner">
+    <a class="brand" href="../index.html" aria-label="方块盒子官网首页">
+      <img class="brand-logo-light" src="../assets/img/logo.png?v=20261030" alt="方块盒子 BlockBox" width="319" height="111">
+      <img class="brand-logo-dark" src="../assets/img/logo-dark.png?v=20261030" alt="" width="319" height="111" aria-hidden="true">
+    </a>
+    <span class="brand-div" aria-hidden="true"></span>
+    <a class="brand-lib" href="./">方块图书馆 <small>library</small></a>
+
+    <nav class="nav-tabs" aria-label="文档分区">
+      <a href="./">文档首页</a>
+      <a href="guide.html">使用教程</a>
+      <a href="plugin-dev.html">插件开发</a>
+      <a href="open-api.html">开放平台 API</a>
+      <a href="mcp.html" aria-current="page">MCP 接入</a>
+    </nav>
+
+    <div class="nav-actions">
+      <button class="search-btn" type="button" data-search-open aria-label="搜索全部文档">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.6-3.6"></path></svg>
+        <span class="sb-text">搜索文档</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <a class="btn btn-ghost btn-sm" href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛</a>
+      <a class="btn btn-ghost btn-sm" href="../changelog.html">更新日志</a>
+      <a class="btn btn-primary btn-sm" href="../download.html">免费下载</a>
+      <button class="nav-burger nav-toggle" type="button" aria-label="打开文档目录" aria-expanded="false" aria-controls="navDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+  <nav class="nav-drawer" id="navDrawer" aria-label="移动端文档导航">
+    <a href="./">文档首页</a>
+    <a href="guide.html">使用教程<span aria-hidden="true">→</span></a>
+    <a href="plugin-dev.html">插件开发<span aria-hidden="true">→</span></a>
+    <a href="open-api.html">开放平台 API<span aria-hidden="true">→</span></a>
+    <a href="mcp.html" aria-current="page">MCP 接入<span aria-hidden="true">→</span></a>
+    <div class="drawer-sep" aria-hidden="true"></div>
+    <a class="ext" href="../download.html">下载方块盒子</a>
+    <a class="ext" href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛 ↗</a>
+  </nav>
+</header>
+
+<div class="doc-shell">
+  <aside class="doc-side" id="sideNav">
+    <div class="side-head">
+      <b>MCP 接入</b>
+      <button class="side-close" type="button" aria-label="收起目录">×</button>
+    </div>
+    <nav class="side-nav" aria-label="本篇目录">
+      <div class="side-group">
+        <button class="side-group-btn" type="button" aria-expanded="true">开始 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="side-links">
+          <a href="#intro">这是什么</a>
+          <a href="#enable">开启服务器</a>
+          <a href="#config">客户端配置</a>
+          <a href="#dsh">接进 DeepSeek Harness</a>
+        </div>
+      </div>
+      <div class="side-group">
+        <button class="side-group-btn" type="button" aria-expanded="true">参考 <span class="caret" aria-hidden="true">▼</span></button>
+        <div class="side-links">
+          <a href="#tools">可用工具</a>
+          <a href="#security">安全边界</a>
+          <a href="#faq">常见问题</a>
+        </div>
+      </div>
+    </nav>
+    <div class="side-foot">
+      <a href="./">← 返回图书馆首页</a>
+    </div>
+  </aside>
+  <div class="side-scrim" aria-hidden="true"></div>
+
+  <main class="doc-main" id="main">
+    <nav class="crumb" aria-label="面包屑">
+      <a href="./">方块图书馆</a><span class="sep" aria-hidden="true">/</span><span>MCP 接入</span>
+    </nav>
+
+    <article class="doc">
+      <header class="doc-head">
+        <p class="kicker">第 4 卷 · 进阶</p>
+        <h1>MCP 接入指南</h1>
+        <p class="lead">方块盒子内置了一个本地 MCP（Model Context Protocol）服务器，把 AI 助手工作模式里的本地工具开放给外部 AI 客户端。Claude Code、Cursor、VS Code Copilot、Cherry Studio 连上以后，就能直接让 AI 查实例、读日志、管模组、查存档、备份世界、按种子找结构。</p>
+        <p class="doc-meta">
+          <span class="tag-chip dot">进阶 · 面向 AI 客户端用户</span>
+          <span class="tag-chip">默认只读</span>
+          <span class="tag-chip">只监听 127.0.0.1</span>
+          <span class="tag-chip">含 DeepSeek Harness 一键接入</span>
+        </p>
+      </header>
+
+      <div class="doc-body">
+
+        <h2 id="intro">这是什么，能解决什么问题</h2>
+        <p>平时用外部 AI 客户端排查 MC 问题，最烦的是「来回复制」：你复制日志、它问你要版本号、你再贴模组列表。接上 MCP 之后，AI 客户端可以直接调用方块盒子的本地工具，自己去取这些信息。</p>
+        <p>如果你用的是 <strong>DeepSeek Harness（DSH）</strong>，连 JSON 都不用抄：方块盒子在设置里带了一键安装，装完重启 DSH 就能用，见<a href="#dsh">接进 DeepSeek Harness</a>。</p>
+        <ul>
+          <li>只监听 <code>127.0.0.1</code>，不对局域网 / 公网开放；</li>
+          <li>需要访问令牌，别的程序没有令牌调不动；</li>
+          <li><strong>默认只读</strong>，写操作要在设置里单独开启，而且每次仍要客户端显式确认。</li>
+        </ul>
+
+        <h2 id="enable">开启本地 MCP 服务器</h2>
+        <p>启动器 → 设置 → <strong>AI 助手</strong> → <strong>本地 MCP 服务器</strong>：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>项目</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td>启用本地 MCP 服务器</td><td>打开后立即开始监听，关掉立即停止</td></tr>
+              <tr><td>端口</td><td>默认 <code>17890</code>，被占用时换一个</td></tr>
+              <tr><td>允许写操作</td><td>默认关闭。打开后外部客户端才能启停 / 删除模组、备份 / 恢复存档、下载实例、启动游戏</td></tr>
+              <tr><td>访问令牌</td><td>开启时自动生成，可「重新生成」；重新生成后已配好的客户端要同步改</td></tr>
+              <tr><td>复制客户端配置</td><td>一键复制下面那种 JSON，直接粘到客户端里</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>卡片底部会显示当前状态，例如「正在监听 <code>http://127.0.0.1:17890/mcp</code>」，端口冲突时会显示失败原因。</p>
+
+        <h2 id="config">客户端配置</h2>
+
+        <h3 id="config-s1">通用 JSON（Cursor / Cline / VS Code 等）</h3>
+        <pre class="code-block"><code>{
+  "mcpServers": {
+    "blockbox": {
+      "type": "http",
+      "url": "http://127.0.0.1:17890/mcp",
+      "headers": {
+        "Authorization": "Bearer 把设置页里的令牌粘到这里"
+      }
+    }
+  }
+}</code></pre>
+        <ul>
+          <li><strong>Cursor</strong>：写进 <code>~/.cursor/mcp.json</code>（或项目里的 <code>.cursor/mcp.json</code>），重启客户端。</li>
+          <li><strong>VS Code / Copilot</strong>：写进 <code>.vscode/mcp.json</code>，键名用 <code>servers</code> 而不是 <code>mcpServers</code>。</li>
+          <li>不想用请求头，也可以把令牌放 URL 里：<code>http://127.0.0.1:17890/mcp?token=&lt;令牌&gt;</code>。</li>
+        </ul>
+
+        <h3 id="config-s2">Claude Code</h3>
+        <pre class="code-block"><code>claude mcp add --transport http blockbox http://127.0.0.1:17890/mcp \
+  --header "Authorization: Bearer &lt;令牌&gt;"</code></pre>
+
+        <h3 id="config-s3">Cherry Studio / 只支持旧版 SSE 的客户端</h3>
+        <p>这类客户端用旧版 HTTP+SSE 传输，地址填：</p>
+        <pre class="code-block"><code>http://127.0.0.1:17890/sse?token=&lt;令牌&gt;</code></pre>
+        <p>服务端会先下发 <code>endpoint</code> 事件，后续消息走 <code>POST /messages?sessionId=...</code>，客户端会自动处理。</p>
+
+        <h3 id="config-s4">先手动确认通不通</h3>
+        <p>浏览器或命令行访问下面这个地址（不需要令牌）：</p>
+        <pre class="code-block"><code>http://127.0.0.1:17890/health</code></pre>
+        <p>返回 <code>{"ok":true,"name":"blockbox-mcp","version":"...","tools":N,...}</code> 说明服务在跑；连不上先看设置页的状态提示。</p>
+
+        <h2 id="dsh">接进 DeepSeek Harness（一键安装）</h2>
+        <p>DeepSeek Harness（DSH）是另一套 AI 客户端，方块盒子给它准备了一个现成的<strong>桥接插件</strong>（方块盒子桥接 <code>dsh-blockbox-bridge</code>）：插件的活是替你把 MCP 连上——自动读端口和令牌、注册连接、把工具送到模型手里。装它不用命令行，也不用改配置文件。</p>
+
+        <h3 id="dsh-s1">它做了什么</h3>
+        <ul>
+          <li><strong>自己找端口和令牌</strong>：从方块盒子自己的设置里读 MCP 端口与访问令牌（Windows 读注册表 <code>HKCU\Software\BlockBox\BlockBox\mcp</code>），不用你复制粘贴；其它平台在插件配置里填 <code>port</code> / <code>token</code> 即可。</li>
+          <li><strong>确认服务真的在跑</strong>：先探测 <code>http://127.0.0.1:&lt;端口&gt;/health</code>，通过了才注册连接。</li>
+          <li><strong>注册一条 Streamable HTTP 连接</strong>：名字叫 <code>blockbox</code>，所以工具在模型那边统一显示成 <code>mcp__blockbox__*</code>。</li>
+          <li><strong>跟着变</strong>：端口改了、令牌重新生成了、写操作开关变了，都会自动重连；方块盒子关掉，工具自动从列表里摘掉，重新打开再自动接回来，不会留下调不通的死工具。</li>
+          <li><strong>补一段使用说明</strong>：告诉模型遇到「方块盒子 / 实例 / 模组 / 存档」这类问题时该用哪些工具，以及写操作要先确认。</li>
+        </ul>
+
+        <h3 id="dsh-s2">三步装好</h3>
+        <ol>
+          <li>方块盒子 → 设置 → <strong>AI 助手</strong> → <strong>本地 MCP 服务器</strong> → 勾选「启用本地 MCP 服务器」（端口默认 <code>17890</code>，一般不用改）。</li>
+          <li>同一页往下，找到 <strong>DeepSeek Harness 插件</strong> 卡片：确认「安装到」里选的是你要用的那个 DSH 配置（一般只有 <code>desktop</code>），点「<strong>一键安装</strong>」。卡片会显示状态和版本；装到哪、装没装都写得清清楚楚。</li>
+          <li><strong>重启一次 DeepSeek Harness</strong>。之后最多 20 秒，以 <code>mcp__blockbox__</code> 开头的工具就会出现在对话里。</li>
+        </ol>
+
+        <p>「安装到」列表来自本机 DSH 的配置目录（默认 <code>~/.dsh</code>，可用 <code>DSH_HOME</code> 覆盖）。列表是空的，说明这台机器还没装过 DSH，卡片会直接把找过的路径写出来。装的时候插件会被复制进你选的那个配置的 <code>node_modules</code>，并在它的依赖与启用清单里记上一笔，所以不用自己开终端跑包管理器。</p>
+
+        <div class="note">不想用了就点卡片上的「<strong>卸载</strong>」：插件从该配置里移除，其它依赖和启用项原样保留；重启 DSH 后这些工具彻底消失。方块盒子这边的 MCP 服务器开关不受影响。</div>
+
+        <h3 id="dsh-s3">工具长什么样</h3>
+        <p>方块盒子那一套工具在 DSH 里统一加前缀，例如 <code>mcp__blockbox__list_instances</code>、<code>mcp__blockbox__read_game_log</code>、<code>mcp__blockbox__check_mod_updates</code>；参数和返回与<a href="#tools">可用工具</a>一节完全一致。桥接插件自己另外提供两个诊断工具：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>工具</th><th>作用</th></tr></thead>
+            <tbody>
+              <tr><td><code>blockbox_status</code></td><td>报告端口、令牌是否就位、方块盒子有没有在跑、服务端开了多少个工具、DSH 这边接入了几个，并给出排查顺序。工具没出现时先跑它。</td></tr>
+              <tr><td><code>blockbox_reconnect</code></td><td>重新读设置、重新探测、重建连接。改过端口、重新生成过令牌、或状态正常但工具迟迟不出现时用它。</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>写操作仍然归方块盒子管：只有在设置里打开「允许写操作」，<code>manage_mods</code>、<code>launch_game</code> 这些工具才会出现，而且每次调用还要带 <code>confirm: true</code>。DSH 用的就是 MCP 卡片上那一枚令牌，重新生成后插件会自动重连，不用改配置。</p>
+
+        <h3 id="dsh-s4">排查</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>现象</th><th>处理</th></tr></thead>
+            <tbody>
+              <tr><td><code>blockbox_status</code> 说端口没有监听</td><td>方块盒子没开，或设置里没勾「启用本地 MCP 服务器」</td></tr>
+              <tr><td>服务可用，但工具不出现</td><td>让 AI 跑一次 <code>blockbox_reconnect</code>；还不行就重启 DSH——「一键安装」之后必须重启过一次，插件才会被加载</td></tr>
+              <tr><td>报 401 / invalid token</td><td>方块盒子里点过「重新生成」令牌：等 20 秒自动重连，或手动 <code>blockbox_reconnect</code></td></tr>
+              <tr><td>写操作工具不在列表里</td><td>方块盒子设置里打开「允许写操作」，再让 AI 重连一次</td></tr>
+              <tr><td>卡片提示没找到 DSH 配置目录</td><td>这台机器还没装过 DSH，或 DSH 用了自定义数据目录；装好 DSH 后点「重新检测」</td></tr>
+              <tr><td>想手动装或换配置</td><td>插件本体在方块盒子数据目录下的 <code>dsh-plugin/dsh-blockbox-bridge</code>，可以按 DSH 手动添加插件的方式装进别的配置</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>桥接插件全部在本机 <code>127.0.0.1</code> 上工作，不联外网；它的版本跟着方块盒子安装包走，「一键安装」装的总是当前版本，重装一次即可更新。</p>
+
+        <h2 id="tools">可用工具</h2>
+
+        <h3 id="tools-s1">只读（默认开启）</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>工具</th><th>作用</th></tr></thead>
+            <tbody>
+              <tr><td><code>list_instances</code></td><td>列出实例目录与子实例（名称 / 路径 / 版本 / 加载器）</td></tr>
+              <tr><td><code>list_mods</code></td><td>扫描实例 <code>mods/</code>，返回模组名、版本、启用状态</td></tr>
+              <tr><td><code>read_game_log</code></td><td>读实例 <code>logs/latest.log</code> 尾部（可指定 <code>tail_lines</code>、<code>log_file</code>）</td></tr>
+              <tr><td><code>read_crash_report</code></td><td>崩溃报告清单 + 指定报告正文</td></tr>
+              <tr><td><code>analyze_crash_log</code></td><td>用内置离线规则库分析崩溃日志（内存不足、缺前置、模组冲突等）</td></tr>
+              <tr><td><code>check_mod_updates</code></td><td>用文件指纹在 Modrinth / CurseForge 查模组更新（联网，较慢）</td></tr>
+              <tr><td><code>list_saves</code></td><td>列出世界存档（版本隔离感知）</td></tr>
+              <tr><td><code>read_save_info</code></td><td>存档详情：种子、出生点、游戏模式、玩家坐标等</td></tr>
+              <tr><td><code>list_servers</code></td><td>读 <code>servers.dat</code> 服务器列表</td></tr>
+              <tr><td><code>ping_server</code></td><td>探测 Java 版服务器在线状态、延迟、人数、MOTD</td></tr>
+              <tr><td><code>find_structure</code></td><td>按种子和范围算要塞 / 村庄 / 府邸 / 古城等结构坐标（纯本地计算）</td></tr>
+              <tr><td><code>read_litematic</code></td><td>读投影文件的尺寸、区域和材料清单</td></tr>
+              <tr><td><code>list_download_tasks</code></td><td>查启动器当前下载任务与进度</td></tr>
+              <tr><td><code>get_settings</code></td><td>查内存、下载源、实例目录、账户数量等配置</td></tr>
+              <tr><td><code>detect_java</code></td><td>检测本机 Java 环境</td></tr>
+              <tr><td><code>check_loader_compatibility</code></td><td>判断加载器之间是否兼容</td></tr>
+              <tr><td><code>get_game_versions</code></td><td>读 Mojang 版本清单缓存</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="tools-s2">写操作（需开启「允许写操作」，并每次传 <code>confirm: true</code>）</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>工具</th><th>作用</th></tr></thead>
+            <tbody>
+              <tr><td><code>manage_mods</code></td><td>批量启用 / 禁用 / 删除模组</td></tr>
+              <tr><td><code>manage_world_backup</code></td><td>存档备份：<code>list</code> / <code>create</code> / <code>restore</code></td></tr>
+              <tr><td><code>launch_game</code></td><td>启动实例并收集启动日志</td></tr>
+              <tr><td><code>download_instance</code></td><td>下载新实例（原版 + 可选加载器）</td></tr>
+              <tr><td><code>modify_instance</code></td><td>给实例换游戏版本或加载器</td></tr>
+              <tr><td><code>download_resource</code></td><td>把指定资源文件下载到实例对应目录</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="warn"><strong>写操作必须显式确认。</strong>即使开了全局开关，也要带 <code>"confirm": true</code> 才会真正执行；不带时只返回确认提示，不会改动任何文件。恢复存档、删除模组属于高风险操作，建议客户端先向用户确认再传 <code>confirm</code>。</div>
+
+        <h2 id="security">安全边界</h2>
+        <ul>
+          <li>端口只绑 <code>127.0.0.1</code>，局域网其他机器连不上；</li>
+          <li>除桌面客户端（无 <code>Origin</code>）外，只接受 <code>localhost</code> / <code>127.0.0.1</code> 的网页 Origin，防 DNS rebinding；</li>
+          <li>每次请求都要令牌（<code>Authorization: Bearer ...</code>、<code>X-BlockBox-Token</code> 或 <code>?token=</code>）；</li>
+          <li>AI 助手里配置的「工作区限制」同样生效，路径越界会被拒绝；</li>
+          <li>每次工具调用都会写启动器日志（<code>{数据目录}\logs\launcher.log</code>），可用「设置 → 高级设置 → 运行日志 → 一键导出」取证。</li>
+        </ul>
+        <p>用 DeepSeek Harness 的桥接插件接进来时，这些边界一条不少：同样只连 <code>127.0.0.1</code>、同样用这枚访问令牌、写操作同样要方块盒子放行并带 <code>confirm</code>，插件本身也不会把请求转去别处。</p>
+
+        <h2 id="faq">常见问题</h2>
+        <details class="faq">
+          <summary>客户端连不上（401）</summary>
+          <div class="faq-body"><p>令牌没填或填错；重新复制「客户端配置」，或重新生成令牌后再填。</p></div>
+        </details>
+        <details class="faq">
+          <summary>状态显示启动失败（端口占用）</summary>
+          <div class="faq-body"><p>换一个端口，或先关掉占用该端口的程序。</p></div>
+        </details>
+        <details class="faq">
+          <summary>工具列表里没有写操作工具</summary>
+          <div class="faq-body"><p>设置里没开「允许写操作」；打开后让客户端重新拉一次 <code>tools/list</code>。</p></div>
+        </details>
+        <details class="faq">
+          <summary>写操作返回「还没有执行」</summary>
+          <div class="faq-body"><p>参数里没带 <code>confirm: true</code>，这是预期行为。</p></div>
+        </details>
+        <details class="faq">
+          <summary>客户端只支持 SSE</summary>
+          <div class="faq-body"><p>用 <code>http://127.0.0.1:17890/sse?token=&lt;令牌&gt;</code>。</p></div>
+        </details>
+        <details class="faq">
+          <summary>关闭启动器后客户端报错</summary>
+          <div class="faq-body"><p>MCP 服务跟着启动器生命周期走，重新打开启动器即可。</p></div>
+        </details>
+        <details class="faq">
+          <summary>想看服务是否活着</summary>
+          <div class="faq-body"><p>访问 <code>http://127.0.0.1:17890/health</code>。</p></div>
+        </details>
+
+        <div class="note">协议版本：<code>2024-11-05</code>（旧版 SSE）/ <code>2025-03-26</code> / <code>2025-06-18</code>（Streamable HTTP）。</div>
+
+      </div><!-- /.doc-body -->
+
+      <nav class="doc-pager" aria-label="翻页">
+        <a class="prev" href="open-api.html">
+          <span class="pg-dir">上一卷</span>
+          <span class="pg-title">开放平台 API</span>
+        </a>
+        <a class="next" href="./">
+          <span class="pg-dir">回到</span>
+          <span class="pg-title">方块图书馆首页</span>
+        </a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="doc-toc" aria-label="本页目录">
+    <p class="toc-title">本页目录</p>
+    <nav id="pageToc"></nav>
+  </aside>
+</div>
+
+<footer class="site-foot">
+  <div class="foot-inner">
+    <div class="foot-brand">
+      <img class="brand-logo-light" src="../assets/img/logo.png?v=20261030" alt="方块盒子 BlockBox" width="319" height="111">
+      <img class="brand-logo-dark" src="../assets/img/logo-dark.png?v=20261030" alt="" width="319" height="111" aria-hidden="true">
+      <p>方块图书馆是方块盒子 BlockBox 的文档中心，内容开源、随版本更新。</p>
+    </div>
+    <div class="foot-cols">
+      <div class="foot-col">
+        <h4>文档</h4>
+        <a href="./">文档首页</a>
+        <a href="guide.html">使用教程</a>
+        <a href="plugin-dev.html">插件开发</a>
+        <a href="open-api.html">开放平台 API</a>
+      </div>
+      <div class="foot-col">
+        <h4>产品</h4>
+        <a href="../index.html">官网首页</a>
+        <a href="../download.html">下载</a>
+        <a href="../changelog.html">更新日志</a>
+        <a href="../trust/">可信校验</a>
+      </div>
+      <div class="foot-col">
+        <h4>社区</h4>
+        <a href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛</a>
+        <a href="https://forum.mcblockbox.top/dev/" target="_blank" rel="noopener">开发者平台</a>
+        <a href="https://github.com/Juanyun0601/BlockBox/" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://forum.mcblockbox.top/feedback.html" target="_blank" rel="noopener">反馈</a>
+      </div>
+    </div>
+  </div>
+  <p class="foot-copy">© 2026 方块盒子 BlockBox · 官网代码以 GPL-3.0 开源 · <a href="../sitemap.html">网站地图</a></p>
+</footer>
+
+<script src="assets/library.js?v=20261125a"></script>
+</body>
+</html>

@@ -140,11 +140,47 @@ export function notifyThreadComment({ thread, comment, actor }) {
   return created;
 }
 
+/**
+ * 好友申请也走站内通知（顶栏铃铛 / 通知页 / 网页聊天页的「系统通知」共用一套）：
+ * - type = friend：有人申请加我，target_kind = friend，actor 是申请人；
+ * - type = friend_accepted：对方通过了我的申请。
+ * 同一对用户之间只保留一条未读的申请通知，重复申请不会刷屏。
+ */
+export function notifyFriendRequest({ userId, actorId }) {
+  if (!userId || !actorId || userId === actorId) return false;
+  clearFriendRequestNotifications(userId, actorId);
+  return createNotification({
+    userId,
+    type: 'friend',
+    targetKind: 'friend',
+    actorId,
+  });
+}
+
+export function notifyFriendAccepted({ userId, actorId }) {
+  if (!userId || !actorId || userId === actorId) return false;
+  return createNotification({
+    userId,
+    type: 'friend_accepted',
+    targetKind: 'friend',
+    actorId,
+  });
+}
+
+/** 申请被同意 / 拒绝 / 撤回后，把收件人那条还没读的申请通知收掉 */
+export function clearFriendRequestNotifications(userId, actorId) {
+  if (!userId || !actorId) return 0;
+  return db
+    .prepare(
+      "DELETE FROM notifications WHERE user_id = ? AND actor_id = ? AND type = 'friend' AND read_at = 0",
+    )
+    .run(userId, actorId).changes;
+}
+
 export function markAllRead(userId) {  return db
     .prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at = 0')
     .run(now(), userId).changes;
 }
-
 export function markRead(userId, ids = []) {
   if (!Array.isArray(ids) || ids.length === 0) return 0;
   const statement = db.prepare('UPDATE notifications SET read_at = ? WHERE id = ? AND user_id = ? AND read_at = 0');

@@ -37,7 +37,7 @@
 <link rel="stylesheet" href="assets/style.css?v=20261120a">
 <link rel="stylesheet" href="assets/important-notice.css?v=20261114a">
     <script src="assets/theme.js?v=20261030"></script>
-  <script src="assets/i18n.js?v=20261120a"></script>
+  <script src="assets/i18n.js?v=20261125e"></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -110,11 +110,12 @@
       <img class="brand-logo brand-logo-dark" src="assets/img/logo-dark.png?v=20261030" alt="" width="319" height="111" aria-hidden="true">
     </a>
     <nav class="nav-links" id="navLinks" aria-label="主导航">
-      <a href="#top">方块盒子</a>
+      <a href="#top">首页</a>
       <a href="#" id="navCoding">编码方块</a>
-      <a href="docs.html">开发文档</a>
-      <a href="changelog.html">更新日志</a>
       <a href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛</a>
+      <a href="https://skin.mcblockbox.top/" target="_blank" rel="noopener">皮肤站</a>
+      <a href="https://forum.mcblockbox.top/dev/" target="_blank" rel="noopener">开放平台</a>
+      <a href="library/">图书馆</a>
       <a class="btn btn-ghost btn-sm" href="https://github.com/Juanyun0601/BlockBox/" aria-label="GitHub 仓库">
         <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path fill="currentColor" d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.47v-1.64c-2.78.6-3.37-1.34-3.37-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.64.71 1.03 1.62 1.03 2.71 0 3.84-2.35 4.68-4.58 4.93.36.31.68.92.68 1.85V21c0 .27.16.59.67.49C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2Z"/></svg>
         GitHub
@@ -652,8 +653,15 @@
       <details class="faq-item reveal">
         <summary><span class="faq-q">插件怎么开发？</span></summary>
         <div class="faq-a">
-          <p>用 plugin.json 声明元数据、权限与命令，再用 PowerShell 脚本写逻辑即可；完整的字段说明与示例都在开发文档里。</p>
-          <p class="faq-more"><a href="docs.html">查看开发文档 →</a> <a href="https://forum.mcblockbox.top/feedback.html" target="_blank" rel="noopener">去论坛提问 →</a></p>
+          <p>用 plugin.json 声明元数据、权限与命令，再用 PowerShell 脚本写逻辑即可；完整的字段说明与示例都在文档中心的插件开发卷里。</p>
+          <p class="faq-more"><a href="library/plugin-dev.html">查看插件开发文档 →</a> <a href="https://forum.mcblockbox.top/feedback.html" target="_blank" rel="noopener">去论坛提问 →</a></p>
+        </div>
+      </details>
+      <details class="faq-item reveal">
+        <summary><span class="faq-q">有使用教程吗？文档在哪儿看？</span></summary>
+        <div class="faq-a">
+          <p>有。官网顶部「图书馆」里就是方块盒子的全部文档：下载安装、实例、联机、皮肤、投影这些使用教程，加上插件开发和开放平台 API 文档，都在同一个站点里，还支持全站搜索。</p>
+          <p class="faq-more"><a href="library/">进入方块图书馆 →</a> <a href="library/guide.html">直接看使用教程 →</a></p>
         </div>
       </details>
     </div>
@@ -719,7 +727,15 @@
       "name": "插件怎么开发？",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "用 plugin.json 声明元数据、权限与命令，再用 PowerShell 脚本写逻辑即可；完整的字段说明与示例都在开发文档里。"
+        "text": "用 plugin.json 声明元数据、权限与命令，再用 PowerShell 脚本写逻辑即可；完整的字段说明与示例都在文档中心的插件开发卷里。"
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "有使用教程吗？文档在哪儿看？",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "有。官网顶部「图书馆」里就是方块盒子的全部文档：下载安装、实例、联机、皮肤、投影等使用教程，以及插件开发和开放平台 API 文档都在同一站点，支持全站搜索。"
       }
     }
   ]
@@ -785,7 +801,8 @@
       <a href="download.html">下载体验</a>
       <a href="trust/">可信校验</a>
       <a href="changelog.html">更新日志</a>
-      <a href="https://forum.mcblockbox.top/dev/" target="_blank" rel="noopener">开发者平台</a>
+      <a href="library/">图书馆</a>
+      <a href="https://forum.mcblockbox.top/dev/" target="_blank" rel="noopener">开放平台</a>
       <a href="sitemap.html">网站地图</a>
     </nav>
     <nav class="footer-col" aria-label="社区">

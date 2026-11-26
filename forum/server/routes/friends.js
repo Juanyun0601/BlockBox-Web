@@ -18,6 +18,12 @@ import { ensureSupportFriend, isSupportUser } from '../lib/support.js';
 import { ensureOfficialGroupMember } from '../lib/official-group.js';
 import { int, text, username } from '../lib/validate.js';
 import {
+  clearFriendRequestNotifications,
+  notifyFriendAccepted,
+  notifyFriendRequest,
+  unreadNotifications,
+} from '../lib/notify.js';
+import {
   chatFileDisplayName,
   consumeQuota,
   findOwnChatFile,
@@ -42,6 +48,7 @@ export default function register(router) {
       outgoing: listRequests(user.id, 'outgoing'),
       groups: listGroups(user.id),
       total_unread: unreadTotal(user.id),
+      unread_notifications: unreadNotifications(user.id),
     };
   });
 
@@ -68,8 +75,10 @@ export default function register(router) {
     if (existing) {
       if (existing.status === 'accepted') return { ok: true, status: 'friends' };
       if (existing.requester_id === user.id) return { ok: true, status: 'outgoing' };
-      // 对方之前先申请了我：直接通过，省一来一回
+      // 对方之前先申请了我：直接通过，省一来一回（顺手把那条申请通知换成「已通过」）
       db.prepare("UPDATE friendships SET status = 'accepted', updated_at = ? WHERE id = ?").run(now(), existing.id);
+      clearFriendRequestNotifications(user.id, target.id);
+      notifyFriendAccepted({ userId: target.id, actorId: user.id });
       return { ok: true, status: 'friends' };
     }
 
@@ -79,6 +88,8 @@ export default function register(router) {
       `INSERT INTO friendships (requester_id, addressee_id, status, created_at, updated_at)
        VALUES (?, ?, 'pending', ?, ?)`,
     ).run(user.id, target.id, timestamp, timestamp);
+    // 站内通知：对方的顶栏铃铛、通知页、聊天页「系统通知」都能看到这条申请
+    notifyFriendRequest({ userId: target.id, actorId: user.id });
     return { ok: true, status: 'pending', user: peerOut(target) };
   });
 
@@ -95,6 +106,8 @@ export default function register(router) {
     const row = pendingRequest(ctx.params.id);
     if (row.addressee_id !== user.id) throw forbidden('只有发给你的申请才能通过');
     db.prepare("UPDATE friendships SET status = 'accepted', updated_at = ? WHERE id = ?").run(now(), row.id);
+    clearFriendRequestNotifications(user.id, row.requester_id);
+    notifyFriendAccepted({ userId: row.requester_id, actorId: user.id });
     return { ok: true, status: 'friends', user_id: row.requester_id };
   });
 
@@ -103,6 +116,7 @@ export default function register(router) {
     const row = pendingRequest(ctx.params.id);
     if (row.addressee_id !== user.id) throw forbidden('只有发给你的申请才能拒绝');
     db.prepare('DELETE FROM friendships WHERE id = ?').run(row.id);
+    clearFriendRequestNotifications(user.id, row.requester_id);
     return { ok: true };
   });
 
@@ -112,6 +126,8 @@ export default function register(router) {
     const row = pendingRequest(ctx.params.id);
     if (row.requester_id !== user.id) throw forbidden('只能撤回自己发出的申请');
     db.prepare('DELETE FROM friendships WHERE id = ?').run(row.id);
+    // 对方那条申请通知也一并收掉，别留一条点进去「申请不存在」的消息
+    clearFriendRequestNotifications(row.addressee_id, row.requester_id);
     return { ok: true };
   });
 
@@ -167,6 +183,7 @@ export default function register(router) {
     return {
       total_unread: unreadTotal(user.id),
       incoming_requests: incomingRequestCount(user.id),
+      unread_notifications: unreadNotifications(user.id),
       friends: listFriends(user.id),
       groups: listGroups(user.id),
       messages,
@@ -320,3 +337,4 @@ export default function register(router) {
     return { used, limit, remaining: Math.max(0, limit - used) };
   });
 }
+

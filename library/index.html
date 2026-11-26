@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方块图书馆 — 方块盒子文档中心 | 使用教程 · 插件开发 · 开放平台 API</title>
+<meta name="description" content="方块图书馆是方块盒子（BlockBox）的一站式文档中心：下载安装、联机与社区教程、插件开发文档（plugin.json / 权限 / 命令 / UI / 打包）、开放平台 API（OAuth 2.0 + PKCE、作品与联机大厅）以及 MCP 接入与 DeepSeek Harness 一键接入，一站查完。">
+<meta name="keywords" content="方块盒子,BlockBox,方块图书馆,方块盒子文档,插件开发,开放平台,OAuth,联机大厅,MCP,我的世界启动器">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="theme-color" content="#2e7d32">
+<meta name="author" content="方块盒子 BlockBox">
+<link rel="canonical" href="https://mcblockbox.top/library/">
+<link rel="icon" href="../assets/img/icon.ico">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="方块盒子 BlockBox">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="方块图书馆 — 方块盒子文档中心">
+<meta property="og:description" content="使用教程、插件开发文档、开放平台 API 与 MCP 接入指南，一站查完方块盒子的全部文档。">
+<meta property="og:url" content="https://mcblockbox.top/library/">
+<meta property="og:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<meta property="og:image:alt" content="方块图书馆 · 方块盒子文档中心">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="方块图书馆 — 方块盒子文档中心">
+<meta name="twitter:description" content="使用教程、插件开发文档、开放平台 API 与 MCP 接入指南，一站查完方块盒子的全部文档。">
+<meta name="twitter:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<link rel="stylesheet" href="assets/library.css?v=20261125a">
+<script src="../assets/theme.js?v=20261030"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "CollectionPage",
+      "@id": "https://mcblockbox.top/library/#page",
+      "url": "https://mcblockbox.top/library/",
+      "name": "方块图书馆",
+      "description": "方块盒子（BlockBox）的一站式文档中心：使用教程、插件开发文档、开放平台 API 与 MCP 接入指南。",
+      "inLanguage": "zh-CN",
+      "isPartOf": { "@id": "https://mcblockbox.top/#website" },
+      "about": { "@id": "https://mcblockbox.top/#app" },
+      "publisher": { "@id": "https://mcblockbox.top/#organization" },
+      "breadcrumb": {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "首页", "item": "https://mcblockbox.top/" },
+          { "@type": "ListItem", "position": 2, "name": "方块图书馆", "item": "https://mcblockbox.top/library/" }
+        ]
+      },
+      "hasPart": [
+        { "@type": "TechArticle", "name": "方块盒子使用教程", "url": "https://mcblockbox.top/library/guide.html" },
+        { "@type": "TechArticle", "name": "插件开发文档", "url": "https://mcblockbox.top/library/plugin-dev.html" },
+        { "@type": "TechArticle", "name": "开放平台 API 文档", "url": "https://mcblockbox.top/library/open-api.html" },
+        { "@type": "TechArticle", "name": "MCP 接入指南", "url": "https://mcblockbox.top/library/mcp.html" }
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://mcblockbox.top/#website",
+      "url": "https://mcblockbox.top/",
+      "name": "方块盒子 BlockBox",
+      "inLanguage": "zh-CN"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到正文</a>
+
+<header class="site-head">
+  <div class="nav-inner">
+    <a class="brand" href="../index.html" aria-label="方块盒子官网首页">
+      <img class="brand-logo-light" src="../assets/img/logo.png?v=20261030" alt="方块盒子 BlockBox" width="319" height="111">
+      <img class="brand-logo-dark" src="../assets/img/logo-dark.png?v=20261030" alt="" width="319" height="111" aria-hidden="true">
+    </a>
+    <span class="brand-div" aria-hidden="true"></span>
+    <a class="brand-lib" href="./">方块图书馆 <small>library</small></a>
+
+    <nav class="nav-tabs" aria-label="文档分区">
+      <a href="./" aria-current="page">文档首页</a>
+      <a href="guide.html">使用教程</a>
+      <a href="plugin-dev.html">插件开发</a>
+      <a href="open-api.html">开放平台 API</a>
+      <a href="mcp.html">MCP 接入</a>
+    </nav>
+
+    <div class="nav-actions">
+      <button class="search-btn" type="button" data-search-open aria-label="搜索全部文档">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.6-3.6"></path></svg>
+        <span class="sb-text">搜索文档</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <a class="btn btn-ghost btn-sm" href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛</a>
+      <a class="btn btn-ghost btn-sm" href="../changelog.html">更新日志</a>
+      <a class="btn btn-primary btn-sm" href="../download.html">免费下载</a>
+      <button class="nav-burger nav-toggle" type="button" aria-label="打开文档导航" aria-expanded="false" aria-controls="navDrawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+  <nav class="nav-drawer" id="navDrawer" aria-label="移动端文档导航">
+    <a href="./" aria-current="page">文档首页</a>
+    <a href="guide.html">使用教程<span aria-hidden="true">→</span></a>
+    <a href="plugin-dev.html">插件开发<span aria-hidden="true">→</span></a>
+    <a href="open-api.html">开放平台 API<span aria-hidden="true">→</span></a>
+    <a href="mcp.html">MCP 接入<span aria-hidden="true">→</span></a>
+    <div class="drawer-sep" aria-hidden="true"></div>
+    <a class="ext" href="../changelog.html">更新日志</a>
+    <a class="ext" href="../download.html">下载方块盒子</a>
+    <a class="ext" href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛 ↗</a>
+  </nav>
+</header>
+
+<main id="main">
+
+  <!-- ================= 英雄区 ================= -->
+  <section class="lib-hero">
+    <div class="hero-inner">
+      <p class="hero-eyebrow"><span class="dot" aria-hidden="true"></span>BlockBox Library · 文档中心</p>
+      <h1>方块<em>图书馆</em></h1>
+      <p class="hero-sub">方块盒子的全部文档都放在这里：从第一次下载安装，到写出自己的插件、把站点接进开放平台。想查什么，直接搜。</p>
+
+      <div class="hero-search" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.6-3.6"></path></svg>
+        <label class="sr-only" for="heroSearch">搜索全部文档</label>
+        <input id="heroSearch" type="text" placeholder="搜索文档，例如「plugin.json」「联机」「OAuth」…" autocomplete="off" spellcheck="false">
+        <kbd>Ctrl K</kbd>
+      </div>
+      <div class="hero-tags">
+        <span>常搜：</span>
+        <button type="button" data-search-q="plugin.json">plugin.json</button>
+        <button type="button" data-search-q="联机">联机大厅</button>
+        <button type="button" data-search-q="OAuth">OAuth 登录</button>
+        <button type="button" data-search-q="离线账户">离线账户</button>
+        <button type="button" data-search-q="整合包">整合包</button>
+        <button type="button" data-search-q="投影">投影</button>
+        <button type="button" data-search-q="崩溃">崩溃排查</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="lib-wrap">
+
+    <!-- ================= 四卷文档 ================= -->
+    <section class="lib-section" id="volumes">
+      <div class="lib-section-head">
+        <h2>四卷文档，<em>一站查完</em></h2>
+        <p>面向玩家的使用教程、面向开发者的插件文档与开放平台接口规范、以及给 AI 客户端用的 MCP 接入说明；所有页面都能被左上角的搜索一次命中。</p>
+      </div>
+
+      <div class="vol-grid">
+        <a class="vol-card" href="guide.html">
+          <span class="vol-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5Z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H19v-5"/><path d="M8 7h7M8 10.5h5"/></svg></span>
+          <h3>方块盒子使用教程</h3>
+          <p class="vol-desc">写给第一次打开方块盒子的人，也写给已经用了很久想挖细节的人。</p>
+          <ul>
+            <li>下载安装与首次启动向导</li>
+            <li>账户、Java、实例与任务中心</li>
+            <li>联机、社区好友、皮肤、投影</li>
+            <li>游戏统计、地图与崩溃排查</li>
+          </ul>
+          <span class="vol-foot"><span>面向玩家</span><span class="vol-go">开始阅读 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7"/></svg></span></span>
+        </a>
+
+        <a class="vol-card" href="plugin-dev.html">
+          <span class="vol-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v3h3a2 2 0 0 1 2 2v3h-3a2.5 2.5 0 0 0 0 5h3v3a2 2 0 0 1-2 2H9"/><path d="M3 9h3M3 15h3M6 9v6H3"/><path d="M9 9v6h3"/></svg></span>
+          <h3>插件开发文档</h3>
+          <p class="vol-desc">用一份 plugin.json 加 PowerShell 脚本，给方块盒子加一个新功能。</p>
+          <ul>
+            <li>plugin.json 字段与清单</li>
+            <li>权限、命令与内嵌 UI</li>
+            <li>脚本骨架、进度协议与样式</li>
+            <li>AI 工具接入、打包与排查</li>
+          </ul>
+          <span class="vol-foot"><span>面向插件作者</span><span class="vol-go">开始阅读 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7"/></svg></span></span>
+        </a>
+
+        <a class="vol-card" href="open-api.html">
+          <span class="vol-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 3v9l6.4 3.7"/><path d="M17 3h4v4"/></svg></span>
+          <h3>开放平台 API</h3>
+          <p class="vol-desc">用方块盒子账号登录你的站点，把作品、联机大厅和网站卡片接进来。</p>
+          <ul>
+            <li>创建应用与凭证管理</li>
+            <li>OAuth 2.0 授权码 + PKCE</li>
+            <li>六项能力与调用示例</li>
+            <li>错误码、限流与常见问题</li>
+          </ul>
+          <span class="vol-foot"><span>面向第三方站点</span><span class="vol-go">开始阅读 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7"/></svg></span></span>
+        </a>
+
+        <a class="vol-card" href="mcp.html">
+          <span class="vol-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M6.5 9.5 9.5 12l-3 2.5M12 15h5"/></svg></span>
+          <h3>MCP 接入指南</h3>
+          <p class="vol-desc">把方块盒子的本地工具交给 Claude Code、Cursor、VS Code 里的 AI。</p>
+          <ul>
+            <li>开启本地 MCP 服务器</li>
+            <li>客户端配置（JSON / SSE / DSH）</li>
+            <li>可用工具清单与写操作确认</li>
+            <li>安全边界与排错</li>
+          </ul>
+          <span class="vol-foot"><span>面向 AI 客户端</span><span class="vol-go">开始阅读 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7"/></svg></span></span>
+        </a>
+      </div>
+    </section>
+
+    <!-- ================= 阅读路线 ================= -->
+    <section class="lib-section" id="paths">
+      <div class="lib-section-head">
+        <h2>不知道从哪看？<em>按身份选一条线</em></h2>
+        <p>四条推荐路线，每条都从最该先看的那一节开始，按顺序点下去就行。</p>
+      </div>
+
+      <div class="path-grid">
+        <article class="path-card">
+          <h3>刚下载，想先玩起来</h3>
+          <p class="path-sub">15 分钟从零到进游戏</p>
+          <ol class="path-steps">
+            <li><a href="guide.html#install">下载并安装</a>：选对系统和架构</li>
+            <li><a href="guide.html#first-run">跟着首次启动向导</a>过一遍</li>
+            <li><a href="guide.html#account">加一个账户</a>（离线也能玩）</li>
+            <li><a href="guide.html#instance">装一个游戏实例</a>，点启动</li>
+          </ol>
+        </article>
+
+        <article class="path-card">
+          <h3>想和朋友一起开黑</h3>
+          <p class="path-sub">联机不用配端口</p>
+          <ol class="path-steps">
+            <li><a href="guide.html#java">确认 Java 与内存</a>够用</li>
+            <li><a href="guide.html#mods">装好一致的模组</a></li>
+            <li><a href="guide.html#multiplayer">开会话、发邀请码</a></li>
+            <li>进不去就看<a href="guide.html#troubleshooting">联机排查</a></li>
+          </ol>
+        </article>
+
+        <article class="path-card">
+          <h3>想写一个插件</h3>
+          <p class="path-sub">一个文件夹就能开始</p>
+          <ol class="path-steps">
+            <li><a href="plugin-dev.html#intro">先理解插件类型</a>与生命周期</li>
+            <li><a href="plugin-dev.html#quick-start">跑通第一个插件</a></li>
+            <li><a href="plugin-dev.html#plugin-manifest">补全 plugin.json</a> 字段</li>
+            <li><a href="plugin-dev.html#packing">打包发布</a>并接入更新</li>
+          </ol>
+        </article>
+
+        <article class="path-card">
+          <h3>想把站点接进来</h3>
+          <p class="path-sub">开放平台 + OAuth</p>
+          <ol class="path-steps">
+            <li><a href="open-api.html#overview">看清六项能力</a>再决定申请什么</li>
+            <li><a href="open-api.html#apps">创建应用</a>、存好密钥</li>
+            <li><a href="open-api.html#oauth">接 OAuth 登录</a>与刷新令牌</li>
+            <li><a href="open-api.html#errors">对照错误码</a>做容错</li>
+          </ol>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= 全部章节 ================= -->
+    <section class="lib-section" id="all">
+      <div class="lib-section-head">
+        <h2>全部章节<em>一览</em></h2>
+        <p>四卷文档的完整目录，点任意一节直接跳到对应位置。章节数由构建脚本自动统计，和正文永远一致。</p>
+      </div>
+      <div class="chapter-cols">
+        <!-- LIB:CHAPTERS:START -->
+        <div class="chapter-col">
+          <h3><a href="guide.html">使用教程</a><span class="cnt">26 章</span></h3>
+          <ol>
+          <li><a href="guide.html#intro"><span class="n">01</span><span>认识方块盒子</span></a></li>
+          <li><a href="guide.html#install"><span class="n">02</span><span>下载与安装</span></a></li>
+          <li><a href="guide.html#first-run"><span class="n">03</span><span>第一次启动向导</span></a></li>
+          <li><a href="guide.html#account"><span class="n">04</span><span>账户与登录</span></a></li>
+          <li><a href="guide.html#java"><span class="n">05</span><span>Java 运行时</span></a></li>
+          <li><a href="guide.html#instance"><span class="n">06</span><span>安装并启动实例</span></a></li>
+          <li><a href="guide.html#manage"><span class="n">07</span><span>实例管理</span></a></li>
+          <li><a href="guide.html#tasks"><span class="n">08</span><span>任务中心与下载</span></a></li>
+          <li><a href="guide.html#lan"><span class="n">09</span><span>局域网与远程传文件</span></a></li>
+          <li><a href="guide.html#mods"><span class="n">10</span><span>资源中心与模组</span></a></li>
+          <li><a href="guide.html#modpack"><span class="n">11</span><span>整合包</span></a></li>
+          <li><a href="guide.html#search"><span class="n">12</span><span>搜索与收藏</span></a></li>
+          <li><a href="guide.html#backup"><span class="n">13</span><span>存档与备份</span></a></li>
+          <li><a href="guide.html#maps"><span class="n">14</span><span>地图：存档地表与种子预测</span></a></li>
+          <li><a href="guide.html#assistant"><span class="n">15</span><span>实例助手与开服</span></a></li>
+          <li><a href="guide.html#multiplayer"><span class="n">16</span><span>联机开黑</span></a></li>
+          <li><a href="guide.html#community"><span class="n">17</span><span>社区与好友</span></a></li>
+          <li><a href="guide.html#publish"><span class="n">18</span><span>创作与发布</span></a></li>
+          <li><a href="guide.html#skin"><span class="n">19</span><span>皮肤与皮肤站</span></a></li>
+          <li><a href="guide.html#projection"><span class="n">20</span><span>投影与蓝图</span></a></li>
+          <li><a href="guide.html#bedrock"><span class="n">21</span><span>基岩版</span></a></li>
+          <li><a href="guide.html#stats"><span class="n">22</span><span>游戏记录与统计</span></a></li>
+          <li><a href="guide.html#ai"><span class="n">23</span><span>AI 助手</span></a></li>
+          <li><a href="guide.html#plugins"><span class="n">24</span><span>插件与技能</span></a></li>
+          <li><a href="guide.html#settings"><span class="n">25</span><span>设置详解</span></a></li>
+          <li><a href="guide.html#troubleshooting"><span class="n">26</span><span>故障排查</span></a></li>
+          </ol>
+        </div>
+        <div class="chapter-col">
+          <h3><a href="plugin-dev.html">插件开发</a><span class="cnt">21 章</span></h3>
+          <ol>
+          <li><a href="plugin-dev.html#intro"><span class="n">01</span><span>插件平台概览</span></a></li>
+          <li><a href="plugin-dev.html#plugin-manifest"><span class="n">02</span><span>plugin.json 参考</span></a></li>
+          <li><a href="plugin-dev.html#permissions"><span class="n">03</span><span>权限系统</span></a></li>
+          <li><a href="plugin-dev.html#commands"><span class="n">04</span><span>命令声明</span></a></li>
+          <li><a href="plugin-dev.html#ui-fields"><span class="n">05</span><span>UI 表单字段</span></a></li>
+          <li><a href="plugin-dev.html#ui-actions"><span class="n">06</span><span>UI 动作与参数映射</span></a></li>
+          <li><a href="plugin-dev.html#settings"><span class="n">07</span><span>插件设置</span></a></li>
+          <li><a href="plugin-dev.html#scripts"><span class="n">08</span><span>脚本编写指南</span></a></li>
+          <li><a href="plugin-dev.html#builtin-plugins"><span class="n">09</span><span>内置插件总览</span></a></li>
+          <li><a href="plugin-dev.html#native-plugins"><span class="n">10</span><span>原生插件开发（内置模块）</span></a></li>
+          <li><a href="plugin-dev.html#native-sdk"><span class="n">11</span><span>原生插件 SDK（C++ DLL）</span></a></li>
+          <li><a href="plugin-dev.html#ui-styles"><span class="n">12</span><span>界面样式定制</span></a></li>
+          <li><a href="plugin-dev.html#more-entries"><span class="n">13</span><span>在「更多」页加入口（ui.moreEntries）</span></a></li>
+          <li><a href="plugin-dev.html#skills"><span class="n">14</span><span>AI 技能（.skill / SKILL.md）</span></a></li>
+          <li><a href="plugin-dev.html#ai-tools"><span class="n">15</span><span>把能力交给 AI 助手（aiTools）</span></a></li>
+          <li><a href="plugin-dev.html#security"><span class="n">16</span><span>安全机制详解</span></a></li>
+          <li><a href="plugin-dev.html#api-reference"><span class="n">17</span><span>宿主 API 与脚本约定</span></a></li>
+          <li><a href="plugin-dev.html#packing"><span class="n">18</span><span>插件打包与更新</span></a></li>
+          <li><a href="plugin-dev.html#template"><span class="n">19</span><span>项目模板</span></a></li>
+          <li><a href="plugin-dev.html#troubleshooting"><span class="n">20</span><span>故障排查</span></a></li>
+          <li><a href="plugin-dev.html#glossary"><span class="n">21</span><span>术语表</span></a></li>
+          </ol>
+        </div>
+        <div class="chapter-col">
+          <h3><a href="open-api.html">开放平台 API</a><span class="cnt">13 章</span></h3>
+          <ol>
+          <li><a href="open-api.html#overview"><span class="n">01</span><span>平台概览</span></a></li>
+          <li><a href="open-api.html#quickstart"><span class="n">02</span><span>快速开始</span></a></li>
+          <li><a href="open-api.html#apps"><span class="n">03</span><span>应用与凭证</span></a></li>
+          <li><a href="open-api.html#oauth"><span class="n">04</span><span>OAuth 登录</span></a></li>
+          <li><a href="open-api.html#abilities"><span class="n">05</span><span>能力总览</span></a></li>
+          <li><a href="open-api.html#publish-work"><span class="n">06</span><span>发布作品</span></a></li>
+          <li><a href="open-api.html#publish-lobby"><span class="n">07</span><span>发布联机大厅</span></a></li>
+          <li><a href="open-api.html#projections"><span class="n">08</span><span>投影列表</span></a></li>
+          <li><a href="open-api.html#lobby-list"><span class="n">09</span><span>联机大厅列表</span></a></li>
+          <li><a href="open-api.html#link-card"><span class="n">10</span><span>网站链接专属卡片</span></a></li>
+          <li><a href="open-api.html#errors"><span class="n">11</span><span>错误码与限流</span></a></li>
+          <li><a href="open-api.html#plugin-dev"><span class="n">12</span><span>启动器插件开发</span></a></li>
+          <li><a href="open-api.html#faq"><span class="n">13</span><span>常见问题</span></a></li>
+          </ol>
+        </div>
+        <div class="chapter-col">
+          <h3><a href="mcp.html">MCP 接入</a><span class="cnt">7 章</span></h3>
+          <ol>
+          <li><a href="mcp.html#intro"><span class="n">01</span><span>这是什么，能解决什么问题</span></a></li>
+          <li><a href="mcp.html#enable"><span class="n">02</span><span>开启本地 MCP 服务器</span></a></li>
+          <li><a href="mcp.html#config"><span class="n">03</span><span>客户端配置</span></a></li>
+          <li><a href="mcp.html#dsh"><span class="n">04</span><span>接进 DeepSeek Harness（一键安装）</span></a></li>
+          <li><a href="mcp.html#tools"><span class="n">05</span><span>可用工具</span></a></li>
+          <li><a href="mcp.html#security"><span class="n">06</span><span>安全边界</span></a></li>
+          <li><a href="mcp.html#faq"><span class="n">07</span><span>常见问题</span></a></li>
+          </ol>
+        </div>
+        <!-- LIB:CHAPTERS:END -->
+      </div>
+    </section>
+
+    <!-- ================= 文档之外 ================= -->
+    <section class="lib-section" id="elsewhere">
+      <div class="lib-section-head">
+        <h2>文档之外的<em>几个去处</em></h2>
+        <p>版本变化、安装包校验、玩家教程和问题反馈，都在这些页面上。</p>
+      </div>
+      <div class="else-grid">
+        <a class="else-card" href="../changelog.html">
+          <span class="ec-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></span>
+          <span><b>更新日志</b><span>每个版本改了什么、修了什么</span></span>
+        </a>
+        <a class="else-card" href="../trust/">
+          <span class="ec-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.4 3.4 8.2 8 9 4.6-.8 8-4.6 8-9V6Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <span><b>可信下载校验</b><span>安装包 SHA-256 与签名公示</span></span>
+        </a>
+        <a class="else-card" href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">
+          <span class="ec-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12Z"/></svg></span>
+          <span><b>论坛教程区</b><span>玩家写的实战教程与问答</span></span>
+        </a>
+        <a class="else-card" href="https://forum.mcblockbox.top/dev/" target="_blank" rel="noopener">
+          <span class="ec-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></span>
+          <span><b>开发者平台</b><span>创建应用、申请能力、审核进度</span></span>
+        </a>
+        <a class="else-card" href="https://github.com/Juanyun0601/BlockBox/" target="_blank" rel="noopener">
+          <span class="ec-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.47v-1.64c-2.78.6-3.37-1.34-3.37-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.64.71 1.03 1.62 1.03 2.71 0 3.84-2.35 4.68-4.58 4.93.36.31.68.92.68 1.85V21c0 .27.16.59.67.49C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2Z"/></svg></span>
+          <span><b>GitHub 仓库</b><span>源码、Issues 与发版记录</span></span>
+        </a>
+        <a class="else-card" href="https://forum.mcblockbox.top/feedback.html" target="_blank" rel="noopener">
+          <span class="ec-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4Z"/><path d="M8 9h8M8 12.5h5"/></svg></span>
+          <span><b>反馈与提问</b><span>文档没说清的地方，直接问</span></span>
+        </a>
+      </div>
+
+      <p class="lib-note-bar"><b>关于这站文档：</b>正文以简体中文维护；插件开发与开放平台两卷由构建脚本从各自原稿同步生成，改稿后重新生成即可，不会出现两处说法不一致。发现错漏欢迎到论坛反馈，或直接提 Issue。</p>
+    </section>
+
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="foot-inner">
+    <div class="foot-brand">
+      <img class="brand-logo-light" src="../assets/img/logo.png?v=20261030" alt="方块盒子 BlockBox" width="319" height="111">
+      <img class="brand-logo-dark" src="../assets/img/logo-dark.png?v=20261030" alt="" width="319" height="111" aria-hidden="true">
+      <p>方块图书馆是方块盒子 BlockBox 的文档中心，内容开源、随版本更新。</p>
+    </div>
+    <div class="foot-cols">
+      <div class="foot-col">
+        <h4>文档</h4>
+        <a href="guide.html">使用教程</a>
+        <a href="plugin-dev.html">插件开发</a>
+        <a href="open-api.html">开放平台 API</a>
+        <a href="mcp.html">MCP 接入</a>
+      </div>
+      <div class="foot-col">
+        <h4>产品</h4>
+        <a href="../index.html">官网首页</a>
+        <a href="../download.html">下载</a>
+        <a href="../changelog.html">更新日志</a>
+        <a href="../trust/">可信校验</a>
+      </div>
+      <div class="foot-col">
+        <h4>社区</h4>
+        <a href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛</a>
+        <a href="https://forum.mcblockbox.top/dev/" target="_blank" rel="noopener">开发者平台</a>
+        <a href="https://github.com/Juanyun0601/BlockBox/" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://forum.mcblockbox.top/feedback.html" target="_blank" rel="noopener">反馈</a>
+      </div>
+    </div>
+  </div>
+  <p class="foot-copy">© 2026 方块盒子 BlockBox · 官网代码以 GPL-3.0 开源 · <a href="../sitemap.html">网站地图</a></p>
+</footer>
+
+<script src="assets/library.js?v=20261125a"></script>
+</body>
+</html>

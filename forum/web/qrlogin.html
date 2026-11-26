@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方块盒子 · 扫码登录</title>
+<meta name="description" content="用方块盒子手机端扫码，在电脑上登录方块盒子账户">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/img/icon.ico">
+<script src="/assets/i18n.js?v=20261125c"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261125b">
+<style>
+  .qr-card { padding: 30px 26px 24px; text-align: center; }
+  .qr-mark {
+    width: 62px;
+    height: 62px;
+    margin: 0 auto 16px;
+    display: grid;
+    place-items: center;
+    border-radius: 20px;
+    background: var(--brand-soft);
+    color: var(--brand);
+  }
+  .qr-title { max-width: 350px; margin: 0 auto; font-size: 19px; font-weight: 800; line-height: 1.6; }
+  .qr-note { max-width: 320px; margin: 12px auto 0; font-size: 13.5px; line-height: 1.8; color: var(--ink-3); }
+  .qr-foot { margin-top: 22px; display: flex; justify-content: center; gap: 10px; }
+  .qr-invalid .qr-mark { background: rgba(198, 40, 40, 0.1); color: var(--danger); }
+</style>
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbf-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="qrlogin">
+<main class="page" style="display: flex; align-items: center">
+  <div class="wrap" style="max-width: 460px">
+    <div class="card qr-card" id="qrCard">
+      <div class="qr-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="34" height="34" fill="none" stroke="currentColor"
+             stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 16V9a3 3 0 0 1 3-3h7"></path>
+          <path d="M32 6h7a3 3 0 0 1 3 3v7"></path>
+          <path d="M42 32v7a3 3 0 0 1-3 3h-7"></path>
+          <path d="M16 42H9a3 3 0 0 1-3-3v-7"></path>
+          <path d="M23 23h2v2h-2z" fill="currentColor" stroke="none"></path>
+        </svg>
+      </div>
+      <h1 class="qr-title" id="qrTitle">请打开方块盒子手机端，点击右上角的扫描图标扫描此二维码</h1>
+      <p class="qr-note" id="qrNote">电脑端会自动登录，你可以在手机上确认或拒绝。</p>
+      <div class="qr-foot">
+        <a class="btn btn-ghost" href="/">回论坛首页</a>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+  // 这个页面只负责提示，不向接口发任何请求（登录态由手机端和电脑端各自处理）。
+  // ?t= 里的票据只用来判断「二维码是不是刚扫开的」：有票据就正常提示，
+  // 没有票据多半是二维码被复制时丢了参数，直接按失效处理，别让人对着空码干等。
+  (function () {
+    var ticket = '';
+    try {
+      ticket = new URLSearchParams(location.search).get('t') || '';
+    } catch (e) {
+      ticket = '';
+    }
+    if (ticket) return;
+
+    document.getElementById('qrCard').classList.add('qr-invalid');
+    document.getElementById('qrTitle').textContent = '这个二维码已失效，请在电脑上刷新后重新扫描';
+    document.getElementById('qrNote').textContent = '回到电脑上的扫码登录窗口，重新生成一张二维码即可。';
+  })();
+</script>
+</body>
+</html>

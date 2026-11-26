@@ -244,7 +244,8 @@ async function main() {
   process.on('exit', cleanup);
 
   let ready = false;
-  for (let i = 0; i < 60; i += 1) {
+  // 前面那一轮可能刚有好几个服务在起：给到 30 秒，别让慢一点的机器误判成「起不来」
+  for (let i = 0; i < 150; i += 1) {
     try {
       const res = await fetch(`${base}/api/health`);
       if (res.ok) {
@@ -256,8 +257,12 @@ async function main() {
     }
     await sleep(200);
   }
-  check('服务启动', ready, '10 秒内没有响应 /api/health');
-  if (!ready) return;
+  check('服务启动', ready, '30 秒内没有响应 /api/health');
+  if (!ready) {
+    // 收尾再退出：假 SMTP 收件箱还开着，直接 return 会让脚本一直挂着
+    cleanup();
+    process.exit(1);
+  }
 
   // 极简 cookie jar
   let cookie = '';
@@ -1567,6 +1572,96 @@ async function main() {
 
   const notFoundPage = await request('GET', '/no-such-page');
   check('未知页面返回 404 页面', notFoundPage.status === 404);
+
+  // ---------- 找回账号 ----------
+  const recoveryEmail = 'recover@smoke.test';
+  const recoveryOldPass = 'recover123456';
+  const recoveryNewPass = 'newrecover456';
+  const recoveryUser = await registerPlayer('找回测试员', recoveryOldPass, {
+    email: recoveryEmail,
+    // 注册限流按 IP 算，整轮测试已经注册了不少账号，这里换个来源
+    ip: '10.9.9.240',
+  });
+  check('找回账号：测试账号注册成功', recoveryUser.status === 200, recoveryUser.text);
+
+  const recoverUnknown = await request('POST', '/api/auth/recover/code', {
+    email: 'nobody@smoke.test',
+  });
+  check(
+    '找回账号：没绑定的邮箱被拒绝',
+    recoverUnknown.status === 400 && recoverUnknown.json?.code === 'email_not_found',
+    recoverUnknown.text,
+  );
+
+  inbox.mails.length = 0;
+  const recoverSent = await request('POST', '/api/auth/recover/code', { email: recoveryEmail });
+  check(
+    '找回账号：验证码发到绑定邮箱并带回账号名',
+    recoverSent.status === 200 && recoverSent.json?.username === '找回测试员',
+    recoverSent.text,
+  );
+  const recoverCode = emailCodeFor(inbox.mails, recoveryEmail);
+  check(
+    '找回账号：邮件里写了账号名和验证码',
+    !!recoverCode && mailText(inbox.mails.find((item) => item.to === recoveryEmail)).includes('找回测试员'),
+    mailText(inbox.mails.find((item) => item.to === recoveryEmail)).slice(0, 160),
+  );
+
+  const wrongRecover = await request('POST', '/api/auth/recover/reset', {
+    email: recoveryEmail,
+    code: recoverCode === '000000' ? '111111' : '000000',
+    password: recoveryNewPass,
+  });
+  check(
+    '找回账号：验证码不对时被拒绝',
+    wrongRecover.status === 400 && wrongRecover.json?.code === 'email_code_invalid',
+    wrongRecover.text,
+  );
+
+  // 上面那次输错会消耗一次尝试，但验证码本身还有效，接着用真码重设
+  const recoverReset = await request('POST', '/api/auth/recover/reset', {
+    email: recoveryEmail,
+    code: recoverCode,
+    password: recoveryNewPass,
+  });
+  check(
+    '找回账号：重设密码后直接登录，邮箱顺手标记为已验证',
+    recoverReset.status === 200 &&
+      recoverReset.json?.user?.username === '找回测试员' &&
+      recoverReset.json?.user?.email_verified === true,
+    recoverReset.text,
+  );
+
+  const oldPassLogin = await request('POST', '/api/auth/login', {
+    username: '找回测试员',
+    password: recoveryOldPass,
+  });
+  check(
+    '找回账号：旧密码登不上了',
+    oldPassLogin.status === 400 && oldPassLogin.json?.code === 'bad_credentials',
+    oldPassLogin.text,
+  );
+
+  const newPassLogin = await request('POST', '/api/auth/login', {
+    username: '找回测试员',
+    password: recoveryNewPass,
+  });
+  check(
+    '找回账号：新密码能登录',
+    newPassLogin.status === 200 && newPassLogin.json?.user?.username === '找回测试员',
+    newPassLogin.text,
+  );
+
+  const reusedCode = await request('POST', '/api/auth/recover/reset', {
+    email: recoveryEmail,
+    code: recoverCode,
+    password: 'another123',
+  });
+  check(
+    '找回账号：验证码用过就作废',
+    reusedCode.status === 400 && reusedCode.json?.code === 'email_code_invalid',
+    reusedCode.text,
+  );
 
   const summary = results.filter((item) => !item.ok);
   console.log(`\n${results.length - summary.length}/${results.length} 项通过`);

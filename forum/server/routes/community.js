@@ -10,6 +10,7 @@ import { saveSchematicFile } from '../lib/schematics.js';
 import { saveAttachmentFile } from '../lib/attachments.js';
 import { config } from '../config.js';
 import { markAllRead, markRead, notifyAdminMessage, unreadNotifications } from '../lib/notify.js';
+import { friendshipBetween } from '../lib/social.js';
 import { snippetOf } from '../lib/serialize.js';
 import { text } from '../lib/validate.js';
 
@@ -200,12 +201,12 @@ export default function register(router) {
       .all(user.id);
 
     const groups = new Map();
+    // 好友申请 / 已通过：一人一条，和系统通知一样不参与折叠
+    const standalone = (type) => type === 'system' || type === 'friend' || type === 'friend_accepted';
     for (const row of rows) {
-      // 系统通知（管理员回复等）每条独立一行，不参与折叠
-      const key =
-        row.type === 'system'
-          ? `${row.type}|${row.target_kind}|${row.id}`
-          : `${row.type}|${row.target_kind}|${row.thread_id}`;
+      const key = standalone(row.type)
+        ? `${row.type}|${row.target_kind}|${row.id}`
+        : `${row.type}|${row.target_kind}|${row.thread_id}`;
       let group = groups.get(key);
       if (!group) {
         group = {
@@ -244,6 +245,17 @@ export default function register(router) {
 
     for (const group of groups.values()) group.actorCount = group.actorIds.size;
 
+    /**
+     * 好友申请类通知带上 request_id：前端拿到就能直接同意 / 拒绝（申请已被处理时为 0）。
+     * 这里按「我和 actor 之间还有没有 pending 申请」现查，避免通知表多存一份业务 id。
+     */
+    for (const group of groups.values()) {
+      group.requestId = 0;
+      if (group.type !== 'friend' || !group.actors.length) continue;
+      const rel = friendshipBetween(user.id, Number(group.actors[0].id));
+      if (rel && rel.status === 'pending' && Number(rel.requester_id) !== user.id) group.requestId = rel.id;
+    }
+
     const items = [...groups.values()];
     const total = items.length;
     const start = (page - 1) * perPage;
@@ -262,6 +274,7 @@ export default function register(router) {
         actor_count: group.actorCount,
         actors: group.actors,
         ids: group.ids,
+        request_id: group.requestId,
         unread: group.unread > 0,
         unread_count: group.unread,
       })),

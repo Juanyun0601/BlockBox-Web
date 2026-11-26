@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-11-22T21:48:46+08:00",
+  "updated": "2026-11-25T12:03:38+08:00",
   "builds": [
     {
       "version": "beta9.1",
@@ -287,8 +287,8 @@
       "packages": [
         {
           "name": "BlockBox-beta10-win64-setup.exe",
-          "size": 27587197,
-          "sha256": "7f4392679f6deec763284ad6c0c42496265866072359f98458c429f1cc65f116",
+          "size": 27723835,
+          "sha256": "be5d431f31a8aec2d9b1c8e0e2bed48d40ef449409029d25084ce4d975730424",
           "url": "",
           "signature": {
             "type": "authenticode",
@@ -300,8 +300,8 @@
         },
         {
           "name": "BlockBox-beta10-win64-portable.zip",
-          "size": 36950093,
-          "sha256": "4deab470fa983a713f575b602fe47901c0c28a7416e0379eb9c6a4fd20e25b14",
+          "size": 37144968,
+          "sha256": "73b56806ebd4fd59af54cfac81c41d7706e98c50426da9622cccd10677db19fd",
           "url": "",
           "signature": null
         }

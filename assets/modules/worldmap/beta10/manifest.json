@@ -4,7 +4,7 @@
   "moduleVersion": "1.0.0",
   "apiVersion": 1,
   "appVersion": "beta10",
-  "generatedAt": "2026-11-22T13:49:08Z",
+  "generatedAt": "2026-11-25T04:03:43Z",
   "files": [
     {
       "abi": "linux-x64",
@@ -16,8 +16,8 @@
     {
       "abi": "windows-x64",
       "url": "blockbox_worldmap-win64-1.0.0.zip",
-      "size": 3717444,
-      "sha256": "a81f133506b5e6ecfb5978635888ff6eda68975682566ae8029abd22db1da646",
+      "size": 3717445,
+      "sha256": "87b91b831a62eec8f2a1ccf26b96e643e86c0837fbb72046b6ef89e106cdf335",
       "library": "blockbox_worldmap.dll"
     }
   ]

@@ -106,7 +106,7 @@ input, textarea, select { font-family: inherit; font-size: 15px; color: inherit;
   border-bottom: 1px solid var(--line);
 }
 
-.topbar-inner { display: flex; align-items: center; gap: 18px; height: 62px; }
+.topbar-inner { display: flex; align-items: center; gap: 16px; height: 62px; }
 
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; letter-spacing: 0.2px; flex: none; }
 .brand-mark {
@@ -135,7 +135,111 @@ input, textarea, select { font-family: inherit; font-size: 15px; color: inherit;
 }
 .nav-search input:focus { width: 240px; border-color: var(--brand-line); }
 
+/* 搜索框收起时（窄一些的桌面和手机）用这颗图标按钮顶上 */
+a.nav-search-btn { display: none; margin-left: auto; flex: none; }
+
 .nav-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+
+/* ---------------- 顶栏账号菜单 ---------------- */
+
+.nav-user-wrap { position: relative; flex: none; }
+.nav-user-btn {
+  display: flex; align-items: center; gap: 5px; padding: 3px 7px 3px 3px;
+  border-radius: 999px; border: 1px solid var(--line-2); background: var(--card);
+  color: var(--ink-3); cursor: pointer;
+  transition: border-color 0.18s, color 0.18s, background 0.18s;
+}
+.nav-user-btn:hover { border-color: var(--brand-line); color: var(--brand); }
+.nav-user-btn:focus-visible { outline: none; border-color: var(--brand-line); box-shadow: 0 0 0 3px var(--brand-soft); }
+.nav-user-wrap.open .nav-user-btn { border-color: var(--brand-line); color: var(--brand); background: var(--brand-soft); }
+.nav-caret { transition: transform 0.18s; }
+.nav-user-wrap.open .nav-caret { transform: rotate(180deg); }
+
+.nav-menu {
+  position: absolute; top: calc(100% + 14px); right: 0; width: 258px; padding: 7px;
+  background: var(--card); border: 1px solid var(--line-2); border-radius: 16px;
+  box-shadow: 0 22px 48px rgba(19, 48, 27, 0.16), 0 2px 6px rgba(19, 48, 27, 0.06);
+  max-height: calc(100vh - 88px); overflow-y: auto; overscroll-behavior: contain;
+  opacity: 0; visibility: hidden; transform: translateY(-6px);
+  transition: opacity 0.16s, transform 0.16s, visibility 0.16s;
+  z-index: 70;
+}
+.nav-user-wrap.open .nav-menu { opacity: 1; visibility: visible; transform: none; }
+
+.nav-menu-head { display: flex; align-items: center; gap: 9px; padding: 7px 9px 9px; min-width: 0; }
+.nav-menu-name {
+  font-size: 14px; font-weight: 800; color: var(--ink); min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.nav-menu-role {
+  margin-left: auto; flex: none; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--brand-line); background: var(--brand-soft);
+  color: var(--brand); font-size: 11px; font-weight: 700; white-space: nowrap;
+}
+
+.nav-menu-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 9px 10px; border: 0; border-radius: 10px; background: none;
+  font: inherit; font-size: 14px; font-weight: 600; color: var(--ink-2);
+  text-align: left; cursor: pointer; transition: background 0.16s, color 0.16s;
+}
+.nav-menu-row:hover, .nav-menu-row:focus-visible { background: var(--brand-soft); color: var(--brand); outline: none; }
+.nav-menu-row.active { background: var(--brand-soft); color: var(--brand); }
+.nav-menu-row svg { flex: none; width: 16px; height: 16px; }
+.nav-menu-row > span:not(.nav-switch):not(.badge):not(.menu-extra) {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.nav-menu-row .menu-extra {
+  margin-left: auto; flex: none; color: var(--brand); font-size: 12.5px;
+  font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.nav-menu-row .badge {
+  margin-left: auto; flex: none; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 999px; background: var(--g700); color: #fff;
+  font-size: 11px; font-weight: 800; display: grid; place-items: center; line-height: 1;
+}
+.nav-menu-sep { height: 1px; background: var(--line); margin: 6px 4px; }
+
+/* 菜单里的深色模式开关 */
+.nav-menu-toggle .nav-switch {
+  margin-left: auto; flex: none; position: relative; width: 36px; height: 20px;
+  border-radius: 999px; background: var(--line-2); transition: background 0.18s;
+}
+.nav-menu-toggle .nav-switch i {
+  position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: transform 0.18s;
+}
+.nav-menu-toggle[aria-checked="true"] .nav-switch { background: var(--g600); }
+.nav-menu-toggle[aria-checked="true"] .nav-switch i { transform: translateX(16px); }
+
+/* 菜单里的语言选择 */
+.nav-menu-lang { cursor: default; }
+.nav-menu-lang .lang-switch { margin-left: auto; flex: none; }
+.nav-menu-lang select {
+  max-width: 148px; height: 30px; padding: 0 8px; border-radius: 8px;
+  border: 1px solid var(--line-2); background: var(--card); color: var(--ink-2);
+  font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; outline: none;
+  transition: border-color 0.18s, color 0.18s;
+}
+.nav-menu-lang select:hover { border-color: var(--brand-line); color: var(--brand); }
+
+/* 手机端导航收进账号菜单 */
+.nav-menu-pages { display: none; }
+
+:root[data-theme="dark"] .nav-menu { box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55); border-color: rgba(255, 255, 255, 0.13); }
+:root[data-theme="dark"] .nav-menu-toggle .nav-switch { background: rgba(255, 255, 255, 0.22); }
+
+/* 游客顶栏在手机上只留品牌、语言、登录、注册；明暗跟随系统，不再占一颗按钮 */
+@media (max-width: 560px) {
+  body.is-guest .nav-search-btn { display: none; }
+  body.is-guest .nav-actions #themeToggle { display: none; }
+  body.is-guest .nav-actions .btn { padding: 0 12px; }
+  body.is-guest .lang-switch select { max-width: 88px; padding: 0 16px 0 20px; font-size: 12px; }
+}
+
+@media (max-width: 380px) {
+  .nav-search-btn { display: none; }
+}
 
 /* ---------------- 语言切换 ---------------- */
 
@@ -380,13 +484,6 @@ input, textarea, select { font-family: inherit; font-size: 15px; color: inherit;
 .tips li { list-style: none; }
 .tips li::before { content: "·"; color: var(--brand); margin-right: 6px; font-weight: 800; }
 
-.nav-user {
-  display: flex; align-items: center; gap: 7px; padding: 3px 10px 3px 3px; border-radius: 999px;
-  border: 1px solid var(--line-2); background: var(--card); max-width: 150px;
-}
-.nav-user:hover { border-color: var(--brand-line); }
-.nav-username { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
 /* ---------------- 通知 ---------------- */
 
 .nav-bell { position: relative; }
@@ -412,6 +509,8 @@ input, textarea, select { font-family: inherit; font-size: 15px; color: inherit;
 .notif-title .light { color: var(--ink-2); font-weight: 600; }
 .notif-excerpt { font-size: 13px; color: var(--ink-3); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notif-time { font-size: 12px; color: var(--ink-3); flex: none; }
+/* 好友申请：通知行里的「同意 / 拒绝」按钮 */
+.notif-actions { display: flex; gap: 6px; flex: none; align-items: center; align-self: center; }
 .notif-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--g600); margin-top: 16px; flex: none; }
 
 /* ---------------- 意见反馈 ---------------- */
@@ -1215,7 +1314,8 @@ body[data-page="thread"] .wrap { max-width: 1200px; }
   .important-form { grid-template-columns: 1fr 1fr; }
   .thread-layout { grid-template-columns: 1fr; }
   .thread-rail { position: static; }
-  .nav-search input { width: 150px; }
+  .nav-search { display: none; }
+  a.nav-search-btn { display: grid; }
   .brand-text small { display: none; }
 }
 
@@ -1229,12 +1329,19 @@ body[data-page="thread"] .wrap { max-width: 1200px; }
     background-position: 8px center, right 5px center;
     background-size: 14px, 11px;
   }
-  .nav-user { padding: 3px; }
-  .nav-username { display: none; }
+  .nav-menu-lang .lang-switch select { max-width: 148px; height: 30px; padding: 0 8px; }
   .brand-text { font-size: 15.5px; }
   .nav-links { display: none; }
   .nav-search { display: none; }
   .brand-text small { display: none; }
+  .nav-menu { width: 252px; }
+  .nav-menu-pages { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+  .nav-menu-pages a {
+    padding: 9px 10px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--ink-2);
+    transition: background 0.16s, color 0.16s;
+  }
+  .nav-menu-pages a:hover { background: var(--brand-soft); color: var(--brand); }
+  .nav-menu-pages a.active { background: var(--brand-soft); color: var(--brand); }
   .hero { padding: 22px; }
   .hero h1 { font-size: 21px; }
   .stats-row { grid-template-columns: repeat(2, 1fr); }
@@ -1346,6 +1453,86 @@ body[data-page="thread"] .wrap { max-width: 1200px; }
   display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%;
   background: var(--g600); vertical-align: 2px;
 }
+
+/* ---------------- 左栏：标题 + 菜单 + 搜索框 ---------------- */
+
+.friends-top { display: flex; align-items: center; gap: 8px; }
+.friends-title { font-size: 17px; font-weight: 800; margin: 0; color: var(--ink); }
+.friends-menu-wrap { position: relative; margin-left: auto; }
+.friends-menu-btn {
+  width: 36px; height: 32px; padding: 0; font-size: 15px; line-height: 1;
+  display: grid; place-items: center;
+}
+.friends-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 90;
+  min-width: 136px; padding: 6px; display: grid; gap: 2px;
+  background: var(--card); border: 1px solid var(--line-2); border-radius: 12px;
+  box-shadow: var(--shadow-md);
+}
+.friends-menu button {
+  border: 0; background: transparent; cursor: pointer; font: inherit;
+  font-size: 13.5px; font-weight: 600; color: var(--ink); text-align: left;
+  padding: 8px 10px; border-radius: 9px; white-space: nowrap;
+}
+.friends-menu button:hover { background: var(--brand-soft); color: var(--brand); }
+
+.friends-search { height: 36px; padding: 0 12px; font-size: 13.5px; }
+
+/* ---------------- 系统通知（好友申请） ---------------- */
+
+.sys-row .fr-badge { margin-left: 2px; }
+.sys-avatar {
+  display: grid; place-items: center; font-size: 13px;
+  background: var(--brand-soft); color: var(--brand);
+}
+.sys-list { gap: 0; padding: 8px 16px 16px; }
+.sys-group-title {
+  font-size: 12px; font-weight: 700; color: var(--ink-3); padding: 12px 2px 4px;
+}
+.sys-item {
+  display: flex; align-items: center; gap: 10px; padding: 11px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.sys-item:last-child { border-bottom: 0; }
+.sys-main { flex: 1; min-width: 0; }
+.sys-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sys-title .sys-text { margin-top: 0; }
+.sys-time { font-size: 12px; color: var(--ink-3); }
+.sys-text { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+
+/* 站内通知行（聊天页「系统通知」面板）：帖子里回复 / @ / 好友申请共用一套 */
+.sys-item.notif {
+  align-items: flex-start; cursor: pointer; border-bottom: 1px solid var(--line);
+  border-radius: 10px; padding: 11px 8px;
+}
+.sys-item.notif:hover { background: var(--card-2); }
+.sys-item.notif.unread .fr-name { color: var(--brand); font-weight: 700; }
+.sys-avatars { display: flex; flex: none; align-items: center; }
+.sys-avatars .avatar + .avatar { margin-left: -8px; box-shadow: 0 0 0 2px var(--card); }
+.sys-quote {
+  font-size: 12.5px; color: var(--ink-3); margin-top: 3px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sys-meta { font-size: 12px; color: var(--ink-3); margin-top: 3px; }
+.sys-go { margin-left: auto; flex: none; color: var(--ink-3); font-size: 16px; line-height: 1; padding: 2px 4px; }
+
+/* ---------------- 菜单里的弹窗：建群勾好友 / 搜人结果 ---------------- */
+
+.gr-pick {
+  display: grid; gap: 2px; max-height: 220px; overflow-y: auto;
+  padding: 6px; background: var(--bg-tint); border: 1px solid var(--line);
+  border-radius: 12px;
+}
+/* 勾选好友的每一行：.field 里的 label 默认是块级标题样式，这里要横排 */
+.field .gr-pick-row {
+  display: flex; align-items: center; gap: 8px; padding: 7px 8px; margin: 0;
+  border-radius: 9px; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--ink);
+}
+.field .gr-pick-row:hover { background: var(--card); }
+.gr-pick-row input { accent-color: var(--g700); width: 15px; height: 15px; cursor: pointer; flex: none; }
+.gr-pick-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-results { display: grid; gap: 2px; max-height: 300px; overflow-y: auto; }
+.fr-results .fr-row { padding: 9px 6px; }
 
 /* ---------------- 聊天面板 ---------------- */
 
@@ -2029,25 +2216,6 @@ body.modal-open { overflow: hidden; }
    方块积分 / 每日签到
    ============================================================ */
 
-/* 顶栏余额入口 */
-.nav-points {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--brand-line);
-  border-radius: 999px;
-  background: var(--brand-soft);
-  color: var(--brand);
-  font-size: 13px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  transition: background 0.18s;
-}
-.nav-points:hover { background: var(--brand-line); }
-.nav-points svg { width: 15px; height: 15px; }
-
 /* 首页侧栏签到卡 */
 .checkin-card-head {
   display: flex;
@@ -2203,8 +2371,6 @@ body.modal-open { overflow: hidden; }
   .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
-  .nav-points { height: 32px; padding: 0 8px; }
-  .nav-points svg { display: none; }
   .points-balance b { font-size: 38px; }
   .checkin-week { gap: 5px; }
   .checkin-day-card { padding: 9px 2px; }
@@ -2725,25 +2891,10 @@ body.modal-open { overflow: hidden; }
   .nav-card.has-card .nav-actions { margin-top: 10px; }
 }
 
-/* 顶栏新增「开发者平台」入口后，收紧导航链接 / 搜索框，避免 1440、1366、1280
-   桌面宽度下右侧的主题、发帖、通知与账号操作被挤出视口。
-   窄一点的桌面收起顶部搜索框（导航里仍有「搜索」入口），保证信息完整。 */
+/* 顶栏只留首页 / 板块 / 联机大厅三个入口，其余收进账号菜单，
+   所以不再按宽度逐个藏搜索框和语言切换；900px 以下才换成搜索图标。 */
 @media (min-width: 721px) {
-  .nav-links { gap: 0; }
-  .nav-links a { padding: 7px 9px; font-size: 14px; }
-  .nav-search input { width: 160px; }
-  .nav-search input:focus { width: 200px; }
-  .nav-actions { gap: 6px; }
+  .nav-links a { padding: 7px 10px; font-size: 14px; }
+  .nav-search input { width: 170px; }
+  .nav-search input:focus { width: 210px; }
 }
-
-@media (min-width: 721px) and (max-width: 1439px) {
-  .nav-search { display: none; }
-}
-
-@media (min-width: 721px) and (max-width: 1199px) {
-  .lang-switch { display: none; }
-}
-
-/* 管理后台顶栏比普通页面多一个「管理」入口，1440 桌面下会多出约 23px；
-   后台用不到顶部搜索（导航里仍有「搜索」），这里直接收起，保证右侧操作区完整。 */
-body[data-page="admin"] .nav-search { display: none; }

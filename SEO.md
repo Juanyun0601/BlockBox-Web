@@ -12,16 +12,16 @@
 | 项目 | 文件 | 作用 |
 | --- | --- | --- |
 | 抓取入口 | `robots.txt` | 全站允许抓取，并声明 sitemap 地址 |
-| 站点地图 | `sitemap.xml` | 首页 / 下载页 / 开发文档 / 更新日志 / 网站地图五个地址，带 lastmod 与权重 |
+| 站点地图 | `sitemap.xml` | 首页 / 下载页 / 可信校验 / 方块图书馆（4 卷）/ 更新日志 / 网站地图，带 lastmod 与权重 |
 | 网站地图页 | `sitemap.html` | 给访客看的「网站地图」页面：全站页面与栏目一页列全，四个页面页脚都能点进来，也帮搜索引擎顺内链 |
-| 规范网址 | 四个页面的 `rel="canonical"` | 避免 `?lang=`、www、别的域名造成重复页面分散权重 |
+| 规范网址 | 各页的 `rel="canonical"` | 避免 `?lang=`、www、别的域名造成重复页面分散权重；旧文档地址 `docs.html` 以 `noindex,follow` + canonical 指向库内新地址，权重过渡而不丢 |
 | 标题与描述 | 四个页面的 `<title>` / `description` | 标题里带上「Minecraft（我的世界）启动器」「免费开源」等搜索词；描述写清平台与卖点 |
 | 分享卡片 | Open Graph + Twitter Card + `assets/img/og-cover.png` | 在 QQ / 微信 / 微博 / B 站 / Discord 里分享时显示统一封面 |
-| 结构化数据 | 四页的 JSON-LD | 首页声明软件（软件名、平台、免费价格、开源许可）与 FAQ，下载 / 文档 / 日志页声明面包屑 |
+| 结构化数据 | 各页的 JSON-LD | 首页声明软件（软件名、平台、免费价格、开源许可）与 FAQ；图书馆首页声明 CollectionPage + 四卷 TechArticle 目录，各卷声明面包屑 |
 | 常见问题 | 首页 `#faq` | 7 组高频问答（是否收费、支持系统、要不要正版、能不能从 PCL2/HMCL 迁移…），对应百度「大家还在问」一类的长尾搜索 |
 | 首页瘦身 | `assets/img/cube.webp` | 首屏立方体从 139 KB PNG 降到 17 KB WebP（老浏览器自动回退 PNG），首屏更快 |
 | 推送密钥 | `<密钥>.txt` + `tools/indexnow.mjs` | IndexNow 密钥文件与推送脚本，见下一节 |
-| 多语言 | `assets/i18n/*.js` | 新增的标题、描述与 FAQ 文案已同步 5 种外文，不会出现中英混排 |
+| 多语言 | `assets/i18n/*.js` | 新增的标题、描述与 FAQ 文案已同步 5 种外文，不会出现中英混排；新增的导航项「文档中心」也已进字典 |
 
 自检（改完页面后建议跑一次）：`python _tmp/seo_check.py` 会检查标签闭合、JSON-LD 能否解析、必备 meta 是否齐全、本地资源是否存在。
 

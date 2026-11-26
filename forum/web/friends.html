@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>好友 · 方块盒子论坛</title>
+<title>聊天 · 方块盒子论坛</title>
 <meta name="description" content="我在方块盒子论坛的好友与私信">
 <link rel="icon" href="/assets/img/icon.ico">
-<script src="/assets/i18n.js?v=20261121a"></script>
-<link rel="stylesheet" href="/assets/forum.css?v=20261122d">
+<script src="/assets/i18n.js?v=20261125c"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261125c">
 <script>
   (function () {
     try {
@@ -24,20 +24,22 @@
 
 <main class="page">
   <div class="wrap" style="max-width: 1080px">
-    <div class="section-head">
-      <h2>好友</h2>
-      <span class="small muted" id="friendsHint"></span>
-      <button class="btn btn-ghost btn-sm" id="friendsRefresh" style="margin-left: auto">刷新</button>
-    </div>
-
     <div class="friends-layout" id="friendsLayout">
       <aside class="friends-side">
-        <div class="tabs" id="friendTabs">
-          <button type="button" class="active" data-tab="friends">好友<span class="tab-dot" id="friendsTabDot" hidden></span></button>
-          <button type="button" data-tab="groups">群聊<span class="tab-dot" id="groupsTabDot" hidden></span></button>
-          <button type="button" data-tab="requests">申请<span class="tab-dot" id="reqTabDot" hidden></span></button>
-          <button type="button" data-tab="add">添加好友</button>
+        <div class="friends-top">
+          <h2 class="friends-title">聊天</h2>
+          <div class="friends-menu-wrap" id="friendsMenuWrap">
+            <button class="btn btn-ghost btn-sm friends-menu-btn" id="friendsMenuBtn" type="button"
+                    title="菜单" aria-label="菜单" aria-haspopup="menu" aria-expanded="false">☰</button>
+            <div class="friends-menu" id="friendsMenu" role="menu" hidden>
+              <button type="button" role="menuitem" data-menu="group">创建群聊</button>
+              <button type="button" role="menuitem" data-menu="add">添加好友</button>
+              <button type="button" role="menuitem" data-menu="refresh">刷新</button>
+            </div>
+          </div>
         </div>
+        <input class="input friends-search" id="friendsSearch" type="search" maxlength="24"
+               placeholder="搜索好友或群聊" aria-label="搜索好友或群聊">
         <div class="card friends-list" id="friendSideBody">
           <div class="skeleton">正在加载…</div>
         </div>
@@ -63,13 +65,26 @@
             <div class="emoji-panel" id="emojiPanel" hidden></div>
           </form>
         </div>
+        <div class="chat-main" id="chatSys" hidden>
+          <div class="chat-head">
+            <span class="avatar avatar-sm sys-avatar" aria-hidden="true">🔔</span>
+            <div>
+              <div class="chat-head-name">系统通知</div>
+              <div class="chat-head-status" id="chatSysStatus">暂无未读通知</div>
+            </div>
+            <div class="chat-head-actions">
+              <button class="btn btn-ghost btn-sm" id="chatSysReadAll" type="button">全部已读</button>
+            </div>
+          </div>
+          <div class="chat-msgs sys-list" id="chatSysList"></div>
+        </div>
       </section>
     </div>
   </div>
 </main>
 
 <footer class="footer" id="siteFooter"></footer>
-<script src="/assets/core.js?v=20261122c"></script>
-<script src="/assets/page-friends.js?v=20261120a"></script>
+<script src="/assets/core.js?v=20261125b"></script>
+<script src="/assets/page-friends.js?v=20261125c"></script>
 </body>
 </html>

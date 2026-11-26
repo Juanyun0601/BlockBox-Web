@@ -19,6 +19,8 @@ BB.boot(async () => {
 
   const actionText = (item) => {
     if (item.target_kind === 'claim') return '发来一条认领消息';
+    if (item.type === 'friend') return '申请加你为好友';
+    if (item.type === 'friend_accepted') return '同意了你的好友申请';
     if (item.type === 'system') return '发来一条消息';
     if (item.type === 'mention') return '在帖子里提到了你';
     if (item.type === 'reply' && item.target_kind === 'post') return '回复了你的回复';
@@ -42,6 +44,14 @@ BB.boot(async () => {
             .slice(0, 3)
             .map((actor) => BB.avatar(actor, 'avatar-sm'))
             .join('');
+          // 好友申请：通知行里直接同意 / 拒绝（申请已被处理过就不显示按钮）
+          const requestId = Number(item.request_id || 0);
+          const actions = requestId
+            ? `<div class="notif-actions">
+                 <button class="btn btn-primary btn-sm" data-accept="${requestId}">同意</button>
+                 <button class="btn btn-ghost btn-sm" data-decline="${requestId}">拒绝</button>
+               </div>`
+            : '';
           return `<div class="notif-row${item.unread ? ' unread' : ''}" data-ids="${item.ids.join(',')}" ${
             target ? `data-href="${target}"` : ''
           }>
@@ -55,6 +65,7 @@ BB.boot(async () => {
               </div>
               ${item.excerpt ? `<div class="notif-excerpt">${BB.esc(item.excerpt)}</div>` : ''}
             </div>
+            ${actions}
             ${item.unread ? '<span class="notif-dot"></span>' : ''}
             <span class="notif-time">${BB.time(item.created_at)}</span>
           </div>`;
@@ -67,9 +78,9 @@ BB.boot(async () => {
     (target) => `/notifications.html?page=${target}`,
   );
 
-  document.querySelectorAll('.notif-row[data-href]').forEach((row) => {
+  document.querySelectorAll('.notif-row').forEach((row) => {
     row.addEventListener('click', async (event) => {
-      if (event.target.closest('a')) return;
+      if (event.target.closest('a') || event.target.closest('button')) return;
       const ids = (row.dataset.ids || '')
         .split(',')
         .map((value) => Number(value))
@@ -79,8 +90,34 @@ BB.boot(async () => {
       } catch {
         /* 标记失败也不影响跳转 */
       }
-      location.href = row.dataset.href;
+      if (row.dataset.href) {
+        location.href = row.dataset.href;
+        return;
+      }
+      row.classList.remove('unread');
+      const dot = row.querySelector('.notif-dot');
+      if (dot) dot.remove();
     });
+  });
+
+  // 好友申请：在通知行里直接同意 / 拒绝，处理完重拉这一页
+  list.addEventListener('click', async (event) => {
+    const accept = event.target.closest('[data-accept]');
+    const decline = event.target.closest('[data-decline]');
+    if (!accept && !decline) return;
+    event.preventDefault();
+    const button = accept || decline;
+    button.disabled = true;
+    try {
+      if (accept) await BB.api(`/api/friends/requests/${accept.dataset.accept}/accept`, { method: 'POST' });
+      else await BB.api(`/api/friends/requests/${decline.dataset.decline}/decline`, { method: 'POST' });
+      BB.toast(accept ? '已同意好友申请' : '已拒绝好友申请', 'ok');
+    } catch (error) {
+      BB.toast(error.message || '操作失败', 'error');
+      button.disabled = false;
+      return;
+    }
+    location.reload();
   });
 
   readAllButton.addEventListener('click', async () => {

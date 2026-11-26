@@ -587,7 +587,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_activity_rewards_publish_once
 CREATE TABLE IF NOT EXISTS notifications (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  type         TEXT    NOT NULL DEFAULT 'reply' CHECK (type IN ('reply', 'mention', 'system')),
+  type         TEXT    NOT NULL DEFAULT 'reply'
+                       CHECK (type IN ('reply', 'mention', 'system', 'friend', 'friend_accepted')),
+  target_kind  TEXT    NOT NULL DEFAULT 'thread',
   actor_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
   thread_id    INTEGER REFERENCES threads(id) ON DELETE CASCADE,
   post_id      INTEGER REFERENCES posts(id) ON DELETE CASCADE,
@@ -1151,6 +1153,29 @@ CREATE TABLE IF NOT EXISTS user_playtime_sessions (
 CREATE INDEX IF NOT EXISTS idx_playtime_user_day ON user_playtime_sessions(user_id, day);
 CREATE INDEX IF NOT EXISTS idx_playtime_user_start ON user_playtime_sessions(user_id, start_at);
 
+-- 手机扫码登录电脑端（电脑端二维码票据）------------------------------------
+-- 电脑端发起时生成一条 pending 票据，二维码里只放 ticket（/qrlogin.html?t=…）。
+-- 手机端扫码后置 scanned，确认后在这里存下给电脑端新建的会话令牌，
+-- 电脑端轮询 status 拿到令牌即完成登录；rejected 表示手机上拒绝了这次登录。
+-- 过期的票据由发起接口顺手清掉（保留一小时，方便刚过期的轮询还能认出「已过期」）。
+CREATE TABLE IF NOT EXISTS qr_login_tickets (
+  ticket        TEXT PRIMARY KEY,
+  device        TEXT NOT NULL DEFAULT '',
+  status        TEXT NOT NULL DEFAULT 'pending',  -- pending / scanned / confirmed / rejected
+  user_id       INTEGER NOT NULL DEFAULT 0,
+  session_token TEXT NOT NULL DEFAULT '',
+  ip            TEXT NOT NULL DEFAULT '',
+  ua            TEXT NOT NULL DEFAULT '',
+  scan_ip       TEXT NOT NULL DEFAULT '',
+  scan_ua       TEXT NOT NULL DEFAULT '',
+  created_at    INTEGER NOT NULL,
+  expires_at    INTEGER NOT NULL,
+  scanned_at    INTEGER NOT NULL DEFAULT 0,
+  confirmed_at  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_qr_login_tickets_expires ON qr_login_tickets(expires_at);
+
 -- 邮件收件箱（用户发到方块盒子专属邮箱的信，后台 SMTP/IMAP 收进来）-------
 -- 只收不回复：用户发什么内容都落库，正文超长按配置截断，附件只记文件名 / 大小。
 -- (mailbox, uid) 唯一，保证同一个邮箱（或 SMTP 桶）的同一封信只入一次库。
@@ -1177,6 +1202,7 @@ CREATE INDEX IF NOT EXISTS idx_mail_messages_received ON mail_messages(received_
 CREATE INDEX IF NOT EXISTS idx_mail_messages_read ON mail_messages(is_read, received_at DESC);
 
 -- 每个邮箱收到哪一封了（IMAP 的 UID 游标）；SMTP 直收不用它
+-- last_error 记最近一次收取失败的原因
 CREATE TABLE IF NOT EXISTS mail_inbox_state (
   mailbox         TEXT PRIMARY KEY,
   last_uid        INTEGER NOT NULL DEFAULT 0,

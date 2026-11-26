@@ -46,6 +46,7 @@ import registerPay from './routes/pay.js';
 import registerComments from './routes/comments.js';
 import registerClaims from './routes/claims.js';
 import registerOAuth from './routes/oauth.js';
+import registerQrLogin from './routes/qrlogin.js';
 import registerDev from './routes/dev.js';
 import { isVerified } from './lib/human-check.js';
 import { isCrawlerUA } from './lib/crawler.js';
@@ -99,7 +100,7 @@ function createRouter() {
 }
 
 const router = createRouter();
-for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerMail, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerClaims, registerOAuth, registerDev]) {
+for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerMail, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerClaims, registerOAuth, registerQrLogin, registerDev]) {
   register(router);
 }
 
@@ -145,6 +146,9 @@ function humanGateExempt(pathname) {
     pathname === '/api/pay/notify' ||
     // 第三方登录：登录页和启动器要先拿到可选方式、设备码，授权回调也不能被滑块拦住
     pathname.startsWith('/api/auth/oauth/') ||
+    // 手机扫码登录：发生在电脑端登录之前，电脑还没有任何验证态，过不了滑块，
+    // 只能等手机确认后再由服务端下发会话；票据本身 3 分钟就过期，不进 URL 也不进日志
+    pathname.startsWith('/api/auth/qr/') ||
     // 开发者平台：第三方服务器拿授权码换令牌、读资料、撤销、调能力接口，过不了滑块。
     // 控制台接口与授权页仍走滑块，只有下面这几个给服务器 / SDK 用的口子放行。
     pathname === '/api/dev/oauth/token' ||
@@ -325,6 +329,9 @@ async function handle(req, res) {
     !pathname.startsWith('/oauth/') &&
     pathname !== '/verify.html' &&
     pathname !== '/robots.txt' &&
+    // 扫码登录落地页：手机用系统相机扫完会直接开这个页面看提示，
+    // 它本身只是一段静态说明、不读任何数据，没必要先拦一道滑块
+    pathname !== '/qrlogin.html' &&
     !isVerified(cookies, req.headers)
   ) {
     // 带上 ?lang=：从外文分享链接进来的访客，验证页也要保持同一语言
@@ -414,8 +421,9 @@ if (isMain) {
   // 活动上线时自动往首页公告栏补一条通知（只补一次，运营删掉后不会反复出现）
   if (ensureActivityAnnouncement()) syncAnnouncementFile();
   initReleases();
-  // 邮件收件：IMAP 拉取 + 服务器 SMTP 直收
+  // 邮件收件：配了 IMAP 才开始定时收信，没配就只保留后台已有的邮件
   startMailInboxPolling();
+  // 服务器直接收信：SMTP_IN_ENABLED=1 时按 MX 记录监听 25 端口收 support@ 的邮件
   startSmtpInbound();
   purgeExpiredSessions();
   purgeOldVisits();

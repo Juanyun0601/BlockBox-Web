@@ -1,16 +1,25 @@
 /**
- * 好友与私信页：
- * 左侧页签（好友 / 群聊 / 申请 / 添加好友），右侧聊天面板；
- * 好友和群聊共用同一个聊天面板，每 4 秒轮询一次 /api/messages/poll，
- * 同时刷新角标、会话列表和当前会话的新消息。
+ * 聊天页（好友与私信）：
+ * 左栏只放「聊天」标题 + 菜单按钮 + 搜索框 + 会话列表（好友和群聊合并按时间排）；
+ * 菜单里有创建群聊、添加好友、刷新；有好友申请时左栏顶部出现「系统通知」，
+ * 右侧面板里直接同意 / 拒绝，不用再切换页签。
+ * 每 4 秒轮询一次 /api/messages/poll，刷新角标、会话列表和当前会话的新消息。
  */
 BB.boot(async () => {
   const layout = document.getElementById('friendsLayout');
   const sideBody = document.getElementById('friendSideBody');
-  const refreshBtn = document.getElementById('friendsRefresh');
+  const searchInput = document.getElementById('friendsSearch');
+  const menuWrap = document.getElementById('friendsMenuWrap');
+  const menuBtn = document.getElementById('friendsMenuBtn');
+  const menu = document.getElementById('friendsMenu');
+  const chatSys = document.getElementById('chatSys');
+  const chatSysList = document.getElementById('chatSysList');
+  const chatSysStatus = document.getElementById('chatSysStatus');
+  const readAllBtn = document.getElementById('chatSysReadAll');
 
   if (!BB.state.me) {
-    refreshBtn.hidden = true;
+    searchInput.hidden = true;
+    menuWrap.hidden = true;
     layout.innerHTML =
       `<div class="empty" style="grid-column: 1 / -1">登录后才能查看好友和私信。
         <a class="btn btn-primary btn-sm" style="margin-left: 10px" href="${BB.loginLink('/friends.html')}">去登录</a></div>`;
@@ -20,10 +29,11 @@ BB.boot(async () => {
   // ------------------------------------------------------------ 状态
 
   let data = { friends: [], incoming: [], outgoing: [], groups: [], total_unread: 0 };
-  let tab = 'friends';
   let peer = null;            // 当前私聊的好友
   let group = null;           // 当前打开的群聊（和 peer 同时只会有一个）
   let activeKind = 'friend';  // 聊天面板现在是私聊（friend）还是群聊（group）
+  let sysOpen = false;        // 右侧面板现在是不是「系统通知」（好友申请）
+  let keyword = '';           // 左栏搜索框里的关键字
   const msgs = new Map();     // 当前会话的消息 id -> msg
   let lastId = 0;             // 已拿到的最大消息 id
   let hasMore = false;
@@ -31,7 +41,7 @@ BB.boot(async () => {
   let pollBusy = false;
   let imageUploading = false;
   let replyTarget = null;     // 正在引用的消息（null = 没有）
-  let searchResults = [];     // 「添加好友」页签的搜索结果
+  let searchResults = [];     // 「添加好友」弹窗的搜索结果
 
   const esc = BB.esc;
   const EMOJIS = ['😀','😁','😂','🤣','😊','😍','😘','😜','🤔','😎','😴','😭','🥺','😡','🤯','🙄',
@@ -215,10 +225,11 @@ BB.boot(async () => {
   async function reload() {
     data = await BB.api('/api/friends');
     if (!Array.isArray(data.groups)) data.groups = [];
+    if (typeof data.unread_notifications === 'number') notifyUnread = data.unread_notifications;
     syncBadge();
   }
 
-  // ------------------------------------------------------------ 左侧列表
+  // ------------------------------------------------------------ 左栏列表
 
   function friendRow(f) {
     const unread = f.unread ? `<span class="fr-badge">${f.unread > 99 ? '99+' : f.unread}</span>` : '';
@@ -276,97 +287,326 @@ BB.boot(async () => {
     </div>`;
   }
 
-  function requestRows() {
-    if (data.incoming.length === 0 && data.outgoing.length === 0) {
-      return '<div class="empty">没有待处理的好友申请</div>';
-    }
-    const incoming = data.incoming.map((item) => `
-      <div class="fr-row" data-user="${item.user.id}">
-        ${BB.avatar(item.user, 'avatar-sm')}
-        <div class="fr-main">
-          <div class="fr-top"><span class="fr-name">${esc(item.user.display_name)}</span></div>
-          <div class="fr-preview">${esc(BB.time(item.created_at))}申请加你为好友</div>
+  /** 系统通知（站内通知）：钉在会话列表最上面，好友申请就在这里处理 */
+  function sysNotifyRow() {
+    const incoming = data.incoming;
+    let preview;
+    if (incoming.length > 1) preview = `${incoming.length} 位玩家申请加你为好友`;
+    else if (incoming.length === 1) preview = `${incoming[0].user.display_name} 申请加你为好友`;
+    else if (notifyUnread > 0) preview = `${notifyUnread} 条未读通知`;
+    else if (data.outgoing.length > 0) preview = `${data.outgoing.length} 条申请等待对方同意`;
+    else preview = '暂无新通知';
+    const badge = notifyUnread > 0
+      ? `<span class="fr-badge">${notifyUnread > 99 ? '99+' : notifyUnread}</span>`
+      : '';
+    return `<div class="fr-row sys-row${sysOpen ? ' active' : ''}" data-sys="1" title="查看系统通知">
+      <span class="avatar avatar-sm sys-avatar" aria-hidden="true">🔔</span>
+      <div class="fr-main">
+        <div class="fr-top">
+          <span class="fr-name">系统通知</span>
+          ${badge}
         </div>
-        <div class="fr-actions">
-          <button class="btn btn-primary btn-sm" data-accept="${item.id}">同意</button>
-          <button class="btn btn-ghost btn-sm" data-decline="${item.id}">拒绝</button>
-        </div>
-      </div>`);
-    const outgoing = data.outgoing.map((item) => `
-      <div class="fr-row" data-user="${item.user.id}">
-        ${BB.avatar(item.user, 'avatar-sm')}
-        <div class="fr-main">
-          <div class="fr-top"><span class="fr-name">${esc(item.user.display_name)}</span></div>
-          <div class="fr-preview">等待对方同意</div>
-        </div>
-        <div class="fr-actions"><button class="btn btn-ghost btn-sm" data-withdraw="${item.id}">撤回</button></div>
-      </div>`);
-    return incoming.join('') + outgoing.join('');
+        <div class="fr-preview">${esc(preview)}</div>
+      </div>
+    </div>`;
   }
 
-  /** 搜索结果行：按钮文案按当前好友关系决定 */
-  function addActionButton(user) {
-    if (data.friends.some((item) => item.id === user.id)) {
-      return '<button class="btn btn-ghost btn-sm" disabled>已是好友</button>';
+  /** 左栏会话行：官方全用户群、官方客服固定在最上面，其余按最后一条消息时间倒序 */
+  function conversationRows() {
+    const kw = keyword.trim().toLowerCase();
+    const hit = (name) => !kw || String(name || '').toLowerCase().includes(kw);
+    const rows = [];
+    for (const g of sortedGroups()) {
+      if (!hit(g.name)) continue;
+      rows.push({ rank: g.official ? 0 : 2, ts: g.last_message ? g.last_message.created_at : 0, html: groupRow(g) });
     }
-    const incoming = data.incoming.find((item) => item.user.id === user.id);
-    if (incoming) {
-      return `<button class="btn btn-primary btn-sm" data-accept="${incoming.id}">同意申请</button>`;
+    const friends = [...data.friends].sort((a, b) => {
+      const at = a.last_message ? a.last_message.created_at : 0;
+      const bt = b.last_message ? b.last_message.created_at : 0;
+      if (!!b.official !== !!a.official) return b.official ? 1 : -1;
+      return bt - at;
+    });
+    for (const f of friends) {
+      if (!hit(f.display_name || f.username)) continue;
+      rows.push({ rank: f.official ? 1 : 2, ts: f.last_message ? f.last_message.created_at : 0, html: friendRow(f) });
     }
-    const outgoing = data.outgoing.find((item) => item.user.id === user.id);
-    if (outgoing) {
-      return `<button class="btn btn-ghost btn-sm" data-withdraw="${outgoing.id}">撤回申请</button>`;
-    }
-    return `<button class="btn btn-primary btn-sm" data-add="${user.id}">加好友</button>`;
-  }
-
-  function renderSearchResults() {
-    const host = document.getElementById('frSearchResults');
-    if (!host) return;
-    if (!searchResults.length) {
-      host.innerHTML = '<div class="empty">没有找到这个用户</div>';
-      return;
-    }
-    host.innerHTML = searchResults.map((user) => `
-      <div class="fr-row" data-user="${user.id}">
-        ${BB.avatar(user, 'avatar-sm')}
-        <div class="fr-main">
-          <div class="fr-top"><span class="fr-name">${esc(user.display_name)}</span></div>
-          <div class="fr-preview">@${esc(user.username)}</div>
-        </div>
-        <div class="fr-actions">${addActionButton(user)}</div>
-      </div>`).join('');
+    rows.sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : b.ts - a.ts));
+    return rows.map((row) => row.html);
   }
 
   function renderSide() {
-    if (tab === 'add' && document.activeElement && document.activeElement.id === 'frSearchInput') {
-      return; // 正在输入时不要重建，避免打断输入
-    }
     const scrollTop = sideBody.scrollTop;
-    if (tab === 'friends') {
-      sideBody.innerHTML = data.friends.length
-        ? data.friends.map(friendRow).join('')
-        : '<div class="empty">还没有好友，去「添加好友」找一个吧</div>';
-    } else if (tab === 'groups') {
-      const groups = sortedGroups();
-      sideBody.innerHTML = groups.length
-        ? groups.map(groupRow).join('')
-        : '<div class="empty">还没有群聊，在方块盒子里和好友一起建个群吧</div>';
-    } else if (tab === 'requests') {
-      sideBody.innerHTML = requestRows();
+    const parts = [sysNotifyRow()];
+    const rows = conversationRows();
+    if (rows.length) {
+      parts.push(...rows);
+    } else if (keyword.trim()) {
+      parts.push('<div class="empty">没有找到匹配的会话</div>');
     } else {
-      sideBody.innerHTML = `
-        <div class="fr-search">
-          <input class="input" id="frSearchInput" type="search" maxlength="24"
-                 placeholder="输入用户名或昵称搜索" value="${esc(document.getElementById('frSearchInput')?.value || '')}">
-        </div>
-        <div id="frSearchResults">${searchResults.length ? '' : '<div class="empty">搜到玩家后点「加好友」，对方同意就能聊天了</div>'}</div>`;
-      renderSearchResults();
+      parts.push('<div class="empty">还没有好友，点右上角菜单「添加好友」加一个吧</div>');
     }
+    sideBody.innerHTML = parts.join('');
     sideBody.scrollTop = scrollTop;
-    document.getElementById('friendsTabDot').hidden = !(data.total_unread > 0);
-    document.getElementById('groupsTabDot').hidden = !(groupUnreadTotal() > 0);
-    document.getElementById('reqTabDot').hidden = !(data.incoming.length > 0);
+  }
+
+  // ------------------------------------------------------------ 系统通知（复用站内通知）
+  // 左栏「系统通知」= 顶栏铃铛 / 通知页 / 启动器通知页的同一份数据（GET /api/notifications），
+  // 好友申请在通知里带 request_id，点开就能同意 / 拒绝，不再单独维护一套申请列表。
+
+  let notifyItems = [];   // 站内通知（当前一页）
+  let notifyUnread = 0;   // 未读通知数（左栏角标 + 顶栏角标共用）
+  let notifyBusy = false;
+
+  /** 通知里是谁：最多三个名字，多了显示「等 N 人」 */
+  function notifActorsText(item) {
+    const names = (item.actors || []).map((actor) => actor.display_name || actor.username).filter(Boolean);
+    if (!names.length) return item.type === 'system' ? '管理团队' : '系统';
+    if (Number(item.actor_count || names.length) > names.length) {
+      return `${names[0]} 等 ${item.actor_count} 人`;
+    }
+    return names.join('、');
+  }
+
+  /** 通知动作：好友申请 / 已通过 / 回复 / 提及 / 系统消息 */
+  function notifActionText(item) {
+    if (item.type === 'friend') return '申请加你为好友';
+    if (item.type === 'friend_accepted') return '同意了你的好友申请';
+    if (item.type === 'mention') return '在帖子里提到了你';
+    if (item.type === 'system') return item.target_kind === 'admin' ? '发来一条消息' : '系统公告';
+    if (item.target_kind === 'post') return '回复了你的楼层';
+    return '回复了你的主题';
+  }
+
+  function notifHref(item) {
+    if (!item.thread_id) return '';
+    return `/thread.html?id=${item.thread_id}${item.post_id ? `#post-${item.post_id}` : ''}`;
+  }
+
+  function notifRow(item) {
+    const requestId = Number(item.request_id || 0);
+    const ids = (item.ids && item.ids.length ? item.ids : [item.id]).join(',');
+    const href = notifHref(item);
+    const avatars = (item.actors || []).slice(0, 3).map((actor) => BB.avatar(actor, 'avatar-sm')).join('');
+    const quote = item.type === 'friend' || item.type === 'friend_accepted'
+      ? ''
+      : (item.thread_title ? `「${item.thread_title}」` : '');
+    const actions = requestId
+      ? `<div class="fr-actions">
+           <button class="btn btn-primary btn-sm" data-accept="${requestId}">同意</button>
+           <button class="btn btn-ghost btn-sm" data-decline="${requestId}">拒绝</button>
+         </div>`
+      : (href ? '<span class="sys-go" aria-hidden="true">›</span>' : '');
+    return `<div class="sys-item notif${item.unread ? ' unread' : ''}" data-notif="${item.id}"
+        data-ids="${esc(ids)}"${href ? ` data-href="${esc(href)}"` : ''}>
+      <div class="sys-avatars">${avatars || '<span class="avatar avatar-sm sys-avatar" aria-hidden="true">🔔</span>'}</div>
+      <div class="sys-main">
+        <div class="sys-title">
+          <span class="fr-name">${esc(notifActorsText(item))}</span>
+          <span class="sys-text">${esc(notifActionText(item))}</span>
+        </div>
+        ${quote ? `<div class="sys-quote">${esc(quote)}</div>` : ''}
+        ${item.excerpt ? `<div class="sys-quote">${esc(item.excerpt)}</div>` : ''}
+        <div class="sys-meta"><span class="sys-time">${esc(BB.time(item.created_at))}</span>${item.count > 1 ? ` · 共 ${item.count} 条` : ''}</div>
+      </div>
+      ${actions}
+    </div>`;
+  }
+
+  /** 我发出去、还在等对方同意的申请：跟着通知列表一起显示，方便撤回 */
+  function sysOutgoingRow(item) {
+    const user = item.user;
+    return `<div class="sys-item">
+      ${BB.avatar(user, 'avatar-sm')}
+      <div class="sys-main">
+        <div class="sys-title"><span class="fr-name">${esc(user.display_name)}</span><span class="sys-time">${esc(BB.time(item.created_at))}</span></div>
+        <div class="sys-text">等待对方同意</div>
+      </div>
+      <div class="fr-actions">
+        <button class="btn btn-ghost btn-sm" data-withdraw="${item.id}">撤回</button>
+      </div>
+    </div>`;
+  }
+
+  function renderSys() {
+    chatSysStatus.textContent = notifyUnread > 0 ? `${notifyUnread} 条未读通知` : '暂无未读通知';
+    if (readAllBtn) readAllBtn.disabled = notifyUnread === 0;
+    const blocks = [];
+    if (notifyItems.length) {
+      blocks.push(notifyItems.map(notifRow).join(''));
+    } else if (notifyBusy) {
+      blocks.push('<div class="empty">正在加载通知…</div>');
+    } else {
+      blocks.push('<div class="empty">还没有通知。别人回复你、在帖子里 @ 你，或申请加你好友，都会收进这里。</div>');
+    }
+    if (data.outgoing.length) {
+      blocks.push('<div class="sys-group-title">我发出的好友申请</div>');
+      blocks.push(data.outgoing.map(sysOutgoingRow).join(''));
+    }
+    chatSysList.innerHTML = blocks.join('');
+  }
+
+  /** 拉一页站内通知（和通知页同一个接口），顺带同步未读数 */
+  async function loadNotifications() {
+    notifyBusy = true;
+    try {
+      const res = await BB.api('/api/notifications?per_page=20');
+      notifyItems = res.items || [];
+      notifyUnread = Number(res.unread || 0);
+      BB.state.unread = notifyUnread;
+      if (BB.refreshNav) BB.refreshNav();
+    } catch (error) {
+      notifyItems = [];
+      BB.toast(error.message || '通知加载失败', 'error');
+    } finally {
+      notifyBusy = false;
+      if (sysOpen) renderSys();
+      renderSide();
+    }
+  }
+
+  /** 打开系统通知面板：右侧换成一列站内通知，好友申请就地处理 */
+  async function openSys() {
+    sysOpen = true;
+    peer = null;
+    group = null;
+    activeKind = 'friend';
+    resetConvState();
+    chatEmpty.hidden = true;
+    chatMain.hidden = true;
+    chatSys.hidden = false;
+    notifyItems = [];
+    renderSys();
+    renderSide();
+    await loadNotifications();
+  }
+
+  /** 把通知标为已读（组内一起），并同步角标 */
+  async function markNotifRead(ids) {
+    if (!ids.length) return;
+    try {
+      const res = await BB.api('/api/notifications/read', { method: 'POST', body: { ids } });
+      notifyUnread = Number(res.unread || 0);
+      BB.state.unread = notifyUnread;
+      if (BB.refreshNav) BB.refreshNav();
+    } catch {
+      /* 标记失败不影响继续看，下次进面板再同步 */
+    }
+    await loadNotifications();
+  }
+
+  // ------------------------------------------------------------ 弹窗
+
+  /** 通用弹窗：返回 mask 和关闭函数，点遮罩 / 按 Esc 都能关 */
+  function openModal(label, html) {
+    const mask = document.createElement('div');
+    mask.className = 'modal-mask';
+    mask.innerHTML = `<div class="modal-card" role="dialog" aria-modal="true" aria-label="${esc(label)}">${html}</div>`;
+    document.body.appendChild(mask);
+    document.body.classList.add('modal-open');
+    const close = () => {
+      mask.remove();
+      if (!document.querySelector('.modal-mask')) document.body.classList.remove('modal-open');
+      document.removeEventListener('keydown', onKey);
+    };
+    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    mask.addEventListener('click', (event) => { if (event.target === mask) close(); });
+    return { mask, close };
+  }
+
+  /** 创建群聊：起个名字 + 勾好友；建好直接打开这个群 */
+  function openCreateGroup() {
+    const invitable = data.friends.filter((item) => !item.official);
+    const picks = invitable.length
+      ? invitable.map((item) => `<label class="gr-pick-row">
+          <input type="checkbox" value="${item.id}">
+          ${BB.avatar(item, 'avatar-sm')}
+          <span class="gr-pick-name">${esc(item.display_name)}</span>
+        </label>`).join('')
+      : '<div class="empty" style="padding:16px">还没有好友，先从菜单里添加好友吧</div>';
+    const { mask, close } = openModal('创建群聊', `
+      <h3>创建群聊</h3>
+      <p class="muted small">给群聊起个名字，再勾选要一起聊的好友。</p>
+      <div class="field">
+        <label for="grName">群名称</label>
+        <input class="input" id="grName" maxlength="20" placeholder="给群聊起个名字">
+      </div>
+      <div class="field">
+        <label>邀请好友</label>
+        <div class="gr-pick" id="grPick">${picks}</div>
+      </div>
+      <div class="modal-error" id="grError"></div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost btn-sm" data-act="cancel" type="button">取消</button>
+        <button class="btn btn-primary btn-sm" data-act="ok" type="button">创建</button>
+      </div>`);
+    const nameInput = mask.querySelector('#grName');
+    const errorHost = mask.querySelector('#grError');
+    const okButton = mask.querySelector('[data-act="ok"]');
+    nameInput.focus();
+    mask.addEventListener('click', async (event) => {
+      if (event.target.closest('[data-act="cancel"]')) { close(); return; }
+      if (!event.target.closest('[data-act="ok"]')) return;
+      const name = nameInput.value.trim();
+      const memberIds = [...mask.querySelectorAll('#grPick input:checked')].map((el) => Number(el.value));
+      if (!name) { errorHost.textContent = '先给群聊起个名字'; nameInput.focus(); return; }
+      if (!memberIds.length) { errorHost.textContent = '至少勾选一位好友'; return; }
+      okButton.disabled = true;
+      errorHost.textContent = '';
+      try {
+        const res = await BB.api('/api/groups', { method: 'POST', body: { name, member_ids: memberIds } });
+        close();
+        BB.toast('群聊已创建', 'ok');
+        await reload().catch(() => {});
+        renderSide();
+        const created = groupById(res.group && res.group.id);
+        if (created) openGroup(created);
+      } catch (error) {
+        errorHost.textContent = error.message || '创建失败，请稍后再试';
+      } finally {
+        okButton.disabled = false;
+      }
+    });
+  }
+
+  /** 添加好友：搜人 + 加好友 / 同意 / 撤回，申请结果都回到系统通知里看 */
+  function openAddFriend() {
+    searchResults = [];
+    const { mask, close } = openModal('添加好友', `
+      <h3>添加好友</h3>
+      <p class="muted small">按用户名或昵称搜索玩家，对方同意后就能聊天。</p>
+      <div class="field">
+        <label for="frSearchInput">搜索玩家</label>
+        <input class="input" id="frSearchInput" type="search" maxlength="24" placeholder="输入用户名或昵称搜索">
+      </div>
+      <div class="fr-results" id="frSearchResults"><div class="empty">搜到玩家后点「加好友」，对方同意就能聊天了</div></div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost btn-sm" data-act="close" type="button">关闭</button>
+      </div>`);
+    mask.querySelector('#frSearchInput').focus();
+    mask.addEventListener('input', (event) => {
+      if (event.target.id !== 'frSearchInput') return;
+      window.clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(() => doSearch(event.target.value), 300);
+    });
+    mask.addEventListener('keydown', (event) => {
+      if (event.target.id === 'frSearchInput' && event.key === 'Enter') {
+        event.preventDefault();
+        window.clearTimeout(searchTimer);
+        doSearch(event.target.value);
+      }
+    });
+    mask.addEventListener('click', async (event) => {
+      if (event.target.closest('[data-act="close"]')) { close(); return; }
+      const accept = event.target.closest('[data-accept]');
+      if (accept) return acceptRequest(Number(accept.dataset.accept));
+      const decline = event.target.closest('[data-decline]');
+      if (decline) return declineRequest(Number(decline.dataset.decline));
+      const withdraw = event.target.closest('[data-withdraw]');
+      if (withdraw) return withdrawRequest(Number(withdraw.dataset.withdraw));
+      const add = event.target.closest('[data-add]');
+      if (add) return addFriend(Number(add.dataset.add));
+    });
   }
 
   // ------------------------------------------------------------ 右侧聊天
@@ -489,8 +729,10 @@ BB.boot(async () => {
     peer = { ...friend };
     group = null;
     activeKind = 'friend';
+    sysOpen = false;
     resetConvState();
     chatEmpty.hidden = true;
+    chatSys.hidden = true;
     chatMain.hidden = false;
     chatMsgs.innerHTML = '<div class="empty">正在加载消息…</div>';
     renderChatHead();
@@ -523,8 +765,10 @@ BB.boot(async () => {
     group = { ...target };
     peer = null;
     activeKind = 'group';
+    sysOpen = false;
     resetConvState();
     chatEmpty.hidden = true;
+    chatSys.hidden = true;
     chatMain.hidden = false;
     chatMsgs.innerHTML = '<div class="empty">正在加载消息…</div>';
     renderGroupHead();
@@ -553,10 +797,12 @@ BB.boot(async () => {
     peer = null;
     group = null;
     activeKind = 'friend';
+    sysOpen = false;
     msgs.clear();
     lastId = 0;
     hasMore = false;
     chatMain.hidden = true;
+    chatSys.hidden = true;
     chatEmpty.hidden = false;
     renderSide();
   }
@@ -565,6 +811,7 @@ BB.boot(async () => {
   function reopenActive() {
     if (activeKind === 'group' && group) openGroup(group);
     else if (peer) openChat(peer);
+    else if (sysOpen) loadNotifications();
   }
 
   // ------------------------------------------------------------ 动作
@@ -626,15 +873,25 @@ BB.boot(async () => {
     }
   }
 
+  /** 同意申请：刷新列表和系统通知；如果正开着系统通知，就直接打开和 TA 的聊天 */
   async function acceptRequest(id) {
+    let userId = 0;
     try {
-      await BB.api(`/api/friends/requests/${id}/accept`, { method: 'POST' });
+      const res = await BB.api(`/api/friends/requests/${id}/accept`, { method: 'POST' });
+      userId = Number(res.user_id || 0);
       BB.toast('已同意好友申请', 'ok');
     } catch (error) {
       BB.toast(error.message || '操作失败', 'error');
     }
+    const stayOnSys = sysOpen;
     await reload().catch(() => {});
     renderSide();
+    renderSearchResults();
+    await loadNotifications();
+    if (stayOnSys && userId) {
+      const friend = friendById(userId);
+      if (friend) openChat(friend);
+    }
   }
 
   async function declineRequest(id) {
@@ -645,6 +902,8 @@ BB.boot(async () => {
     }
     await reload().catch(() => {});
     renderSide();
+    renderSearchResults();
+    await loadNotifications();
   }
 
   async function withdrawRequest(id) {
@@ -655,6 +914,8 @@ BB.boot(async () => {
     }
     await reload().catch(() => {});
     renderSide();
+    renderSearchResults();
+    await loadNotifications();
   }
 
   async function addFriend(userId) {
@@ -667,6 +928,7 @@ BB.boot(async () => {
     await reload().catch(() => {});
     renderSearchResults();
     renderSide();
+    renderSys();
   }
 
   async function removeFriend() {
@@ -702,8 +964,8 @@ BB.boot(async () => {
   }
 
   let searchTimer = 0;
-  async function doSearch(keyword) {
-    const query = keyword.trim();
+  async function doSearch(keywordValue) {
+    const query = keywordValue.trim();
     if (!query) {
       searchResults = [];
       renderSearchResults();
@@ -718,7 +980,62 @@ BB.boot(async () => {
     }
   }
 
+  /** 搜索结果行：按钮文案按当前好友关系决定 */
+  function addActionButton(user) {
+    if (data.friends.some((item) => item.id === user.id)) {
+      return '<button class="btn btn-ghost btn-sm" disabled>已是好友</button>';
+    }
+    const incoming = data.incoming.find((item) => item.user.id === user.id);
+    if (incoming) {
+      return `<button class="btn btn-primary btn-sm" data-accept="${incoming.id}">同意申请</button>`;
+    }
+    const outgoing = data.outgoing.find((item) => item.user.id === user.id);
+    if (outgoing) {
+      return `<button class="btn btn-ghost btn-sm" data-withdraw="${outgoing.id}">撤回申请</button>`;
+    }
+    return `<button class="btn btn-primary btn-sm" data-add="${user.id}">加好友</button>`;
+  }
+
+  function renderSearchResults() {
+    const host = document.getElementById('frSearchResults');
+    if (!host) return;
+    if (!searchResults.length) {
+      host.innerHTML = '<div class="empty">没有找到这个用户</div>';
+      return;
+    }
+    host.innerHTML = searchResults.map((user) => `
+      <div class="fr-row" data-user="${user.id}">
+        ${BB.avatar(user, 'avatar-sm')}
+        <div class="fr-main">
+          <div class="fr-top"><span class="fr-name">${esc(user.display_name)}</span></div>
+          <div class="fr-preview">@${esc(user.username)}</div>
+        </div>
+        <div class="fr-actions">${addActionButton(user)}</div>
+      </div>`).join('');
+  }
+
+  /** 菜单里的「刷新」：重拉列表，顺带把当前打开的面板刷一遍 */
+  async function refreshAll() {
+    await reload().catch(() => {});
+    renderSide();
+    if (sysOpen) await loadNotifications();
+    if (activeConv()) reopenActive();
+    BB.toast('已刷新', 'ok');
+  }
+
+  // ------------------------------------------------------------ 菜单
+
+  function setMenu(open) {
+    menu.hidden = !open;
+    menuBtn.setAttribute('aria-expanded', String(open));
+  }
+
   // ------------------------------------------------------------ 轮询
+
+  /** 新收到好友申请时提示一下，免得只看到一个不显眼的角标 */
+  function notifyRequests() {
+    BB.toast('收到新的好友申请，点左侧「系统通知」查看', 'ok');
+  }
 
   async function poll() {
     if (document.hidden || pollBusy) return;
@@ -734,15 +1051,20 @@ BB.boot(async () => {
         if (lastId > 0) params.set('group_after_id', lastId);
       }
       const res = await BB.api(`/api/messages/poll?${params}`);
+      const before = data.incoming.length;
+      const beforeUnread = notifyUnread;
       data.friends = res.friends || [];
       data.groups = res.groups || [];
       data.total_unread = Number(res.total_unread || 0);
       const incomingCount = Number(res.incoming_requests || 0);
-      if (incomingCount !== data.incoming.length && tab === 'requests') {
-        await reload().catch(() => {}); // 申请页开着时把列表也刷出来
-      } else {
-        data.incoming.length = Math.min(data.incoming.length, incomingCount);
+      if (typeof res.unread_notifications === 'number') notifyUnread = res.unread_notifications;
+      // 申请数量变了就把申请详情重拉一遍（列表里只带数量）
+      if (incomingCount !== before) {
+        await reload().catch(() => {});
+        if (incomingCount > before) notifyRequests();
       }
+      // 通知有新动静（自己申请通过 / 别人回复等）时同步那一页通知
+      if (sysOpen && notifyUnread !== beforeUnread) await loadNotifications();
       if (activeKind === 'group' && group) {
         const fresh = groupById(group.id);
         if (!fresh) {
@@ -760,6 +1082,7 @@ BB.boot(async () => {
         const mine = friendById(peer.id);
         if (mine && mine.unread > 0) mine.unread = 0;
       }
+      if (sysOpen) renderSys();
       renderSide();
       syncBadge();
     } catch {
@@ -774,23 +1097,40 @@ BB.boot(async () => {
 
   // ------------------------------------------------------------ 事件
 
-  document.getElementById('friendTabs').addEventListener('click', async (event) => {
-    const button = event.target.closest('button[data-tab]');
-    if (!button) return;
-    tab = button.dataset.tab;
-    document.querySelectorAll('#friendTabs button').forEach((item) => item.classList.toggle('active', item === button));
-    if (tab !== 'friends') await reload().catch(() => {});
-    renderSide();
+  menuBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setMenu(menu.hidden);
+  });
+  menu.addEventListener('click', (event) => {
+    const item = event.target.closest('[data-menu]');
+    if (!item) return;
+    setMenu(false);
+    const action = item.dataset.menu;
+    if (action === 'group') openCreateGroup();
+    else if (action === 'add') openAddFriend();
+    else if (action === 'refresh') refreshAll();
+  });
+  document.addEventListener('click', (event) => {
+    if (!menu.hidden && !event.target.closest('#friendsMenuWrap')) setMenu(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !menu.hidden) setMenu(false);
   });
 
-  refreshBtn.addEventListener('click', async () => {
-    await reload().catch(() => {});
+  searchInput.addEventListener('input', () => {
+    keyword = searchInput.value;
     renderSide();
-    if (activeConv()) reopenActive();
+  });
+  searchInput.addEventListener('search', () => {
+    keyword = searchInput.value;
+    renderSide();
   });
 
   sideBody.addEventListener('click', (event) => {
-    if (event.target.closest('button')) return; // 按钮有自己的 data-* 处理
+    if (event.target.closest('[data-sys]')) {
+      openSys();
+      return;
+    }
     const row = event.target.closest('[data-peer]');
     if (row) {
       const friend = friendById(Number(row.dataset.peer));
@@ -804,29 +1144,45 @@ BB.boot(async () => {
     }
   });
 
-  sideBody.addEventListener('click', async (event) => {
+  chatSysList.addEventListener('click', async (event) => {
     const accept = event.target.closest('[data-accept]');
-    if (accept) return acceptRequest(accept.dataset.accept);
+    if (accept) return acceptRequest(Number(accept.dataset.accept));
     const decline = event.target.closest('[data-decline]');
-    if (decline) return declineRequest(decline.dataset.decline);
+    if (decline) return declineRequest(Number(decline.dataset.decline));
     const withdraw = event.target.closest('[data-withdraw]');
-    if (withdraw) return withdrawRequest(withdraw.dataset.withdraw);
-    const add = event.target.closest('[data-add]');
-    if (add) return addFriend(Number(add.dataset.add));
+    if (withdraw) return withdrawRequest(Number(withdraw.dataset.withdraw));
+    // 点一行通知：标已读，帖子类通知顺带跳过去
+    const row = event.target.closest('[data-notif]');
+    if (!row) return;
+    const ids = (row.dataset.ids || '').split(',').map(Number).filter((id) => id > 0);
+    const href = row.dataset.href || '';
+    if (href) {
+      try {
+        await BB.api('/api/notifications/read', { method: 'POST', body: { ids } });
+      } catch {
+        /* 标记失败也照常跳转 */
+      }
+      location.href = href;
+      return;
+    }
+    if (row.classList.contains('unread')) await markNotifRead(ids);
   });
 
-  sideBody.addEventListener('input', (event) => {
-    if (event.target.id !== 'frSearchInput') return;
-    window.clearTimeout(searchTimer);
-    searchTimer = window.setTimeout(() => doSearch(event.target.value), 300);
-  });
-  sideBody.addEventListener('keydown', (event) => {
-    if (event.target.id === 'frSearchInput' && event.key === 'Enter') {
-      event.preventDefault();
-      window.clearTimeout(searchTimer);
-      doSearch(event.target.value);
-    }
-  });
+  if (readAllBtn) {
+    readAllBtn.addEventListener('click', async () => {
+      readAllBtn.disabled = true;
+      try {
+        const res = await BB.api('/api/notifications/read', { method: 'POST', body: {} });
+        notifyUnread = Number(res.unread || 0);
+        BB.state.unread = notifyUnread;
+        if (BB.refreshNav) BB.refreshNav();
+        BB.toast('已全部标为已读', 'ok');
+      } catch (error) {
+        BB.toast(error.message || '操作失败', 'error');
+      }
+      await loadNotifications();
+    });
+  }
 
   chatForm.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -902,10 +1258,6 @@ BB.boot(async () => {
   const groupId = Number(BB.param('group')) || 0;
   if (groupId) {
     const target = groupById(groupId);
-    if (target) {
-      tab = 'groups';
-      document.querySelectorAll('#friendTabs button').forEach((item) => item.classList.toggle('active', item.dataset.tab === 'groups'));
-      openGroup(target);
-    }
+    if (target) openGroup(target);
   }
 });

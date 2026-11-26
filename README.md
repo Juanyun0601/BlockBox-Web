@@ -8,15 +8,16 @@
 方块盒子官网/
 ├── index.html        # 单页官网（导航/英雄区/核心功能/独特魅力/横向对比/常见问题/下载/页脚）
 ├── download.html     # 下载页（最新版 + 历史版本；自动识别当前系统与架构）
-├── docs.html         # 插件开发文档（开发者平台）
+├── docs.html         # 旧地址：插件开发文档已迁入 library/，这里只做跳转（保留锚点转发）
+├── library/          # 方块图书馆：全部文档的入口（mcblockbox.top/library/）
 ├── changelog.html    # 更新日志页（读 latest.json，按版本查看新增/调整/修复）
 ├── robots.txt        # 搜索引擎抓取规则，里面声明了 sitemap 地址
 ├── sitemap.xml       # 站点地图；页面有改动时顺手更新 lastmod
 ├── 8cbafa2b….txt     # IndexNow 密钥（必应 / Yandex 推送用，别删、别改名）
 ├── SEO.md            # 搜索引擎优化说明：已做了什么、站长平台待办、IndexNow 用法
-├── tools/            # 运维小脚本（indexnow.mjs：把 sitemap 里的地址推给搜索引擎）
-├── css/              # 文档页独立样式（含语言切换器样式）
-├── js/               # 文档页脚本（导航交互）
+├── tools/            # 运维脚本（indexnow.mjs 推送搜索引擎；build-library.mjs / check-library.mjs 构建与自检文档站）
+├── css/              # 旧文档页样式（docs.html 跳转后仅作历史保留）
+├── js/               # 旧文档页脚本（同上）
 └── assets/
     ├── style.css     # 首页/下载页全部样式（CSS 变量定义在 :root，可改主题色）
     ├── main.js       # 交互：滚动入场、数字计数、AI 对话演示、立方体视差
@@ -38,6 +39,33 @@
         └── icon.ico      # 应用图标（源：C-BlockBox/Images/icon.ico），网站 favicon
 ```
 
+### 方块图书馆（`library/`）
+
+`https://mcblockbox.top/library/` 是官网的文档中心，四卷文档 + 全站搜索：
+
+```
+library/
+├── index.html        # 图书馆首页：搜索、四卷入口、阅读路线、全部章节
+├── guide.html        # 第 1 卷 方块盒子使用教程（安装到联机、社区、统计与排查，26 章）
+├── plugin-dev.html   # 第 2 卷 插件开发文档（2026-11 从 docs.html 迁入，本文件即正文源稿；含 AI 工具 aiTools 一章）
+├── open-api.html     # 第 3 卷 开放平台 API（由 tools/build-library.mjs 从论坛文档生成，别手改）
+├── mcp.html          # 第 4 卷 MCP 接入指南（含接进 DeepSeek Harness 的一键安装）
+└── assets/
+    ├── library.css       # 文档站样式（明暗双主题，沿用品牌绿）
+    ├── library.js        # 侧栏/目录/搜索/复制/进度
+    ├── search-index.json # 全站搜索索引（构建生成，别手改）
+    └── library-content.json # 给启动器内置图书馆用的四卷正文（构建生成，别手改）
+```
+
+- **改文档**：使用教程、插件开发、MCP 三卷直接编辑对应 HTML；开放平台 API 改论坛的
+  `forum/web/dev/docs.html`（契约以那份为准），再在官网目录跑 `node tools/build-library.mjs`。
+- **构建会做三件事**：同步开放平台卷、给手写页补齐小节锚点、重建搜索索引与首页章节目录。
+- **提交前自检**：`node tools/check-library.mjs` 检查断链、失效锚点、重复 id、索引与实际章节是否一致。
+- 文档站只维护简体中文（正文），不接官网的六语言运行时——界面和正文都固定中文，免得切了语言只有导航变。
+- assets/library-content.json 是给**启动器内置图书馆**（软件里顶栏「文档」页）用的数据包：四卷正文按章切好、转成 Qt 富文本能吃的 HTML，外加一份检索条目。改完文档必须重新生成并部署，否则客户端同步到的是旧内容；客户端本身带本地缓存，断网时显示上次同步的版本。
+- 旧地址 `docs.html` 保留为跳转页：带 `#permissions` 这类锚点的老链接会转发到插件开发卷的同一节。
+
+
 `assets/panorama/` 存放旋转背景的六面全景图（`<主题>/panorama_0.jpg` ～ `panorama_5.jpg`），
 启动器在用户选择全景主题时按需下载；新增或更新主题时同步这个目录。
 
@@ -48,9 +76,17 @@
 这两类图线上都通过 `cdn.mcblockbox.top` 分发（回源 nginx 直接从 `/var/www/blockbox` 发，
 见 `forum/docs/部署.md` 第 9 节）；换图后记得在 CDN 控制台刷新对应 URL，否则最多 30 天还是旧图。
 
+`assets/translations/` 存放启动器的语言包：`BlockBox_es.qm`（Español）、`BlockBox_ja.qm`（日本語）、
+`BlockBox_ru.qm`（Русский）、`BlockBox_zh_Hant.qm`（繁體中文）。简体中文和英文的翻译随安装包内置，
+这四个 `.qm` 不再打进安装包，客户端在「设置 > 界面设置 > 语言」里选中对应语言时才按需下载
+（请求路径 `/assets/translations/<文件名>?v=<客户端版本号>`，同样走上面的 CDN + 官网兜底；
+因为 URL 带了版本号，新版本会自动拿到新文件，不必等旧缓存过期）。
+**每次发版补齐新版界面文案后**，在 `C-BlockBox/translations` 里用 `lrelease` 重新生成这四个 `.qm`
+覆盖到本目录并推上去，否则用户下到的语言包会缺句子（缺的部分退回简体中文）。
+
 ## 搜索引擎优化
 
-`robots.txt`、`sitemap.xml`、四页的 canonical / Open Graph / JSON-LD 结构化数据、首页常见问题区块都已内置；
+`robots.txt`、`sitemap.xml`、各页的 canonical / Open Graph / JSON-LD 结构化数据、首页常见问题区块都已内置；
 具体做了什么、还需要在百度 / 必应 / 谷歌后台做哪些一次性操作、IndexNow 怎么用，见 [SEO.md](SEO.md)。
 
 ## 部署与服务器
@@ -63,6 +99,10 @@
 oot，公钥已写入服务器的 /root/.ssh/authorized_keys（本机 ~/.ssh/blockbox_admin_ed25519）
 - 应急入口：华为云控制台 VNC 登录（root 密码仍然有效，只走控制台，不走 SSH）
 - **换 IP、换端口、换密钥时，deploy.yml 与本节要一起改**；改完 sshd -t 再 systemctl reload ssh，别把自己关在外面
+- 文档站是纯静态目录 `library/`，跟着官网一起 rsync 上去，不需要额外配置；上线后确认
+  `https://mcblockbox.top/library/` 返回 200、`/library`（不带斜杠）会 301 到带斜杠的地址即可。
+  如果站点 nginx 的 `location /` 里写死了 `try_files $uri $uri/ =404` 之外的规则导致目录不跳转，
+  补一条 `try_files $uri $uri/ $uri.html =404;` 或 `index index.html;` 就正常了。
 
 ## 多语言
 
@@ -71,7 +111,7 @@ oot，公钥已写入服务器的 /root/.ssh/authorized_keys（本机 ~/.ssh/blo
 - **切换方式**：顶部导航最左侧的下拉框；选择结果存在 `localStorage`，下次访问自动生效。
 - **分享固定语言**：在任意页面 URL 后加 `?lang=`，取值 `zh-CN` / `zh-TW` / `en` / `es` / `ja` / `ru`，
   例如 `https://blockbox.cc.cd/download.html?lang=en`。
-- **覆盖范围**：首页、下载页、开发文档、更新日志页四页共用同一套运行时与字典；导航、按钮、表单提示、
+- **覆盖范围**：首页、下载页、更新日志页、网站地图四页共用同一套运行时与字典（方块图书馆只做简体中文，正文与界面不切换）；导航、按钮、表单提示、
   下载页的「已识别你的系统」提示、重要公告弹窗的按钮、更新日志页的版本标签与分区标题都会跟着切换。
   更新日志里各版本的正文是发布时写下的历史记录，保持原文不翻译。
 - **论坛**：论坛站点另有一套同样的六语言切换（见 `forum/README.md`），语言选择在官网与论坛之间各自记忆。
