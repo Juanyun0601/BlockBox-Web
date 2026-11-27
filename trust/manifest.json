@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-11-27T22:10:49+08:00",
+  "updated": "2026-11-27T22:15:25+08:00",
   "builds": [
     {
       "version": "beta9.1",
@@ -415,6 +415,37 @@
           "name": "BlockBox-beta11-android-x86_64.apk",
           "size": 46540204,
           "sha256": "11151ec31302bac0b9bd7977862781bd90e7efb704e48cfdb2bfe752a09e2315",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta11",
+      "channel": "beta",
+      "platform": "windows",
+      "arch": "arm64",
+      "official": true,
+      "publishedAt": "2026-11-27T22:15:22+08:00",
+      "filesManifest": "https://mcblockbox.top/trust/files/beta11-windows-arm64.json",
+      "packages": [
+        {
+          "name": "BlockBox-beta11-winarm64-setup.exe",
+          "size": 23448978,
+          "sha256": "bb8920778d2172ec6539d8c23beb45e68eef31a1f2c40d59b20ff6df1e0c3dc7",
+          "url": "",
+          "signature": {
+            "type": "authenticode",
+            "status": "NotSigned",
+            "subject": "",
+            "issuer": "",
+            "thumbprint": ""
+          }
+        },
+        {
+          "name": "BlockBox-beta11-winarm64-portable.zip",
+          "size": 31603704,
+          "sha256": "03e6aa130ab67e0033128c9e5af7c4bb4724d23e6ba4ab22fd3645124585818f",
           "url": "",
           "signature": null
         }
