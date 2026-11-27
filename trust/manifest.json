@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-11-25T12:03:38+08:00",
+  "updated": "2026-11-27T22:10:49+08:00",
   "builds": [
     {
       "version": "beta9.1",
@@ -350,6 +350,71 @@
           "name": "BlockBox-beta10-linux-x64.tar.gz",
           "size": 24112787,
           "sha256": "78478f960606a2511bb57110a99851133541406354bf4a5a421f0b27085e2d06",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta11",
+      "channel": "beta",
+      "platform": "windows",
+      "arch": "x64",
+      "official": true,
+      "publishedAt": "2026-11-27T21:47:13+08:00",
+      "filesManifest": "https://mcblockbox.top/trust/files/beta11-windows-x64.json",
+      "packages": [
+        {
+          "name": "BlockBox-beta11-win64-setup.exe",
+          "size": 27818412,
+          "sha256": "4c80768680ab54ba937cc3fafc03daa7abe610752cd7b00184a0939f12ca6f4e",
+          "url": "",
+          "signature": {
+            "type": "authenticode",
+            "status": "NotSigned",
+            "subject": "",
+            "issuer": "",
+            "thumbprint": ""
+          }
+        },
+        {
+          "name": "BlockBox-beta11-win64-portable.zip",
+          "size": 37290782,
+          "sha256": "76e158b91aa1a7626835c6f19f7be3bac3a0d2fffcbe2250ddff8c717081fdc3",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta11",
+      "channel": "beta",
+      "platform": "android",
+      "arch": "arm64-v8a",
+      "official": true,
+      "publishedAt": "2026-11-27T21:56:47+08:00",
+      "packages": [
+        {
+          "name": "BlockBox-beta11-android-arm64-v8a.apk",
+          "size": 46392994,
+          "sha256": "48ed036c120d2b3df9311d038ddecab0d7db68e883ae2a85c8e4a12ea86d53cb",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta11",
+      "channel": "beta",
+      "platform": "android",
+      "arch": "x86_64",
+      "official": true,
+      "publishedAt": "2026-11-27T22:00:25+08:00",
+      "packages": [
+        {
+          "name": "BlockBox-beta11-android-x86_64.apk",
+          "size": 46540204,
+          "sha256": "11151ec31302bac0b9bd7977862781bd90e7efb704e48cfdb2bfe752a09e2315",
           "url": "",
           "signature": null
         }

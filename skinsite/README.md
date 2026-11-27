@@ -178,6 +178,20 @@ https://skin.mcblockbox.top/api/yggdrasil
 
 ---
 
+## 多语言
+
+皮肤站支持简体中文（默认）/ 繁體中文 / English / Español / 日本語 / Русский 六种界面语言。
+
+- 顶栏的「Aあ / 语言」下拉框切换，选择写进 `localStorage` 的 `bbskin-lang` 和主域 Cookie `bb_lang`；
+  从官网 / 论坛跳过来时会沿用同一个语言。
+- 运行时是 `web/assets/i18n.js`，字典在 `web/assets/i18n/<code>.js`（简体中文不下载字典）。
+  它按纯文本节点和 `placeholder` / `title` / `aria-label` / `alt` 查表替换，顶栏、页脚、弹窗、提示条、
+  皮肤卡片等由脚本动态渲染的内容由 `MutationObserver` 自动补翻。
+- `{n}` 用于数量（如「{n} 分钟前」），`{s}` 用于用户名 / 时间等模板占位，按整句形状匹配。
+- 不翻译的内容：玩家名、皮肤 / 披风名称与简介、评论正文、用户上传的图片。
+- 改文案后同步 `web/assets/i18n/*.js` 里对应的键（键就是中文原文），并更新 `i18n.js` 的 `DICT_VER`；
+  加语言时在 `LANGS` 里加一项并放一份字典文件。
+
 ## 部署
 
 1. 把 `skinsite/` 同步到服务器，例如 `/opt/blockbox-skinsite/`；`data/` 目录不要覆盖。

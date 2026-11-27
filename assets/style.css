@@ -2375,3 +2375,18 @@ body.modal-open { overflow: hidden; }
   .trust-table th, .trust-table td { padding: 11px 13px; }
   .trust-next .btn { flex: 1 1 auto; justify-content: center; }
 }
+
+/* ============================================================
+   多语言后的导航自适应：外文标签更长，别让语言切换被挤出屏幕
+   ============================================================ */
+@media (max-width: 1500px) {
+  .nav-links { gap: 16px; }
+  .lang-switch { padding: 0 9px; gap: 4px; }
+  .lang-switch .lang-ic { display: none; }
+  .lang-switch select { max-width: 96px; }
+}
+@media (max-width: 1280px) {
+  .nav-links { gap: 10px; }
+  .nav-links > a:not(.btn) { font-size: 14px; }
+  .nav-inner { gap: 12px; }
+}

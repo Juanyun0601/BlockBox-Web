@@ -10,6 +10,7 @@
  */
 import { db, now, transaction } from '../db.js';
 import { badRequest, notFound } from './http.js';
+import { memberInfo } from './membership.js';
 
 export const POINTS_NAME = '方块';
 export const POINTS_TIMEZONE = 'Asia/Shanghai';
@@ -92,7 +93,12 @@ function weekProgress(streak, checkedToday) {
 
 /** 当前账号的积分 / 签到状态（网页和启动器都用这一份） */
 export function getPointsState(userId, { historyLimit = 30 } = {}) {
-  const account = db.prepare('SELECT points, makeup_cards FROM users WHERE id = ?').get(userId);
+  const account = db
+    .prepare(
+      `SELECT points, makeup_cards, supporter_at, member_tier, member_until
+         FROM users WHERE id = ?`,
+    )
+    .get(userId);
   if (!account) throw notFound('用户不存在');
 
   const today = localDay();
@@ -162,6 +168,8 @@ export function getPointsState(userId, { historyLimit = 30 } = {}) {
       is_sunday: isSunday(),
       gift_pending: giftPending,
     },
+    // 会员身份：支持者永久 / 体验、标准按到期时间（积分页和购买页都用这份）
+    member: memberInfo(account),
     timezone: POINTS_TIMEZONE,
   };
 }

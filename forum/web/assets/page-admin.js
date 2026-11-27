@@ -29,12 +29,19 @@ BB.boot(async () => {
   let adminUsers = [];
   let feedbackData = null;
   let feedbackStatus = 'open';
+  // 诊断：崩溃报告 + 匿名使用统计
+  let diagData = null;
+  let diagCrashData = null;
+  let diagDays = 30;
+  let diagCrashStatus = 'new';
   let translationData = null;
   let translationStatus = 'pending';
   let visitData = null;
   let visitDays = 30;
   let announcementData = null;
   let releaseData = null;
+  // 正在再次编辑的版本（null 表示表单处于「发布新版本」状态）
+  let releaseEditing = null;
 
   // 邮件收件箱：状态 / 列表 / 当前打开的邮件
   let mailStatus = null;
@@ -58,6 +65,7 @@ BB.boot(async () => {
     ['content', '内容', '/admin-content.html'],
     ['reports', '举报', '/admin-reports.html'],
     ['feedback', '反馈', '/admin-feedback.html'],
+    ['diagnostics', '诊断', '/admin-diagnostics.html'],
     ['mail', '邮件', '/admin-mail.html'],
     ['translations', '翻译', '/admin-translations.html'],
     ['support', '客服', '/admin-support.html'],
@@ -136,6 +144,7 @@ BB.boot(async () => {
     else if (section === 'content') await bootContent();
     else if (section === 'reports') await bootReports();
     else if (section === 'feedback') await bootFeedback();
+    else if (section === 'diagnostics') await bootDiagnostics();
     else if (section === 'mail') await bootMail();
     else if (section === 'translations') await bootTranslations();
     else if (section === 'support') await bootSupport();
@@ -536,9 +545,14 @@ BB.boot(async () => {
           先填版本号、更新日志和网盘链接点「发布」，再给这个版本上传各平台的安装包；同名文件重复上传会直接替换。
           官方源只保留<strong>最新两个正式版和两个测试版</strong>的安装包，更旧版本的文件会自动清理，
           版本号、更新日志和网盘链接则一直保留（老版本用户走网盘或 GitHub 下载）。
+          已经发布过的版本可以在下方卡片上点「编辑」，内容会填回这里重新修改。
         </p>
         <div class="important-form">
           <input class="input" id="releaseVersion" maxlength="32" placeholder="版本号（如 beta8，与启动器内显示的保持一致）">
+        </div>
+        <div class="release-edit-bar" id="releaseEditBar" hidden>
+          <span class="small">正在编辑 <b id="releaseEditVersion"></b> 的更新日志与下载链接：改完点「保存修改」，直接覆盖原版本；版本号不能改，要换版本号请先取消编辑、再当新版本发布。</span>
+          <button class="btn btn-ghost btn-sm" id="releaseEditCancel" type="button" style="margin-left: auto">取消编辑</button>
         </div>
         <div class="important-form" style="grid-template-columns: 1fr 1fr 1fr">
           <input class="input" id="releaseLink123" maxlength="500" placeholder="123 盘链接（可选，https://…，老版本文件清理后用户从这里下载）">
@@ -550,7 +564,7 @@ BB.boot(async () => {
         </div>
         <div class="important-actions">
           <button class="btn btn-primary btn-sm" id="publishReleaseBtn">发布 / 更新版本</button>
-          <span class="small muted">同版本号再次发布只更新日志，不会重复建条目。</span>
+          <span class="small muted">同版本号再次发布只更新日志，不会重复建条目；已发布的版本也可以点卡片上的「编辑」。</span>
         </div>
         <div id="releaseError"></div>
         <h3 class="important-history-title">已发布的版本</h3>
@@ -560,6 +574,13 @@ BB.boot(async () => {
     renderReleases();
 
     document.getElementById('publishReleaseBtn').addEventListener('click', publishRelease);
+    const cancelEditBtn = document.getElementById('releaseEditCancel');
+    if (cancelEditBtn) {
+      cancelEditBtn.addEventListener('click', () => {
+        exitReleaseEdit();
+        BB.toast('已取消编辑，表单恢复成发布新版本', 'ok');
+      });
+    }
     // 更新日志用与发帖相同的 Markdown 编辑器：工具栏 + 编辑/预览
     const releaseEditor = document.getElementById('releaseNotes');
     if (releaseEditor) BB.attachMarkdownEditor(releaseEditor, { presets: 'release' });
@@ -597,6 +618,70 @@ BB.boot(async () => {
   async function reloadReleases() {
     releaseData = await BB.api('/api/admin/releases');
     renderReleases();
+  }
+
+  /**
+   * 再次编辑一个已发布版本：把它的更新日志与网盘链接填回上面的表单。
+   * 版本号身份不能改，输入框锁住，保存时也按原版本号提交（服务端原地覆盖）。
+   */
+  function startReleaseEdit(item) {
+    const versionInput = document.getElementById('releaseVersion');
+    const notesInput = document.getElementById('releaseNotes');
+    if (!versionInput || !notesInput) return;
+
+    // 正在发布新版本、表单里已经有内容时先问一句，别把填了一半的日志冲掉
+    if (!releaseEditing) {
+      const draft =
+        versionInput.value.trim() ||
+        notesInput.value.trim() ||
+        document.getElementById('releaseLink123').value.trim() ||
+        document.getElementById('releaseLinkQuark').value.trim() ||
+        document.getElementById('releaseLinkGithub').value.trim();
+      if (draft && !confirm(`表单里已经有内容了，载入版本 ${item.version} 会全部替换掉，继续吗？`)) return;
+    }
+
+    releaseEditing = { id: item.id, version: item.version };
+    versionInput.value = item.version;
+    versionInput.readOnly = true;
+    versionInput.title = '正在编辑已有版本，版本号不能改；要发新版本先点「取消编辑」';
+    document.getElementById('releaseLink123').value = item.link_123pan || '';
+    document.getElementById('releaseLinkQuark').value = item.link_quark || '';
+    document.getElementById('releaseLinkGithub').value = item.link_github || '';
+    notesInput.value = item.notes || '';
+    // 之前停在「预览」时切回编辑模式，否则看不到刚载入的日志
+    const editModeBtn = notesInput.parentElement && notesInput.parentElement.querySelector('.md-mode button[data-mode="edit"]');
+    if (editModeBtn && !editModeBtn.classList.contains('active')) editModeBtn.click();
+
+    const bar = document.getElementById('releaseEditBar');
+    if (bar) bar.hidden = false;
+    document.getElementById('releaseEditVersion').textContent = item.version;
+    document.getElementById('publishReleaseBtn').textContent = '保存修改';
+    BB.showError(document.getElementById('releaseError'), '');
+    document
+      .querySelectorAll('.release-card')
+      .forEach((card) => card.classList.toggle('release-card-editing', card.dataset.version === String(item.id)));
+
+    versionInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    notesInput.focus({ preventScroll: true });
+    BB.toast(`已载入版本 ${item.version}，改完点「保存修改」`, 'ok');
+  }
+
+  /** 退出再次编辑：表单清空并恢复成「发布新版本」 */
+  function exitReleaseEdit() {
+    releaseEditing = null;
+    const versionInput = document.getElementById('releaseVersion');
+    if (!versionInput) return;
+    versionInput.value = '';
+    versionInput.readOnly = false;
+    versionInput.title = '';
+    document.getElementById('releaseLink123').value = '';
+    document.getElementById('releaseLinkQuark').value = '';
+    document.getElementById('releaseLinkGithub').value = '';
+    document.getElementById('releaseNotes').value = '';
+    const bar = document.getElementById('releaseEditBar');
+    if (bar) bar.hidden = true;
+    document.getElementById('publishReleaseBtn').textContent = '发布 / 更新版本';
+    document.querySelectorAll('.release-card').forEach((card) => card.classList.remove('release-card-editing'));
   }
 
   function renderReleases() {
@@ -659,13 +744,14 @@ BB.boot(async () => {
           .map(([key, label]) => `<option value="${key}">${label}</option>`)
           .join('');
         return `
-      <div class="card release-card${item.within_retention ? '' : ' release-card-pruned'}" data-version="${item.id}" data-enabled="${item.enabled ? 1 : 0}">
+      <div class="card release-card${item.within_retention ? '' : ' release-card-pruned'}${releaseEditing && releaseEditing.id === item.id ? ' release-card-editing' : ''}" data-version="${item.id}" data-enabled="${item.enabled ? 1 : 0}">
         <div class="release-head">
           <b>${BB.esc(item.version)}</b>
           ${item.enabled ? '<span class="chip">现行版本</span>' : '<span class="chip chip-grey">已下架</span>'}
           ${item.within_retention ? '' : '<span class="chip chip-warn" title="官方源只保留最新两个正式版和两个测试版的安装包">文件已清理</span>'}
           <span class="small muted">${BB.time(item.created_at)} · ${BB.esc(item.created_by || '—')}</span>
           <span class="row-actions" style="margin-left:auto">
+            <button class="btn btn-ghost btn-sm" data-act="edit" title="把这个版本的更新日志与下载链接填回上面的表单重新修改">编辑</button>
             <button class="btn btn-ghost btn-sm" data-act="toggle">${item.enabled ? '下架' : '上线'}</button>
             <button class="btn btn-danger btn-sm" data-act="del">删除</button>
           </span>
@@ -690,6 +776,11 @@ BB.boot(async () => {
     rows.querySelectorAll('.release-card').forEach((card) => {
       const versionId = card.dataset.version;
       const enabled = card.dataset.enabled === '1';
+      const item = list.find((row) => String(row.id) === String(versionId));
+
+      card.querySelector('[data-act="edit"]').addEventListener('click', () => {
+        if (item) startReleaseEdit(item);
+      });
 
       card.querySelector('[data-act="toggle"]').addEventListener('click', async (event) => {
         const button = event.currentTarget;
@@ -710,6 +801,8 @@ BB.boot(async () => {
         button.disabled = true;
         try {
           await BB.api(`/api/admin/releases/${versionId}`, { method: 'DELETE' });
+          // 删掉的正好是正在编辑的版本：表单一起退出，免得保存时又把它建回来
+          if (releaseEditing && String(releaseEditing.id) === String(versionId)) exitReleaseEdit();
           await reloadReleases();
           BB.toast('版本已删除', 'ok');
         } catch (error) {
@@ -816,6 +909,9 @@ BB.boot(async () => {
       versionInput.focus();
       return;
     }
+    // 再次编辑时按原版本号原地覆盖，避免输入框里的版本号被改动后多出一条新版本
+    const editing = releaseEditing;
+    const submitVersion = editing ? editing.version : version;
 
     button.disabled = true;
     BB.showError(errorHost, '');
@@ -823,20 +919,21 @@ BB.boot(async () => {
       const result = await BB.api('/api/admin/releases', {
         method: 'POST',
         body: {
-          version,
+          version: submitVersion,
           notes: notesInput.value,
           link_123pan: link123Input.value.trim(),
           link_quark: linkQuarkInput.value.trim(),
           link_github: linkGithubInput.value.trim(),
         },
       });
-      versionInput.value = '';
-      link123Input.value = '';
-      linkQuarkInput.value = '';
-      linkGithubInput.value = '';
-      notesInput.value = '';
+      exitReleaseEdit();
       await reloadReleases();
-      BB.toast(`版本 ${result.release.tag_name} 已发布，官网一键下载与启动器更新通道已生效`, 'ok');
+      BB.toast(
+        editing
+          ? `版本 ${submitVersion} 的更新日志与下载链接已更新`
+          : `版本 ${result.release.tag_name} 已发布，官网一键下载与启动器更新通道已生效`,
+        'ok',
+      );
     } catch (error) {
       BB.showError(errorHost, error.message);
     } finally {
@@ -922,7 +1019,7 @@ BB.boot(async () => {
 
     document.getElementById('visitNote').textContent = empty
       ? '还没有访问记录：有人打开论坛任意页面后就会自动开始统计。'
-      : `只统计真实打开的页面，接口请求、图片、管理后台和搜索引擎爬虫都不算；访问明细保留 ${visitData.retention_days} 天。`;
+      : `只统计真实打开的页面，接口请求、图片、管理后台、人机验证页和搜索引擎爬虫都不算；访问明细保留 ${visitData.retention_days} 天。`;
 
     const peakNote = stats.peak ? `单日最高 ${BB.num(stats.peak.pv)}（${stats.peak.day.slice(5).replace('-', '/')}）` : '';
     document.getElementById('visitStats').innerHTML = [
@@ -1648,6 +1745,400 @@ BB.boot(async () => {
           BB.toast(action === 'reopen' ? '已重新打开' : '已处理', 'ok');
           feedbackData = await BB.api(`/api/admin/feedbacks?status=${feedbackStatus}&per_page=50`);
           renderFeedback();
+        } catch (error) {
+          BB.toast(error.message, 'error');
+        }
+      });
+    });
+  }
+
+  // ---------------- 启动器诊断（崩溃报告 / 匿名统计） ----------------
+
+  const DIAG_PAGE_LABELS = {
+    home: '首页',
+    resources: '资源',
+    settings: '设置',
+    instances: '实例',
+    account: '账号',
+    launch_details: '启动详情',
+    install_instance: '安装实例',
+    tasks: '任务',
+    task_detail: '任务详情',
+    mod_download: '模组下载',
+    mod_detail: '模组详情',
+    modpack_import: '整合包导入',
+    search: '搜索',
+    content_download: '内容下载',
+    content_detail: '内容详情',
+    instance_manage: '实例管理',
+    ai_chat: 'AI 助手',
+    java_download: 'Java 下载',
+    favorites: '收藏',
+    skin_editor: '皮肤编辑',
+    plugins: '插件',
+    news: '资讯',
+    community: '社区',
+    forum_thread: '主题详情',
+    forum_threads: '主题列表',
+    forum_composer: '发帖',
+    forum_profile: '用户主页',
+    feedback: '反馈',
+    forum_friends: '好友',
+    feedback_compose: '提交反馈',
+    forum_plugins: '插件板块',
+    publish: '发布',
+    publish_resource: '发布资源',
+    publish_platform: '发布平台',
+    publish_board: '发布版块',
+    onboarding: '新手引导',
+    game_launch: '启动游戏',
+    feedback_detail: '反馈详情',
+    community_skins: '皮肤库',
+    skin_station: '皮肤站',
+    annual_report: '年度报告',
+    community_skin_detail: '皮肤详情',
+    qr_scan: '扫码登录',
+    library: '图书馆',
+    more: '更多',
+    seed_map: '种子地图',
+    projection_editor: '投影编辑器',
+    lan_transfer: '文件传输',
+    memory_optimize: '内存优化',
+  };
+
+  const DIAG_REASON_LABELS = {
+    unhandled_exception: '未处理异常',
+    'std::terminate': '未捕获异常',
+    qFatal: '内部中止',
+    unexpected_exit: '异常退出',
+    SIGSEGV: 'SIGSEGV',
+    SIGABRT: 'SIGABRT',
+    SIGFPE: 'SIGFPE',
+    SIGILL: 'SIGILL',
+    SIGBUS: 'SIGBUS',
+  };
+
+  const DIAG_CRASH_STATUS_LABELS = {
+    new: '待处理',
+    investigating: '排查中',
+    fixed: '已修复',
+    ignored: '已忽略',
+  };
+
+  const DIAG_EVENT_LABELS = {
+    app_start: '启动启动器',
+    app_exit: '正常退出',
+    page_view: '页面访问',
+    game_start: '启动游戏',
+    game_crash: '游戏崩溃',
+  };
+
+  function diagPercent(value, total) {
+    const n = Number(value) || 0;
+    const sum = Number(total) || 0;
+    return sum > 0 ? Math.min(100, Math.round((n / sum) * 100)) : 0;
+  }
+
+  function diagBarList(rows, valueKey, labelKey, labelMap, total) {
+    if (!rows || rows.length === 0) return '<div class="empty">暂无数据。</div>';
+    const sum =
+      Number(total) || rows.reduce((acc, row) => acc + (Number(row[valueKey]) || 0), 0) || 1;
+    return rows
+      .map((row) => {
+        const n = Number(row[valueKey]) || 0;
+        const raw = row[labelKey];
+        const label = (labelMap && labelMap[raw]) || raw || '未知';
+        return `<div style="margin:9px 0">
+          <div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px">
+            <span>${BB.esc(label)}</span><b>${BB.num(n)}</b>
+          </div>
+          <div style="height:6px;background:var(--brand-soft);border-radius:99px;margin-top:4px">
+            <div style="height:6px;width:${diagPercent(n, sum)}%;background:var(--brand);border-radius:99px"></div>
+          </div>
+        </div>`;
+      })
+      .join('');
+  }
+
+  function diagTrendHtml(daily) {
+    if (!daily || daily.length === 0)
+      return '<div class="empty">最近还没有上报数据。</div>';
+    const max = Math.max(1, ...daily.map((item) => Number(item.active) || 0));
+    return `<div style="display:flex;align-items:flex-end;gap:5px;height:130px;padding-top:6px">
+      ${daily
+        .map((item) => {
+          const active = Number(item.active) || 0;
+          const launches = Number(item.launches) || 0;
+          const height = Math.max(3, Math.round((active / max) * 96));
+          return `<div style="flex:1;text-align:center" title="${BB.esc(item.day)} · 活跃 ${active} · 启动 ${launches}">
+            <div style="height:${height}px;background:var(--brand);border-radius:4px 4px 0 0;margin:0 1px"></div>
+            <div class="small muted" style="margin-top:5px;font-size:10px">${BB.esc(String(item.day).slice(5))}</div>
+          </div>`;
+        })
+        .join('')}
+    </div>
+    <p class="small muted" style="margin-top:8px">柱高为当天活跃设备数，鼠标悬停可看启动次数；没有上报的日子柱子为最矮的一条。</p>`;
+  }
+
+  async function bootDiagnostics() {
+    diagData = await BB.api(`/api/admin/diagnostics/summary?days=${diagDays}`);
+    diagCrashData = await BB.api(`/api/admin/crash-reports?status=${diagCrashStatus}`);
+
+    host.innerHTML = `
+      <section class="card admin-section">
+        <h2>启动器诊断 <span class="chip chip-ok">匿名统计</span></h2>
+        <p class="small muted" style="margin-bottom:10px">
+          数据来自启动器「设置 → 高级设置 → 诊断与统计」：崩溃报告只在用户同意后上传；
+          匿名使用统计默认关闭，用户主动开启后才会上报版本、系统、页面访问和会话时长，
+          不含账号、实例名、存档或聊天内容。
+        </p>
+        <div id="diagRange" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
+        <div class="stats-row" id="diagStats"></div>
+      </section>
+
+      <section class="card admin-section">
+        <h2>近 14 天活跃</h2>
+        <div id="diagTrend"></div>
+      </section>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
+        <section class="card admin-section"><h2>版本分布</h2><div id="diagVersions"></div></section>
+        <section class="card admin-section"><h2>运行平台</h2><div id="diagPlatforms"></div></section>
+        <section class="card admin-section"><h2>热门页面</h2><div id="diagPages"></div></section>
+        <section class="card admin-section"><h2>事件排行</h2><div id="diagEvents"></div></section>
+      </div>
+
+      <section class="card admin-section">
+        <h2>崩溃报告 <span id="diagCrashCount"></span></h2>
+        <p class="small muted" style="margin-bottom:10px">
+          启动器在崩溃当场把调用栈和最后一段运行日志存在本地，下次启动经用户同意后上传；
+          上传前会自动隐藏用户名、路径、IP 和登录令牌。
+        </p>
+        <div id="diagCrashFilters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"></div>
+        <div id="diagCrashRows"></div>
+      </section>`;
+
+    renderDiagnostics();
+    renderDiagCrashes();
+  }
+
+  function renderDiagnostics() {
+    if (!diagData) return;
+    const range = document.getElementById('diagRange');
+    range.innerHTML = VISIT_RANGES.map(
+      ([days, label]) =>
+        `<button class="btn btn-sm ${diagDays === days ? 'btn-primary' : 'btn-ghost'}" data-diag-days="${days}">${label}</button>`,
+    ).join('');
+    range.querySelectorAll('[data-diag-days]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        diagDays = Number(button.dataset.diagDays);
+        try {
+          diagData = await BB.api(`/api/admin/diagnostics/summary?days=${diagDays}`);
+          renderDiagnostics();
+        } catch (error) {
+          BB.toast(error.message, 'error');
+        }
+      });
+    });
+
+    const installations = diagData.installations || {};
+    const sessions = diagData.sessions || {};
+    const crashes = diagData.crashes || {};
+    const crashCounts = crashes.counts || {};
+    const avgSeconds = Number(sessions.avg_seconds) || 0;
+    const avgLabel =
+      avgSeconds >= 60
+        ? `${Math.floor(avgSeconds / 60)} 分 ${avgSeconds % 60} 秒`
+        : `${avgSeconds} 秒`;
+
+    document.getElementById('diagStats').innerHTML = [
+      diagStat(installations.active_today, '近 24 小时活跃'),
+      diagStat(installations.active_7d, '7 日活跃设备'),
+      diagStat(installations.total, '累计设备'),
+      diagStat(sessions.launches, `启动次数（${diagDays} 天）`),
+      diagStat(avgLabel, '平均会话时长'),
+      diagStat(crashCounts.new, '待处理崩溃'),
+      diagStat(crashes.last_7d, '7 日崩溃'),
+      diagStat(installations.new_7d, '7 日新增设备'),
+    ].join('');
+
+    document.getElementById('diagTrend').innerHTML = diagTrendHtml(diagData.daily);
+
+    document.getElementById('diagVersions').innerHTML = diagBarList(
+      diagData.versions,
+      'n',
+      'version',
+      null,
+    );
+    document.getElementById('diagPlatforms').innerHTML = diagBarList(
+      diagData.platforms,
+      'n',
+      'platform',
+      PLATFORM_LABELS,
+    );
+    document.getElementById('diagPages').innerHTML = diagBarList(
+      diagData.pages,
+      'n',
+      'page',
+      DIAG_PAGE_LABELS,
+    );
+
+    const events = diagData.events || [];
+    document.getElementById('diagEvents').innerHTML = events.length
+      ? events
+          .map(
+            (item) =>
+              `<span class="chip chip-grey" style="margin:0 6px 6px 0">${BB.esc(DIAG_EVENT_LABELS[item.name] || item.name)} · ${BB.num(item.n)}</span>`,
+          )
+          .join('')
+      : '<div class="empty">暂无数据。</div>';
+  }
+
+  function diagStat(value, label) {
+    return `<div class="stat"><b>${typeof value === 'number' ? BB.num(value) : BB.esc(value || 0)}</b><span>${BB.esc(label)}</span></div>`;
+  }
+
+  function diagCrashChip(status) {
+    const map = {
+      new: 'chip-danger',
+      investigating: 'chip-warn',
+      fixed: 'chip-ok',
+      ignored: 'chip-grey',
+    };
+    return `<span class="chip ${map[status] || 'chip-grey'}">${BB.esc(DIAG_CRASH_STATUS_LABELS[status] || status)}</span>`;
+  }
+
+  function renderDiagCrashes() {
+    if (!diagCrashData) return;
+    const counts = diagCrashData.counts || {};
+    const chip = document.getElementById('diagCrashCount');
+    chip.innerHTML =
+      counts.new > 0
+        ? `<span class="chip chip-danger">待处理 ${counts.new}</span>`
+        : '<span class="chip chip-grey">没有待处理的崩溃</span>';
+
+    const filters = document.getElementById('diagCrashFilters');
+    filters.innerHTML = [
+      ['new', `待处理 ${counts.new || 0}`],
+      ['investigating', `排查中 ${counts.investigating || 0}`],
+      ['fixed', `已修复 ${counts.fixed || 0}`],
+      ['ignored', `已忽略 ${counts.ignored || 0}`],
+      ['all', `全部 ${counts.total || 0}`],
+    ]
+      .map(
+        ([value, label]) =>
+          `<button class="btn btn-sm ${diagCrashStatus === value ? 'btn-primary' : 'btn-ghost'}" data-crash-status="${value}">${label}</button>`,
+      )
+      .join('');
+    filters.querySelectorAll('[data-crash-status]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        diagCrashStatus = button.dataset.crashStatus;
+        try {
+          diagCrashData = await BB.api(`/api/admin/crash-reports?status=${diagCrashStatus}`);
+          renderDiagCrashes();
+        } catch (error) {
+          BB.toast(error.message, 'error');
+        }
+      });
+    });
+
+    const rows = document.getElementById('diagCrashRows');
+    if (!diagCrashData.reports || diagCrashData.reports.length === 0) {
+      rows.innerHTML = '<div class="empty">这个状态下还没有崩溃报告。</div>';
+      return;
+    }
+
+    rows.innerHTML = diagCrashData.reports
+      .map((item) => {
+        const reason = DIAG_REASON_LABELS[item.reason] || item.reason || '异常退出';
+        const platform = PLATFORM_LABELS[item.platform] || item.platform || '未知平台';
+        const when = item.crash_time ? BB.datetime(item.crash_time) : BB.datetime(item.received_at);
+        return `<div class="feedback-admin-row">
+          <div class="feedback-admin-main">
+            <div>
+              ${diagCrashChip(item.status)}
+              <span class="chip chip-grey">${BB.esc(reason)}</span>
+              <span class="chip chip-grey">v${BB.esc(item.app_version || '?')}</span>
+              <span class="chip chip-grey">${BB.esc(platform)}</span>
+              ${item.phase ? `<span class="chip chip-grey">${BB.esc(item.phase)}</span>` : ''}
+              ${item.page ? `<span class="chip chip-grey">${BB.esc(DIAG_PAGE_LABELS[item.page] || item.page)}</span>` : ''}
+            </div>
+            <div class="feedback-admin-meta">
+              报告 #${item.id} · ${BB.esc(when)} · 系统 ${BB.esc(item.os || '?')} ${BB.esc(item.os_version || '')}
+              ${item.signal ? ` · ${BB.esc(item.signal)}` : ''}
+              ${item.fault_module ? ` · ${BB.esc(item.fault_module)}` : ''}
+            </div>
+            <div class="feedback-admin-content" style="margin-top:6px">
+              <button class="btn btn-sm btn-ghost" data-crash-detail="${item.id}">查看调用栈 / 日志</button>
+              <div id="diagCrashDetail-${item.id}" style="margin-top:8px"></div>
+            </div>
+            ${item.note ? `<div class="feedback-reply"><b>处理备注</b>：${BB.esc(item.note)}</div>` : ''}
+          </div>
+          <div class="feedback-admin-actions">
+            <input class="input" placeholder="处理备注（可选）" data-crash-note="${item.id}">
+            <div class="btn-row">
+              ${
+                item.status === 'new'
+                  ? `<button class="btn btn-primary btn-sm" data-crash-act="fixed" data-id="${item.id}">已修复</button>
+                     <button class="btn btn-ghost btn-sm" data-crash-act="investigating" data-id="${item.id}">排查中</button>
+                     <button class="btn btn-ghost btn-sm" data-crash-act="ignored" data-id="${item.id}">忽略</button>`
+                  : `<button class="btn btn-ghost btn-sm" data-crash-act="new" data-id="${item.id}">重新打开</button>`
+              }
+            </div>
+          </div>
+        </div>`;
+      })
+      .join('');
+
+    rows.querySelectorAll('[data-crash-detail]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const id = Number(button.dataset.crashDetail);
+        const target = document.getElementById(`diagCrashDetail-${id}`);
+        if (target.dataset.loaded === '1') {
+          target.innerHTML = '';
+          target.dataset.loaded = '0';
+          button.textContent = '查看调用栈 / 日志';
+          return;
+        }
+        button.disabled = true;
+        try {
+          const data = await BB.api(`/api/admin/crash-reports/${id}`);
+          const report = data.report || {};
+          target.innerHTML = `
+            <div class="small muted" style="margin-bottom:4px">调用栈</div>
+            <pre style="white-space:pre-wrap;word-break:break-all;background:var(--brand-soft);border-radius:8px;padding:8px;max-height:220px;overflow:auto;font-size:11.5px">${BB.esc(report.stack || '（没有调用栈）')}</pre>
+            <div class="small muted" style="margin:8px 0 4px">出事前最后一段运行日志</div>
+            <pre style="white-space:pre-wrap;word-break:break-all;background:var(--brand-soft);border-radius:8px;padding:8px;max-height:260px;overflow:auto;font-size:11.5px">${BB.esc(report.log_tail || '（没有日志）')}</pre>
+            ${report.context ? `<div class="small muted" style="margin:8px 0 4px">附加信息</div><pre style="white-space:pre-wrap;word-break:break-all;background:var(--brand-soft);border-radius:8px;padding:8px;max-height:160px;overflow:auto;font-size:11.5px">${BB.esc(report.context)}</pre>` : ''}
+            <div class="small muted" style="margin-top:6px">上报时间：${BB.datetime(report.received_at)} · 匿名设备：${BB.esc(report.install_id || '未知')}</div>`;
+          target.dataset.loaded = '1';
+          button.textContent = '收起';
+        } catch (error) {
+          BB.toast(error.message, 'error');
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+
+    rows.querySelectorAll('[data-crash-act]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const id = Number(button.dataset.id);
+        const status = button.dataset.crashAct;
+        const noteInput = rows.querySelector(`[data-crash-note="${id}"]`);
+        try {
+          await BB.api(`/api/admin/crash-reports/${id}`, {
+            method: 'PATCH',
+            body: { status, note: noteInput ? noteInput.value.trim() : '' },
+          });
+          BB.toast(
+            status === 'new' ? '已重新打开' : `已标记为${DIAG_CRASH_STATUS_LABELS[status] || status}`,
+            'ok',
+          );
+          diagCrashData = await BB.api(`/api/admin/crash-reports?status=${diagCrashStatus}`);
+          diagData = await BB.api(`/api/admin/diagnostics/summary?days=${diagDays}`);
+          renderDiagnostics();
+          renderDiagCrashes();
         } catch (error) {
           BB.toast(error.message, 'error');
         }

@@ -170,6 +170,92 @@ BB.boot(async () => {
     </div>`;
   }
 
+  /**
+   * 投影帖的「投影文件」卡：每个版本一行，点「3D 预览」在弹层里直接转着看，
+   * 不用先下载、也不用装模组（预览页在 iframe 里跑同一套网页预览）。
+   */
+  function schematicCardHtml(thread) {
+    const schematic = thread.schematic;
+    if (!schematic) return '';
+    const files =
+      Array.isArray(schematic.files) && schematic.files.length
+        ? schematic.files
+        : [
+            {
+              id: 0,
+              label: schematic.name || schematic.file_name || '投影',
+              file_name: schematic.file_name || '',
+              file_size: schematic.file_size || 0,
+              downloads: schematic.downloads || 0,
+            },
+          ];
+    const rows = files
+      .map((file) => {
+        const label = file.label || file.file_name || '投影';
+        const meta = [file.file_name, BB.humanSize(file.file_size || 0), `${BB.num(file.downloads || 0)} 次下载`]
+          .filter(Boolean)
+          .join(' · ');
+        return `<div class="sch-file">
+          <span class="label">${BB.esc(label)}</span>
+          <span class="meta">${BB.esc(meta)}</span>
+          <span class="actions">
+            <button type="button" class="btn btn-primary btn-sm" data-sch-preview="${Number(file.id) || 0}">3D 预览</button>
+          </span>
+        </div>`;
+      })
+      .join('');
+    return `<section class="sch-card">
+      <div class="sch-card-head">
+        <span class="t">📐 投影文件</span>
+        ${schematic.name ? `<span class="m">${BB.esc(schematic.name)}</span>` : ''}
+        ${files.length > 1 ? `<span class="chip chip-grey">${files.length} 个版本</span>` : ''}
+      </div>
+      ${rows}
+    </section>`;
+  }
+
+  /** 打开投影 3D 预览弹层（iframe 复用 /preview.html，关掉就清空省内存） */
+  function openSchematicPreview(thread, fileId) {
+    let modal = document.getElementById('pvModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'pvModal';
+      modal.className = 'pv-modal';
+      modal.hidden = true;
+      modal.innerHTML = `<div class="pv-modal-box">
+        <button type="button" class="pv-modal-close" aria-label="关闭预览">×</button>
+        <iframe title="投影 3D 预览" allow="fullscreen" allowfullscreen></iframe>
+      </div>`;
+      document.body.appendChild(modal);
+      const close = () => closeSchematicPreview();
+      modal.querySelector('.pv-modal-close').addEventListener('click', close);
+      modal.addEventListener('click', (event) => {
+        if (event.target === modal) close();
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !modal.hidden) close();
+      });
+      // 焦点在 iframe 里时按 Esc：预览页会 postMessage 过来，由这里关掉弹层
+      window.addEventListener('message', (event) => {
+        if (event.origin !== location.origin) return;
+        if (event.data && event.data.type === 'bb-preview-close' && !modal.hidden) close();
+      });
+    }
+    const iframe = modal.querySelector('iframe');
+    iframe.src = `/preview.html?embed=1&thread=${thread.id}&file=${Number(fileId) || 0}`;
+    modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeSchematicPreview() {
+    const modal = document.getElementById('pvModal');
+    if (!modal) return;
+    modal.hidden = true;
+    const iframe = modal.querySelector('iframe');
+    if (iframe) iframe.src = 'about:blank';
+    document.body.style.overflow = '';
+  }
+
   /** 帖子轮播：thread.carousel 里的图片与 B 站视频（服务端按顺序给全，最多 8 条）。
    *  图片点开灯箱，B 站视频点击后原位换成官方播放器 iframe（不点不加载，省流量）。 */
   function carouselHtml(thread) {
@@ -912,6 +998,7 @@ BB.boot(async () => {
       ${isQuestionThread(thread) ? questionCardHtml(thread) : ''}
       ${thread.navigation && thread.navigation.url ? navigationCardHtml(thread) : ''}
       ${carouselHtml(thread)}
+      ${schematicCardHtml(thread)}
       ${adminActions}`;
 
     const head = document.getElementById('threadHead');
@@ -1003,6 +1090,11 @@ BB.boot(async () => {
 
     // 轮播：翻页、圆点、B 站播放与自动轮播都在这里接上事件
     bindCarousel(head, thread);
+
+    // 投影帖：每个版本一个「3D 预览」按钮，点开在弹层里直接看
+    head.querySelectorAll('[data-sch-preview]').forEach((button) => {
+      button.addEventListener('click', () => openSchematicPreview(thread, button.dataset.schPreview));
+    });
   }
 
   // ---------------------------------------------------------------- 右侧栏

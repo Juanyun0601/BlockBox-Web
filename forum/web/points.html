@@ -6,8 +6,8 @@
 <title>我的方块 · 方块盒子论坛</title>
 <meta name="description" content="方块盒子论坛积分「方块」：每日签到领取，连续签到奖励更多，每周天还有神秘礼包。">
 <link rel="icon" href="/assets/img/icon.ico">
-<script src="/assets/i18n.js?v=20261125c"></script>
-<link rel="stylesheet" href="/assets/forum.css?v=20261125b">
+<script src="/assets/i18n.js?v=20261126b"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261127d">
 <script>
   (function () {
     try {
@@ -27,6 +27,7 @@
     <section class="card points-hero">
       <div class="points-hero-main">
         <span class="points-eyebrow">我的方块</span>
+        <span class="member-chip" id="memberChip" hidden></span>
         <div class="points-balance"><b id="pointsBalance">0</b><span>方块</span></div>
         <div class="points-sub" id="pointsStreak">正在加载签到进度…</div>
         <div class="points-actions">
@@ -43,6 +44,17 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <section class="card points-member-card" id="pointsMember" hidden>
+      <div class="points-card-head">
+        <h3>会员</h3>
+        <a class="small muted" href="/member.html">去会员页看全部档位</a>
+      </div>
+      <div class="member-grid" id="memberGrid">
+        <div class="skeleton">正在加载会员档位…</div>
+      </div>
+      <p class="points-rule" id="memberNote">会员按月 / 按季 / 按年购买，带勋章、方块、补签卡；标准会员还有联机快速通道资格。</p>
     </section>
 
     <section class="card points-shop-card" id="pointsShop" hidden>
@@ -111,7 +123,7 @@
 </main>
 
 <footer class="footer" id="siteFooter"></footer>
-<script src="/assets/core.js?v=20261125b"></script>
-<script src="/assets/page-points.js?v=20261121b"></script>
+<script src="/assets/core.js?v=20261127d"></script>
+<script src="/assets/page-points.js?v=20261127d"></script>
 </body>
 </html>

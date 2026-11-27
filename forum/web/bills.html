@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>账单 · 方块盒子论坛</title>
+<meta name="description" content="方块盒子账单：充值、消费、会员订单和创作者分成明细。">
+<link rel="icon" href="/assets/img/icon.ico">
+<script src="/assets/i18n.js?v=20261119a"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261127d">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbf-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="bills">
+<div id="siteNav"></div>
+
+<main class="page">
+  <div class="wrap bills-wrap">
+    <section class="card bills-summary">
+      <div class="bills-summary-main">
+        <span class="wallet-eyebrow">账单</span>
+        <div class="wallet-balance"><b id="billsBalance">0.00</b><span>元</span></div>
+        <p class="wallet-sub" id="billsMember">正在加载…</p>
+      </div>
+      <div class="bills-stats">
+        <div class="bills-stat"><span>累计充值</span><b id="billsRecharge">¥0.00</b></div>
+        <div class="bills-stat"><span>累计消费</span><b id="billsPurchase">¥0.00</b></div>
+        <div class="bills-stat"><span>创作分成</span><b id="billsPool">¥0.00</b></div>
+      </div>
+    </section>
+
+    <section class="card bills-pool-card">
+      <div class="points-card-head">
+        <h3>创作者流量池</h3>
+        <span class="small muted" id="billsPoolHint">会员收入的三分之一</span>
+      </div>
+      <p class="points-rule" id="billsPoolText">会员收入的三分之一会进入创作者流量池，按作品数量比例分给所有创作者，次日自动打进余额。</p>
+      <div id="billsPoolList"><div class="skeleton">正在加载…</div></div>
+    </section>
+
+    <section class="card bills-list-card">
+      <div class="points-card-head">
+        <h3>余额明细</h3>
+        <span class="small muted" id="billsHint"></span>
+      </div>
+      <div id="billsList"><div class="skeleton">正在加载…</div></div>
+      <div class="bills-pager" id="billsPager" hidden>
+        <button class="btn btn-ghost" type="button" id="billsPrev">上一页</button>
+        <span class="small muted" id="billsPageInfo"></span>
+        <button class="btn btn-ghost" type="button" id="billsNext">下一页</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="footer" id="siteFooter"></footer>
+<script src="/assets/core.js?v=20261127d"></script>
+<script src="/assets/page-bills.js?v=20261127d"></script>
+</body>
+</html>

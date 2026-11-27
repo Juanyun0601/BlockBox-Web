@@ -1365,6 +1365,66 @@ export default function register(router) {
     };
   });
 
+  // ---------------- 投影帖：网页端 3D 预览取文件地址 ----------------
+  // 和下载同一个文件、同一套地址拼接，但不动下载计数：预览只是「看一眼」，
+  // 不该把作者的下载数刷上去。网页端拿到地址后用 fetch 直接读进浏览器解析。
+
+  /** 找一条投影帖里要预览 / 下载的那份投影（老库退回 thread_schematics 那一行） */
+  function findSchematicFile(threadId, fileId) {
+    const schematic = db
+      .prepare(
+        `SELECT f.id, f.downloads, f.file_name, f.label, u.url, u.size
+           FROM thread_schematic_files f
+           JOIN uploads u ON u.id = f.upload_id AND u.deleted = 0
+          WHERE f.thread_id = ? AND (? = 0 OR f.id = ?)
+          ORDER BY f.sort_order, f.id
+          LIMIT 1`,
+      )
+      .get(threadId, fileId, fileId);
+    if (schematic) return schematic;
+    if (fileId !== 0) return null;
+    return (
+      db
+        .prepare(
+          `SELECT ts.id, ts.downloads, ts.file_name, '' AS label, u.url, u.size
+             FROM thread_schematics ts
+             JOIN uploads u ON u.id = ts.upload_id AND u.deleted = 0
+            WHERE ts.thread_id = ?`,
+        )
+        .get(threadId) || null
+    );
+  }
+
+  router.get('/api/threads/:id/schematic/preview', async (ctx) => {
+    const threadId = Number(ctx.params.id);
+    if (!Number.isInteger(threadId) || threadId <= 0) throw notFound('主题不存在');
+    const thread = db.prepare('SELECT id, deleted, title FROM threads WHERE id = ?').get(threadId);
+    if (!thread || thread.deleted) throw notFound('主题不存在或已被删除');
+
+    const rawFileId = ctx.url.searchParams.get('file');
+    const fileId = rawFileId === null || rawFileId === '' ? 0 : Number(rawFileId);
+    if (rawFileId !== null && rawFileId !== '' && (!Number.isInteger(fileId) || fileId < 0)) {
+      throw badRequest('投影版本不存在');
+    }
+
+    const file = findSchematicFile(threadId, fileId);
+    if (!file) throw notFound('这条主题没有挂投影');
+
+    const schematicMeta = db
+      .prepare('SELECT name FROM thread_schematics WHERE thread_id = ?')
+      .get(threadId);
+    const [, pathname] = file.url.match(/^\/uploads\/(.+)$/) || [];
+    const url = pathname ? `${cdnBase || config.publicOrigin || ''}/uploads/${pathname}` : file.url;
+    return {
+      url,
+      size: file.size || 0,
+      filename: cleanFileName(file.file_name) || pathname || 'projection.litematic',
+      label: file.label || baseNameOf(file.file_name) || '',
+      name: (schematicMeta && schematicMeta.name) || '',
+      thread_title: thread.title || '',
+    };
+  });
+
   // ---------------- 投影帖：作者给帖子补 / 改 / 删投影版本 ----------------
   // 同一个建筑常见「先发主世界、后来又做了下界」：作者可以往已发布的帖子里追加，
   // 下载框里就多一项，不用重发整贴；改个名字、删掉传错的版本也在这里。

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会员 · 方块盒子论坛</title>
+<meta name="description" content="方块盒子会员：支持者、体验会员、标准会员，按月 / 按季 / 按年购买，会员带勋章、方块、补签卡和联机快速通道资格。">
+<link rel="icon" href="/assets/img/icon.ico">
+<script src="/assets/i18n.js?v=20261119a"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261127d">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbf-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="member">
+<div id="siteNav"></div>
+
+<main class="page">
+  <div class="wrap member-wrap">
+    <section class="card member-hero">
+      <div class="member-hero-main">
+        <span class="member-eyebrow">方块盒子会员</span>
+        <h1 class="member-title" id="memberTitle">开通会员，解锁身份与权益</h1>
+        <p class="member-sub" id="memberSub">会员带专属勋章、赠送方块和补签卡；标准会员还带联机快速通道资格。</p>
+        <div class="member-hero-actions">
+          <a class="btn btn-ghost" href="/points.html">我的方块</a>
+          <a class="btn btn-ghost" href="/wallet.html">余额与充值</a>
+          <a class="btn btn-ghost" href="/bills.html">账单</a>
+        </div>
+      </div>
+      <div class="member-hero-side">
+        <div class="member-status-card" id="memberStatus">
+          <b>当前身份</b>
+          <p>正在读取…</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card member-plans-card">
+      <div class="member-plans-head">
+        <h3>选择档位</h3>
+        <div class="member-cycles" id="memberCycles">
+          <button class="chip-btn is-active" type="button" data-cycle="month">按月</button>
+          <button class="chip-btn" type="button" data-cycle="quarter">按季</button>
+          <button class="chip-btn" type="button" data-cycle="year">按年</button>
+        </div>
+      </div>
+      <div class="member-plans" id="memberPlans">
+        <div class="skeleton">正在加载会员档位…</div>
+      </div>
+      <p class="points-rule">会员到期后不会自动续费；同一档再买会在原到期时间上顺延，买更高档直接升级。
+        会员收入的三分之一会进入创作者流量池，按作品比例分给所有创作者。</p>
+    </section>
+
+    <section class="card member-upgrade-card" id="memberUpgrade" hidden>
+      <div class="points-card-head">
+        <h3>升级补差价</h3>
+        <span class="small muted">剩余时长按当前档月价折算成钱抵扣</span>
+      </div>
+      <div class="member-upgrades" id="memberUpgrades"></div>
+    </section>
+
+    <section class="card member-perks-card">
+      <div class="points-card-head">
+        <h3>会员权益</h3>
+        <span class="small muted">每档具体赠送见上方的价格卡</span>
+      </div>
+      <div class="member-perk-grid">
+        <div class="member-perk"><span>🏅</span><div><b>专属勋章</b><p>开通就点亮对应勋章，永久保留，会员到期也不收回。</p></div></div>
+        <div class="member-perk"><span>🧊</span><div><b>赠送方块</b><p>按购买时长折算：买季卡送 3 倍、年卡送 12 倍月卡的量。</p></div></div>
+        <div class="member-perk"><span>🎫</span><div><b>赠送补签卡</b><p>漏签一天用一张补上，连续签到不断档。</p></div></div>
+        <div class="member-perk"><span>🚀</span><div><b>联机快速通道</b><p>标准会员专属资格，联机大厅排队优先（功能上线后自动生效）。</p></div></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="footer" id="siteFooter"></footer>
+<script src="/assets/core.js?v=20261127d"></script>
+<script src="/assets/page-member.js?v=20261127d"></script>
+</body>
+</html>

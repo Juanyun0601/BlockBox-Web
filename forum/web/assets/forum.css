@@ -2122,6 +2122,19 @@ body.modal-open { overflow: hidden; }
 .release-progress { min-height: 1.2em; }
 .release-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .release-card-pruned { opacity: 0.72; }
+.release-edit-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--brand-soft, rgba(46, 125, 50, 0.09));
+  border: 1px solid var(--brand-line, rgba(46, 125, 50, 0.22));
+}
+.release-edit-bar[hidden] { display: none; }
+.release-card-editing { box-shadow: inset 0 0 0 2px var(--brand-line, rgba(46, 125, 50, 0.22)); }
 
 /* ---------------- 管理后台 · 客服消息 ---------------- */
 .support-shell {
@@ -2321,7 +2334,50 @@ body.modal-open { overflow: hidden; }
 .points-makeup-count p { flex: 1; min-width: 180px; max-width: 520px; color: var(--ink-3); font-size: 12px; line-height: 1.6; margin-left: 4px; }
 .points-makeup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .points-makeup-actions .btn { height: 36px; }
-/* 购买方块 */
+/* 会员 */
+.points-member-card { padding: 20px; }
+.member-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.member-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card-2);
+}
+.member-card.is-current { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
+.member-head { display: flex; align-items: center; gap: 8px; }
+.member-name { font-size: 15px; font-weight: 900; color: var(--member-color, var(--ink)); }
+.member-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.member-price { display: flex; align-items: baseline; gap: 6px; }
+.member-price b { font-size: 24px; font-weight: 900; letter-spacing: -0.5px; }
+.member-price span { color: var(--ink-3); font-size: 11.5px; font-weight: 700; }
+.member-desc { color: var(--ink-3); font-size: 12px; line-height: 1.55; }
+.member-perks { margin: 2px 0 6px; padding-left: 16px; color: var(--ink-2); font-size: 12px; line-height: 1.7; }
+.member-perks li::marker { color: var(--brand); }
+.member-card .member-buy { margin-top: auto; width: 100%; height: 32px; }
+.member-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin-left: 8px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--member-color, var(--brand));
+  color: var(--member-color, var(--brand));
+  background: color-mix(in srgb, var(--member-color, var(--brand)) 12%, transparent);
+  font-size: 11px;
+  font-weight: 800;
+  vertical-align: 2px;
+}
 .points-shop-card { padding: 20px; }
 .shop-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .shop-card {
@@ -2365,10 +2421,222 @@ body.modal-open { overflow: hidden; }
 .points-history-amount { margin-left: auto; color: var(--brand); font-weight: 800; white-space: nowrap; }
 .points-foot { text-align: center; padding: 0 10px; }
 
+/* 会员页 */
+.member-wrap { display: flex; flex-direction: column; gap: 16px; padding-top: 22px; padding-bottom: 30px; }
+.member-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 26px;
+  background: linear-gradient(135deg, var(--brand-soft), transparent 58%), var(--card);
+}
+.member-eyebrow { color: var(--brand); font-size: 13px; font-weight: 800; letter-spacing: 0.4px; }
+.member-title { margin-top: 4px; font-size: 26px; font-weight: 900; letter-spacing: -0.6px; }
+.member-sub { margin-top: 6px; color: var(--ink-2); font-size: 13.5px; line-height: 1.6; max-width: 560px; }
+.member-hero-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.member-hero-side { width: 260px; flex: none; }
+.member-status-card {
+  padding: 16px;
+  border: 1px dashed var(--brand-line);
+  border-radius: 14px;
+  background: var(--card-2);
+}
+.member-status-card b { font-size: 16px; font-weight: 900; }
+.member-status-card p { margin-top: 4px; color: var(--ink-3); font-size: 12.5px; line-height: 1.6; }
+.member-status-card .member-feature { color: var(--brand); font-weight: 700; }
+.member-plans-card, .member-perks-card { padding: 20px; }
+.member-plans-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.member-plans-head h3 { font-size: 16px; font-weight: 800; }
+.member-cycles { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--card-2); }
+.chip-btn {
+  padding: 5px 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chip-btn.is-active { background: var(--brand); color: var(--on-brand, #fff); }
+.member-plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.member-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card-2);
+}
+.member-plan.is-current { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
+.member-plan-head { display: flex; align-items: center; gap: 8px; }
+.member-plan-name { font-size: 15px; font-weight: 900; }
+.member-plan-price { display: flex; align-items: baseline; gap: 6px; }
+.member-plan-price b { font-size: 26px; font-weight: 900; letter-spacing: -0.8px; }
+.member-plan-price span { color: var(--ink-3); font-size: 12px; font-weight: 700; }
+.member-plan .member-perks { margin: 2px 0 8px; padding-left: 16px; color: var(--ink-2); font-size: 12px; line-height: 1.75; }
+.member-plan-buy { margin-top: auto; height: 34px; }
+.member-perk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.member-perk { display: flex; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card-2); }
+.member-perk > span { font-size: 20px; line-height: 1.2; }
+.member-perk b { font-size: 13.5px; }
+.member-perk p { margin-top: 3px; color: var(--ink-3); font-size: 12px; line-height: 1.6; }
+
+/* 余额页 */
+.wallet-wrap { display: flex; flex-direction: column; gap: 16px; padding-top: 22px; padding-bottom: 30px; }
+.wallet-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 26px;
+  background: linear-gradient(135deg, var(--brand-soft), transparent 58%), var(--card);
+}
+.wallet-eyebrow { color: var(--brand); font-size: 13px; font-weight: 800; letter-spacing: 0.4px; }
+.wallet-balance { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }
+.wallet-balance b { font-size: 44px; font-weight: 900; letter-spacing: -1.6px; }
+.wallet-balance span { color: var(--ink-3); font-size: 14px; font-weight: 700; }
+.wallet-sub { margin-top: 4px; color: var(--ink-2); font-size: 13px; }
+.wallet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.wallet-hero-side { width: 300px; flex: none; }
+.wallet-tip { padding: 14px; border: 1px dashed var(--brand-line); border-radius: 14px; background: var(--card-2); }
+.wallet-tip b { font-size: 14px; }
+.wallet-tip p { margin-top: 4px; color: var(--ink-3); font-size: 12px; line-height: 1.65; }
+.wallet-topup-card, .wallet-recent-card { padding: 20px; }
+.wallet-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.wallet-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card-2);
+  text-decoration: none;
+  color: inherit;
+}
+.wallet-card:hover { border-color: var(--brand-line); }
+.wallet-card-amount { font-size: 20px; font-weight: 900; }
+.wallet-card-note { color: var(--ink-3); font-size: 11.5px; }
+/* 个人主页的会员标识 */
+.profile-member-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  margin-left: 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  vertical-align: 3px;
+}
+.profile-member-line { margin-top: 6px; color: var(--ink-3); font-size: 12.5px; }
+
+.wallet-rows, .bills-rows { display: flex; flex-direction: column; }
+.wallet-custom { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.wallet-custom label { display: block; color: var(--ink-3); font-size: 12px; margin-bottom: 6px; }
+.wallet-custom-row { display: flex; align-items: center; gap: 8px; }
+.wallet-custom-unit { color: var(--ink-3); font-size: 18px; font-weight: 800; }
+.wallet-custom-row input {
+  width: 160px; height: 38px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card-2); color: var(--ink); font-size: 15px; font-weight: 700;
+}
+.wallet-custom-row input:focus { outline: none; border-color: var(--brand); }
+.wallet-custom-row .btn { height: 38px; }
+.wallet-row, .bills-row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+.wallet-row:last-child, .bills-row:last-child { border-bottom: none; }
+.wallet-row-icon, .bills-row-icon {
+  width: 26px; height: 26px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 9px; background: var(--brand-soft); color: var(--brand);
+  font-size: 13px; font-weight: 800;
+}
+.wallet-row-main, .bills-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.wallet-row-main b, .bills-row-main b { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wallet-row-main span, .bills-row-main span { color: var(--ink-3); font-size: 11.5px; }
+.wallet-row-amount, .bills-row-amount { font-size: 14px; font-weight: 900; white-space: nowrap; }
+.wallet-row-amount.is-plus, .bills-row-amount.is-plus { color: var(--brand); }
+.bills-row-kind { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+
+/* 结算页 */
+.checkout-wrap { padding-top: 26px; padding-bottom: 40px; display: flex; justify-content: center; }
+.checkout-card { width: min(680px, 100%); padding: 22px; }
+.checkout-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+.checkout-head h3 { font-size: 17px; font-weight: 800; }
+.checkout-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card-2);
+}
+.checkout-item-main { display: flex; flex-direction: column; gap: 4px; }
+.checkout-item-main b { font-size: 15.5px; }
+.checkout-item-main span { color: var(--ink-3); font-size: 12px; }
+.checkout-item-price { font-size: 24px; font-weight: 900; color: var(--brand); white-space: nowrap; }
+.checkout-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+.checkout-method {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 16px 10px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--card-2); cursor: pointer; text-align: center;
+}
+.checkout-method:hover:not(:disabled) { border-color: var(--brand); background: var(--brand-soft); }
+.checkout-method:disabled { opacity: 0.5; cursor: not-allowed; }
+.checkout-method-icon { font-size: 22px; }
+.checkout-method b { font-size: 14px; }
+.checkout-method-note { color: var(--ink-3); font-size: 11.5px; }
+.checkout-result { margin-top: 16px; padding: 14px; border: 1px solid var(--brand-line); border-radius: 12px; background: var(--brand-soft); }
+.checkout-result b { font-size: 15px; }
+.checkout-result p { margin-top: 4px; color: var(--ink-2); font-size: 12.5px; line-height: 1.6; }
+.checkout-result-actions { display: flex; gap: 8px; margin-top: 10px; }
+
+/* 账单页 */
+.bills-wrap { display: flex; flex-direction: column; gap: 16px; padding-top: 22px; padding-bottom: 30px; }
+.bills-summary { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px; flex-wrap: wrap; }
+.bills-stats { display: flex; gap: 22px; flex-wrap: wrap; }
+.bills-stat { display: flex; flex-direction: column; gap: 2px; }
+.bills-stat span { color: var(--ink-3); font-size: 12px; }
+.bills-stat b { font-size: 18px; font-weight: 900; }
+.bills-pool-card, .bills-list-card { padding: 20px; }
+.bills-pager { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; }
+
+/* 会员升级补差价 */
+.member-upgrade-card { padding: 20px; }
+.member-upgrades { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.member-upgrade {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--brand-line);
+  border-radius: 12px;
+  background: var(--brand-soft);
+  text-decoration: none;
+  color: inherit;
+}
+.member-upgrade:hover { border-color: var(--brand); }
+.member-upgrade-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.member-upgrade-main b { font-size: 13.5px; }
+.member-upgrade-main span { color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
+.member-upgrade-pay { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.member-upgrade-pay b { color: var(--brand); font-size: 17px; font-weight: 900; }
+.member-upgrade-pay span { color: var(--ink-3); font-size: 11px; }
+
 @media (max-width: 860px) {
+  .member-upgrades { grid-template-columns: 1fr; }
   .points-hero { align-items: stretch; flex-direction: column; gap: 16px; padding: 20px; }
   .points-hero-side { width: 100%; }
   .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .member-hero, .wallet-hero { flex-direction: column; align-items: stretch; padding: 20px; }
+  .member-hero-side, .wallet-hero-side { width: 100%; }
+  .member-plans { grid-template-columns: 1fr; }
+  .member-perk-grid { grid-template-columns: 1fr; }
+  .wallet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .checkout-methods { grid-template-columns: 1fr; }
+  .bills-summary { flex-direction: column; align-items: flex-start; }
 }
 @media (max-width: 720px) {
   .points-balance b { font-size: 38px; }

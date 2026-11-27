@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>投影预览 · 方块盒子论坛</title>
+<meta name="description" content="不用下载、不用装模组，在浏览器里转着看 .litematic / .schem 投影：换视角、缩放、按层剖开看内部，还能看材料清单。">
+<link rel="icon" href="/assets/img/icon.ico">
+<script src="/assets/i18n.js?v=20261126b"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261125b">
+<link rel="stylesheet" href="/assets/preview.css?v=20261127b">
+<script>
+  (function () {
+    try {
+      // 分享链接可以带 ?theme=dark 直接指定深浅色（弹层里也跟随站点设置）
+      var forced = (location.search.match(/[?&]theme=(dark|light)/) || [])[1];
+      var saved = forced || localStorage.getItem('bbf-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="preview">
+<div id="siteNav"></div>
+
+<main class="page pv-page">
+  <div class="wrap pv-wrap">
+    <header class="pv-head">
+      <div class="pv-head-main">
+        <span class="pv-badge">3D</span>
+        <div class="pv-head-text">
+          <h1 id="pvTitle">投影预览</h1>
+          <p class="small muted" id="pvSub">正在准备…</p>
+        </div>
+      </div>
+      <div class="pv-head-actions">
+        <a class="btn btn-ghost btn-sm" id="pvThreadLink" href="#" hidden>查看原帖</a>
+        <a class="btn btn-ghost btn-sm" id="pvDownloadLink" href="#" hidden>下载投影</a>
+        <button type="button" class="btn btn-ghost btn-sm" id="pvCopyLink">复制链接</button>
+        <label class="btn btn-primary btn-sm" for="pvFileInput">选择投影文件</label>
+        <input id="pvFileInput" type="file" accept=".litematic,.schem,.schematic,.nbt" hidden>
+      </div>
+    </header>
+
+    <section class="pv-stage" id="pvStage">
+      <canvas id="pvCanvas" aria-label="投影三维预览"></canvas>
+
+      <div class="pv-ui">
+        <div class="pv-toolbar">
+          <div class="pv-tool-group">
+            <span class="pv-tool-label">视角</span>
+            <div class="pv-seg" id="pvViews"></div>
+          </div>
+          <div class="pv-tool-group">
+            <button type="button" class="pv-btn" id="pvSpin" title="自动旋转（空格）">自动旋转</button>
+            <button type="button" class="pv-btn" id="pvLayerScan" title="从屋顶一层层往下扫开（S）">逐层扫描</button>
+            <button type="button" class="pv-btn" id="pvReset" title="回到默认视角（R）">重置视角</button>
+          </div>
+          <div class="pv-tool-group pv-tool-right">
+            <button type="button" class="pv-btn" id="pvShot" title="保存当前画面（P）">截图</button>
+            <button type="button" class="pv-btn" id="pvCopyShot" title="把当前画面复制到剪贴板（Ctrl+C）">复制画面</button>
+            <button type="button" class="pv-btn" id="pvFull" title="全屏（F）">全屏</button>
+          </div>
+        </div>
+
+        <div class="pv-spacer"></div>
+
+        <div class="pv-bottom">
+          <div class="pv-stats" id="pvStats"></div>
+          <div class="pv-layer" id="pvLayer" hidden>
+            <button type="button" class="pv-step" id="pvLayerDown" aria-label="下一层">−</button>
+            <input type="range" id="pvLayerRange" min="0" max="0" value="0" step="1" aria-label="剖切层数">
+            <button type="button" class="pv-step" id="pvLayerUp" aria-label="上一层">+</button>
+            <span class="pv-layer-value" id="pvLayerValue">全部</span>
+            <button type="button" class="pv-btn" id="pvLayerMode" title="切换「该层及以下」和「只看该层」">该层及以下</button>
+            <select class="pv-select" id="pvLayerAxis" aria-label="剖切方向">
+              <option value="1">水平</option>
+              <option value="0">左右</option>
+              <option value="2">前后</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="pv-overlay" id="pvOverlay">
+        <div class="pv-overlay-card">
+          <div class="pv-spinner" id="pvSpinner" hidden></div>
+          <h2 id="pvOverlayTitle">正在准备预览…</h2>
+          <p id="pvOverlayText"></p>
+          <div class="pv-overlay-actions" id="pvOverlayActions"></div>
+          <div class="pv-progress" id="pvProgress" hidden><div class="pv-progress-bar" id="pvProgressBar"></div></div>
+        </div>
+      </div>
+
+      <div class="pv-hover" id="pvHover" hidden></div>
+    </section>
+
+    <div class="pv-below">
+      <section class="card pv-card">
+        <h2 class="pv-card-title">
+          材料清单
+          <span class="small muted" id="pvMaterialCount"></span>
+          <input class="pv-filter" id="pvMaterialFilter" type="search" placeholder="筛选方块名…" aria-label="筛选方块" hidden>
+        </h2>
+        <div class="pv-materials" id="pvMaterials"></div>
+        <button type="button" class="btn btn-ghost btn-sm pv-more" id="pvMoreMaterials" hidden>展开全部</button>
+      </section>
+      <section class="card pv-card pv-help">
+        <h2 class="pv-card-title">怎么看</h2>
+        <ul class="tips">
+          <li>拖动画面转视角，滚轮缩放；按住右键（或 Shift + 拖动）平移。</li>
+          <li>鼠标停在方块上会显示它是什么方块、在哪一格，并给这格描一圈白边；手机点一下方块也能看。</li>
+          <li>「层数」条拖到第几层就只看到第几层及以下，掀开屋顶看内部；右边的方向可以切成左右 / 前后剖开。</li>
+          <li>点「逐层扫描」会自动从屋顶一层层往下扫开，扫到底再合上。</li>
+          <li>手机上一个手指转、两个手指缩放和平移。</li>
+          <li>快捷键：<code>F</code> 全屏、<code>P</code> 截图、<code>R</code> 重置、<code>S</code> 逐层扫描、<code>空格</code> 自动旋转、<code>↑</code> <code>↓</code> 调层。</li>
+          <li>想改方块、算材料、导出，把投影拖进方块盒子客户端就行。</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer class="footer" id="siteFooter"></footer>
+<script src="/assets/core.js?v=20261125b"></script>
+<script src="/assets/projection-format.js?v=20261127b"></script>
+<script src="/assets/projection-viewer.js?v=20261127b"></script>
+<script src="/assets/page-preview.js?v=20261127b"></script>
+</body>
+</html>

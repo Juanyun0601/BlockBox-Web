@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { db, now } from '../db.js';
 import { config } from '../config.js';
 import { HttpError, forbidden, unauthorized, serializeCookie } from './http.js';
+import { memberInfo } from './membership.js';
 
 export const SESSION_COOKIE = 'bbf_sid';
 
@@ -45,6 +46,7 @@ const SESSION_USER_SQL = `
          u.muted_until, u.mute_scope, u.mute_reason,
          u.thread_count, u.post_count, u.points, u.quiz_passed_at, u.quiz_best_score,
          u.email_verified_at, u.password_set, u.created_at, u.last_seen_at,
+         u.supporter_at, u.member_tier, u.member_until,
          s.expires_at
     FROM sessions s
     JOIN users u ON u.id = s.user_id
@@ -213,6 +215,8 @@ export function publicUser(row, { self = false } = {}) {
     quiz_best_score: row.quiz_best_score ?? -1,
     created_at: row.created_at,
     last_seen_at: row.last_seen_at || 0,
+    // 会员身份（支持者永久 / 体验、标准按到期时间）：勋章墙、个人主页和购买页都看这个
+    member: memberInfo(row),
   };
   if (self || isAdminRole(row.role)) {
     data.email = row.email || '';

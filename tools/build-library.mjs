@@ -26,7 +26,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SITE = resolve(HERE, '..');
 const LIB = join(SITE, 'library');
 const CHECK_ONLY = process.argv.includes('--check');
-const V = '20261125a';
+const V = '20261126c';
 
 const read = (p) => readFileSync(p, 'utf8');
 const write = (p, s) => {
@@ -206,6 +206,7 @@ function page(p) {
 <meta name="twitter:image" content="https://mcblockbox.top/assets/img/og-cover.png">
 <link rel="stylesheet" href="assets/library.css?v=${V}">
 <script src="../assets/theme.js?v=20261030"></script>
+<script src="../assets/i18n.js?v=20261126b" data-i18n-extra="library"></script>
 <script type="application/ld+json">
 ${JSON.stringify(p.jsonld, null, 2)}
 </script>

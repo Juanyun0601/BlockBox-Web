@@ -197,6 +197,31 @@ export const MEDAL_DEFINITIONS = [
     target: 10000,
     unit: '块',
   },
+  // ── 会员勋章：买过一次就永久点亮，会员到期也不会收回 ──
+  {
+    id: 'member_supporter',
+    name: '支持者',
+    description: '为方块盒子出了一份力，支持者身份永久保留。',
+    condition: '购买支持者',
+    rarity: 'rare',
+    target: 1,
+  },
+  {
+    id: 'member_trial',
+    name: '会员体验',
+    description: '开通过体验会员，先尝了尝会员的滋味。',
+    condition: '开通体验会员',
+    rarity: 'rare',
+    target: 1,
+  },
+  {
+    id: 'member_standard',
+    name: '标准会员',
+    description: '开通过标准会员，是方块盒子长期的同行伙伴。',
+    condition: '开通标准会员',
+    rarity: 'epic',
+    target: 1,
+  },
 ];
 
 const BY_ID = new Map(MEDAL_DEFINITIONS.map((item) => [item.id, item]));
@@ -205,7 +230,8 @@ const BY_ID = new Map(MEDAL_DEFINITIONS.map((item) => [item.id, item]));
 function loadMetrics(userId) {
   const row = db
     .prepare(
-      `SELECT id, thread_count, post_count, points, quiz_passed_at, quiz_best_score, created_at
+      `SELECT id, thread_count, post_count, points, quiz_passed_at, quiz_best_score, created_at,
+              supporter_at, member_tier
          FROM users WHERE id = ?`,
     )
     .get(userId);
@@ -283,6 +309,15 @@ function loadMetrics(userId) {
     Math.floor((now() - Number(row.created_at || 0)) / 86400),
   );
   const followers = countFollowers(userId);
+  // 买过的会员档位：勋章永久保留，所以看「买过」而不是「现在还在不在期」
+  const memberTiers = new Set(
+    db
+      .prepare(
+        "SELECT DISTINCT package_id FROM point_orders WHERE user_id = ? AND product_kind = 'member' AND status = 'paid'",
+      )
+      .all(userId)
+      .map((item) => String(item.package_id || '')),
+  );
 
   return {
     newcomer: 1,
@@ -305,6 +340,10 @@ function loadMetrics(userId) {
     likes500: receivedLikes,
     downloads10000: totalDownloads,
     rich10000: Number(row.points) || 0,
+    // 会员勋章：支持者看 supporter_at，两个会员档位看历史购买记录
+    member_supporter: Number(row.supporter_at) > 0 ? 1 : 0,
+    member_trial: memberTiers.has('trial') ? 1 : 0,
+    member_standard: memberTiers.has('standard') ? 1 : 0,
   };
 }
 

@@ -431,6 +431,105 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/me/cover \
 `enabled` 为 `false` 表示服务端没配商户号（`PAY_PID` / `PAY_KEY`），两端都应隐藏购买入口；
 `methods` 为空时跳收银台让用户自己选支付方式。
 
+### 会员（支持者 / 体验会员 / 标准会员）
+
+会员是「一次付款买一次」，用同一个下单 / 回调流程，只是商品类型不同：
+
+| 档位 id | 名称 | 价格 | 有效期 | 赠送 | 其他 |
+| --- | --- | --- | --- | --- | --- |
+| `supporter` | 支持者 | ¥3.00 | 永久 | 300 方块 + 1 张补签卡 | 「支持者」勋章 |
+| `trial` | 体验会员 | ¥9.90 | 30 天 | 1200 方块 + 3 张补签卡 | 「体验会员」勋章 |
+| `standard` | 标准会员 | ¥19.90 | 30 天 | 2600 方块 + 6 张补签卡 | 「标准会员」勋章、联机快速通道资格 |
+
+- 续费：同一档再买一次，从原到期时间往后顺延 30 天，不会浪费剩余时长；
+- 升级：买更高档位直接变成高档，到期时间按已剩余时长 + 新档天数算；
+- 到期：`member_until` 过了就自动失效（老会员勋章是永久点亮的，不会收回）；
+- 联机快速通道：`member.fastlane` 为 `true` 时表示有资格，功能上线后联机大厅按这个字段放行。
+
+`user.member` 的形状（`/api/me`、`/api/users/:id`、`/api/points` 都带）：
+
+```json
+{
+  "member": {
+    "tier": "standard",
+    "name": "标准会员",
+    "badge": "标准会员",
+    "color": "#c08a1e",
+    "until": 1797840000,
+    "permanent": false,
+    "active": true,
+    "fastlane": true,
+    "perks": ["30 天「标准会员」勋章", "2600 方块", "6 张补签卡", "联机快速通道（即将上线）"]
+  }
+}
+```
+
+没有会员时 `active` 为 `false`、其余字段为空，客户端据此隐藏会员标识。
+`GET /api/points/shop` 额外返回 `members`（可购买的会员商品，含 `days` / `cards` / `perks` / `color`）、
+`plans`（档位 × 周期 × 价格）和当前的 `member`。
+
+### GET /api/member/plans · 会员页数据（需登录）
+
+```json
+{
+  "enabled": true,
+  "member": { "tier": "standard", "name": "标准会员", "until": 1798341019, "fastlane": true, "active": true },
+  "balance": "68.10",
+  "tiers": [
+    {
+      "id": "standard", "name": "标准会员", "color": "#c08a1e", "permanent": false,
+      "prices": [
+        { "cycle": "month", "days": 30, "price": "19.90", "points": 2600, "cards": 6, "product_id": "standard" },
+        { "cycle": "quarter", "days": 90, "price": "53.90", "points": 7800, "cards": 18, "product_id": "standard-quarter" },
+        { "cycle": "year", "days": 365, "price": "179.00", "points": 31200, "cards": 72, "product_id": "standard-year" }
+      ]
+    }
+  ],
+  "cycles": [{ "id": "month", "name": "按月", "days": 30 }],
+  "products": ["..."]
+}
+```
+
+支持者只有一种价格（永久），`prices` 里只给 `cycle: "month"` 那一项，`product_id` 就是 `supporter`。
+
+### 余额（钱包）
+
+余额单位是元，库里按分存。三个接口都需登录：
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /api/wallet` | 余额、充值档位、最近 10 条流水、当前会员身份 |
+| `GET /api/wallet/transactions?limit=20&page=1` | 余额流水分页，`kind` 为 `recharge` / `purchase` / `creator_pool` / `admin` |
+| `GET /api/bills` | 账单页汇总：余额、累计充值、累计消费、创作分成、流水前 20 条、创作池概览 |
+
+充值档位：`t10 / t30 / t68 / t128 / t328`（¥10 ~ ¥328）。下单方式和方块包一样，`product_kind` 为 `balance`，
+付款成功后金额原样进余额（不送方块）。
+
+### 结算（微信 / 支付宝 / 余额）
+
+所有商品（方块包、会员、余额充值）统一走结算页：`/checkout.html?item=<商品 id>`。
+接口层面的区别只在 `POST /api/points/shop/order` 的 `channel`：
+
+```json
+{ "package": "standard-quarter", "channel": "wechat" }   // 返回 pay_url，跳收银台
+{ "package": "standard-quarter", "channel": "balance" }  // 当场扣余额、当场发货，返回 paid: true
+```
+
+- `channel` 为 `wechat` / `alipay` 时返回 `pay_url`，客户端打开浏览器即可；
+- `channel` 为 `balance` 时直接扣余额并开通，响应里 `paid: true`，余额不足返回
+  `400 {"error": "余额不足，还差 ¥x.xx", "code": "not_enough_balance"}`（订单不会残留）；
+- 余额充值不能再用余额支付，返回 `400 balance_for_balance`。
+
+### 创作者流量池
+
+会员收入的三分之一进入创作者池，按「作品数量」比例分给所有发过插件 / 投影 / 教程的作者，
+次日自动打进作者余额（`wallet_transactions.kind = 'creator_pool'`）：
+
+- 只统计 `product_kind = 'member'` 且已支付的订单，方块包和余额充值不进池子；
+- 一天结算一次，同一日期结算过就不再重复发放（`creator_pool_days` 表）；
+- 除不尽的分按小数部分从大到小补齐，保证发出去的总和等于池子金额；
+- 服务启动时补跑最近 7 天，之后每小时检查一次漏结算的日期。
+
 ### POST /api/points/shop/order · 创建充值订单（需登录）
 
 请求体 `{"package": "p600"}`（可选 `type` 指定支付方式，取值见 `methods`）。
@@ -848,6 +947,26 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/upload \
 
 `downloads` 同样按「同一 IP 10 分钟只记一次」去抖；`thread_schematics.downloads`
 是该帖所有版本下载数的总和。
+
+### GET /api/threads/:id/schematic/preview · 拿预览用的文件地址
+
+网页端 3D 预览用：和下载接口同一个文件、同一套地址拼接，但**不累加下载数**
+（预览只是「看一眼」，不该把作者的下载数刷上去）。匿名可访问，参数与下载接口一致
+（不传 `file` 取第一份，一帖多份时传 `?file=<files[].id>`）：
+
+```json
+{
+  "url": "https://cdn.blockbox.cc.cd/uploads/sch-2-….litematic",
+  "size": 1048576,
+  "filename": "中世纪小镇.litematic",
+  "label": "主世界",
+  "name": "中世纪小镇",
+  "thread_title": "中世纪小镇（主世界 + 下界）"
+}
+```
+
+拿到地址后由浏览器直接取文件、在本地解析并渲染（`/preview.html`），
+服务端不解读投影内容。
 
 ---
 
@@ -2168,7 +2287,7 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 
 访问数据：浏览量（PV）、访客数（UV）、日活、月活。
 
-- 只统计真实打开的 HTML 页面，`/api/*` 接口、`/uploads`、`/assets` 静态资源、管理后台和常见爬虫都不计入。
+- 只统计真实打开的 HTML 页面，`/api/*` 接口、`/uploads`、`/assets` 静态资源、管理后台、人机验证页（`/verify.html`）和常见爬虫都不计入。
 - 访客按「IP + 浏览器标识」的哈希去重，库里不存原始 IP；同一台设备换浏览器算两个人。
 - 明细保留 `VISIT_RETENTION_DAYS`（默认 400）天，`days` 最多取 365。
 
@@ -2444,6 +2563,65 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 - 同一时间最多一条生效：后台发布新公告会自动把旧的下线，重新上线旧公告则会顶替当前那条。
 
 ---
+
+## 启动器诊断（公开，匿名）
+
+启动器的崩溃上报和匿名使用统计。两者都挂在 `/api/app/` 下：免登录、免人机验证，
+服务端只认客户端随机生成的 `install_id`（UUID），不关联论坛账号。崩溃报告需要用户
+明确同意才会上传；匿名统计在客户端默认关闭。上传前客户端会用日志脱敏规则隐藏
+用户名、用户目录、邮箱、IP、令牌。
+
+### POST /api/app/crash-reports
+
+请求体（JSON，正文上限 256 KB，服务端会截断超长字段）：
+
+| 字段 | 说明 |
+| --- | --- |
+| `report_id` | 客户端生成的报告号；同一设备重复提交按它去重 |
+| `install_id` | 匿名设备标识 |
+| `app_version` / `platform` / `os` / `os_version` / `arch` / `locale` | 版本与系统信息 |
+| `reason` | `unhandled_exception` / `std::terminate` / `qFatal` / `SIGSEGV` / `unexpected_exit` |
+| `signal` / `exception_code` / `fault_module` / `thread` | 崩溃现场 |
+| `phase` / `page` | 崩溃时阶段与页面标识（不含实例名） |
+| `uptime_seconds` / `crash_time` | 已运行时长 / 崩溃时间戳 |
+| `stack` / `log_tail` / `context` | 调用栈、最后一段运行日志、附加信息（已脱敏） |
+
+返回：`{ ok, duplicate, id }`。同一设备的同一 `report_id` 重复提交时 `duplicate=true`，不会重复入库。
+
+### POST /api/app/telemetry
+
+一批事件 + 本次会话的设备信息。单次最多 120 条事件，服务端按 IP 和设备各限流
+240 次/小时。
+
+```json
+{
+  "install_id": "…",
+  "session_id": "…",
+  "app_version": "beta10",
+  "platform": "win64",
+  "os": "Windows",
+  "os_version": "10.0.22631",
+  "arch": "x86_64",
+  "locale": "zh_CN",
+  "events": [
+    { "name": "app_start", "ts": 1795764000, "props": { "form_factor": "desktop" } },
+    { "name": "page_view", "ts": 1795764010, "props": { "page": "home" } },
+    { "name": "app_exit", "ts": 1795764125, "props": { "duration_seconds": 125 } }
+  ]
+}
+```
+
+返回：`{ ok, accepted }`。服务端把同一 `install_id` 的启动次数、会话时长累计到
+`app_installations`，明细事件写入 `app_telemetry_events`；页面访问的 `props.page`
+会单独存进 `target`，方便按页面聚合。
+
+### 管理端
+
+- `GET /api/admin/crash-reports?status=new|investigating|fixed|ignored|all&page=1`
+- `GET /api/admin/crash-reports/:id`（完整调用栈 / 日志）
+- `PATCH /api/admin/crash-reports/:id`，body `{ status, note }`
+- `GET /api/admin/diagnostics/summary?days=7|30|90`（活跃设备、启动次数、平均会话、
+  版本 / 平台分布、热门页面、事件排行、崩溃统计与 14 天趋势）
 
 ## 健康检查
 

@@ -64,6 +64,7 @@
   async function loadChallenge() {
     state = 'loading';
     track.classList.remove('is-ok', 'is-bad', 'is-dragging');
+    stage.classList.remove('is-dragging');
     text.textContent = '向右拖动滑块';
     loading.hidden = false;
     body.hidden = true;
@@ -132,6 +133,7 @@
 
   function finish() {
     track.classList.remove('is-dragging');
+    stage.classList.remove('is-dragging');
     if (state !== 'dragging') return;
     state = 'idle';
     if (drag < 4) {
@@ -149,6 +151,7 @@
     startDrag = drag;
     startedAt = performance.now();
     track.classList.add('is-dragging');
+    stage.classList.add('is-dragging');
     track.classList.remove('is-bad');
     setHint('');
     if (handle.setPointerCapture) {
@@ -171,6 +174,7 @@
     if (state === 'dragging') {
       state = 'idle';
       track.classList.remove('is-dragging');
+      stage.classList.remove('is-dragging');
       setDrag(0);
     }
   });
@@ -187,7 +191,8 @@
       event.preventDefault();
     } else if (event.key === 'Enter' || event.key === ' ') {
       if (drag >= 4) {
-        startedAt = performance.now();
+        // 键盘是「按一下」提交，计时器别把这一下当成 0 毫秒的手速
+        startedAt = performance.now() - 900;
         submit();
       }
       event.preventDefault();

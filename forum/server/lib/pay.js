@@ -15,6 +15,24 @@ import { config } from '../config.js';
 import { db, now, transaction } from '../db.js';
 import { badRequest, notFound } from './http.js';
 import { notifyAdminMessage } from './notify.js';
+import {
+  applyMembershipGrants,
+  applyUpgrade,
+  findMemberProduct,
+  memberInfo,
+  memberPlans,
+  memberProducts,
+  tierTitle,
+  upgradeQuote,
+} from './membership.js';
+import {
+  addBalance,
+  findTopup,
+  money as moneyText,
+  parseCustomTopup,
+  spendBalance,
+  TOPUP_PACKAGES,
+} from './wallet.js';
 
 /**
  * 可购买的方块档位。
@@ -39,6 +57,69 @@ export function findPackage(id) {
 /** 商品名：给收银台显示，例如「小额包 600 方块」 */
 export function packageTitle(pkg) {
   return `${pkg.name} ${pkg.points} 方块`;
+}
+
+/**
+ * 统一下单用的商品查询：方块包 → 会员商品（含月/季/年）→ 余额充值档。
+ * @returns {{kind:'points'|'member'|'balance', id:string, name:string, title:string,
+ *            points:number, price:string, cents:number, product?:object}|null}
+ */
+export function findProduct(id) {
+  const pkg = findPackage(id);
+  if (pkg) {
+    return {
+      kind: 'points',
+      id: pkg.id,
+      name: pkg.name,
+      title: packageTitle(pkg),
+      points: pkg.points,
+      price: pkg.price,
+      cents: pkg.cents,
+    };
+  }
+  const product = findMemberProduct(id);
+  if (product) {
+    return {
+      kind: 'member',
+      id: product.id,
+      name: product.name,
+      title: tierTitle(product),
+      points: product.points,
+      price: product.price,
+      cents: product.cents,
+      product,
+    };
+  }
+  const topup = findTopup(id);
+  if (topup) {
+    return {
+      kind: 'balance',
+      id: topup.id,
+      name: '余额充值',
+      title: `余额充值 ¥${topup.amount}`,
+      points: 0,
+      price: topup.amount,
+      cents: topup.cents,
+    };
+  }
+  return null;
+}
+
+/** 订单在收银台 / 列表里的商品名 */
+function titleOf(row) {
+  if (row.product_kind === 'member_upgrade') {
+    const product = findMemberProduct(row.package_id);
+    return product ? `升级 ${tierTitle(product)}` : `升级 ${row.package_name}`;
+  }
+  if (row.product_kind === 'member') {
+    const product = findMemberProduct(row.package_id);
+    return product ? tierTitle(product) : row.package_name;
+  }
+  if (row.product_kind === 'balance') {
+    const topup = findTopup(row.package_id);
+    return topup ? `余额充值 ¥${topup.amount}` : `余额充值 ¥${row.money}`;
+  }
+  return `${row.package_name} ${row.points} 方块`;
 }
 
 /**
@@ -84,8 +165,8 @@ export function publicBase(req) {
 /** 支付功能是否已配置好（客户端按这个决定要不要显示购买入口） */
 export const payReady = () => !!config.pay.enabled && !!config.pay.pid && !!config.pay.key;
 
-/** 购买页要的数据：档位、支付方式、是否可用 */
-export function shopState() {
+/** 购买页要的数据：方块档位、会员档位、支付方式、是否可用 */
+export function shopState(user = null) {
   return {
     enabled: payReady(),
     name: '方块',
@@ -96,9 +177,12 @@ export function shopState() {
       price: item.price,
       cents: item.cents,
     })),
+    members: memberProducts(),
+    plans: memberPlans(),
+    member: user ? memberInfo(user) : null,
     methods: config.pay.types.slice(),
     note: payReady()
-      ? '支付完成后方块自动到账，一般几秒内就会刷新。'
+      ? '支付完成后方块会自动到账，一般几秒内就会刷新。'
       : '充值通道还没开通，先参加每日签到领方块吧。',
   };
 }
@@ -140,33 +224,88 @@ export function payUrlFor(order, base) {
 function orderView(row, base) {
   return {
     out_trade_no: row.out_trade_no,
+    product_kind: row.product_kind || 'points',
     package_id: row.package_id,
     package_name: row.package_name,
+    title: titleOf(row),
     points: Number(row.points) || 0,
     price: row.money,
     status: row.status,
     pay_type: row.pay_type,
+    pay_channel: row.pay_channel || '',
     trade_no: row.trade_no,
     created_at: row.created_at,
     paid_at: row.paid_at,
     payable: row.status === 'pending' && !!config.pay.pid,
     pay_url: row.status === 'pending' ? payUrlFor({ ...row, title: titleOf(row) }, base) : '',
+    // 结算页（checkout.html）用它决定要显示哪些支付方式
+    checkout_url: `${base}/checkout.html?order=${encodeURIComponent(row.out_trade_no)}`,
   };
 }
 
-const titleOf = (row) => `${row.package_name} ${row.points} 方块`;
-
 /**
- * 创建一笔充值订单。
+ * 创建一笔订单（方块包 / 会员 / 余额充值都能用）。
  * @param {number} userId 账号 id
- * @param {object} options packageId 档位标识；type 支付方式（可空）；ip 发起支付的 IP；base 公网地址
+ * @param {object} options packageId 商品标识；channel 结算渠道（wechat / alipay / balance）；
+ *                   type 第三方支付方式（可空）；ip 发起支付的 IP；base 公网地址
  */
-export function createOrder(userId, { packageId, type = '', ip = '', base = '' } = {}) {
+export function createOrder(
+  userId,
+  { packageId, channel = '', type = '', ip = '', base = '', intent = '', topupAmount = '' } = {},
+) {
+  // 自定义充值：没有商品 id，金额由用户自己填
+  let product = null;
+  if (!packageId && topupAmount) {
+    const custom = parseCustomTopup(topupAmount);
+    if (!custom) throw badRequest('充值金额要在 ¥0.10 ~ ¥20000 之间', 'bad_topup_amount');
+    product = {
+      kind: 'balance',
+      id: `custom-${custom.cents}`,
+      name: '余额充值',
+      title: `余额充值 ¥${custom.amount}`,
+      points: 0,
+      price: custom.amount,
+      cents: custom.cents,
+    };
+  } else {
+    product = findProduct(packageId);
+  }
+  if (!product) throw badRequest('没有这个商品', 'bad_package');
+
+  // 升级补差价：只有「在期内 + 目标档更高」才成立，价格换成差价
+  let productKind = product.kind;
+  let priceCents = product.cents;
+  if (String(intent || '').toLowerCase() === 'upgrade') {
+    // findProduct 给的是展示结构，会员商品真正的档位数据在 product.product 里
+    const target = product.product || product;
+    const account = db
+      .prepare('SELECT supporter_at, member_tier, member_until FROM users WHERE id = ?')
+      .get(userId);
+    const quote = account ? upgradeQuote(account, target) : { available: false, reason: 'no_active_member' };
+    if (!quote.available) {
+      throw badRequest(
+        quote.reason === 'not_higher' ? '目标档位不比当前高，直接续费就行' : '当前没有可升级的会员',
+        'upgrade_unavailable',
+      );
+    }
+    productKind = 'member_upgrade';
+    priceCents = quote.pay_cents;
+  }
+
+  const effective = {
+    ...product,
+    kind: productKind,
+    cents: priceCents,
+    price: (priceCents / 100).toFixed(2),
+  };
+
+  const payChannel = String(channel || '').trim().toLowerCase();
+  if (payChannel === 'balance') {
+    return payWithBalance(userId, effective, { ip, base });
+  }
   if (!payReady()) throw badRequest('充值通道还没开通，先参加每日签到领方块吧', 'pay_disabled');
 
-  const pkg = findPackage(packageId);
-  if (!pkg) throw badRequest('没有这个充值档位', 'bad_package');
-
+  // 余额充值不能再选余额付；其余商品默认让收银台自己选
   const payType = String(type || '').trim().toLowerCase();
   if (payType && config.pay.types.length > 0 && !config.pay.types.includes(payType)) {
     throw badRequest('暂不支持这种支付方式', 'bad_pay_type');
@@ -177,18 +316,20 @@ export function createOrder(userId, { packageId, type = '', ip = '', base = '' }
   try {
     db.prepare(
       `INSERT INTO point_orders
-         (out_trade_no, user_id, package_id, package_name, points, money, money_cents,
-          pay_type, status, client_ip, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+         (out_trade_no, user_id, product_kind, package_id, package_name, points, money, money_cents,
+          pay_type, pay_channel, status, client_ip, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
     ).run(
       outTradeNo,
       userId,
-      pkg.id,
-      pkg.name,
-      pkg.points,
-      pkg.price,
-      pkg.cents,
-      payType,
+      effective.kind,
+      effective.id,
+      effective.name,
+      effective.points,
+      effective.price,
+      priceCents,
+      payType || (payChannel === 'wechat' || payChannel === 'alipay' ? payChannel : ''),
+      payChannel,
       String(ip || '').slice(0, 64),
       timestamp,
     );
@@ -202,7 +343,42 @@ export function createOrder(userId, { packageId, type = '', ip = '', base = '' }
 
   const row = db.prepare('SELECT * FROM point_orders WHERE out_trade_no = ?').get(outTradeNo);
   const view = orderView(row, base || config.pay.notifyBase);
-  return { order: view, pay_url: view.pay_url };
+  return { order: view, pay_url: view.pay_url, paid: false };
+}
+
+/** 余额支付：当场扣款、当场发货，不经过第三方收银台 */
+function payWithBalance(userId, product, { ip = '', base = '' } = {}) {
+  if (product.kind === 'balance') {
+    throw badRequest('余额充值不能用余额支付，请选择微信或支付宝', 'balance_for_balance');
+  }
+  const outTradeNo = newTradeNo();
+  const row = transaction(() => {
+    db.prepare(
+      `INSERT INTO point_orders
+         (out_trade_no, user_id, product_kind, package_id, package_name, points, money, money_cents,
+          pay_type, pay_channel, status, client_ip, created_at, paid_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'balance', 'balance', 'pending', ?, ?, 0)`,
+    ).run(
+      outTradeNo,
+      userId,
+      product.kind,
+      product.id,
+      product.name,
+      product.points,
+      product.price,
+      product.cents,
+      String(ip || '').slice(0, 64),
+      now(),
+    );
+    // 先扣余额（不够会抛 not_enough_balance，事务回滚，订单也不会留下）
+    spendBalance(userId, product.cents, `购买 ${product.title}`, outTradeNo);
+    return db.prepare('SELECT * FROM point_orders WHERE out_trade_no = ?').get(outTradeNo);
+  });
+
+  const result = creditOrder(outTradeNo, { tradeNo: 'BALANCE', ip });
+  const fresh = result?.order || row;
+  const view = orderView(fresh, base || config.pay.notifyBase);
+  return { order: view, pay_url: '', paid: true, granted: result?.granted || null };
 }
 
 /**
@@ -216,6 +392,7 @@ export function creditOrder(outTradeNo, { tradeNo = '', ip = '' } = {}) {
   if (order.status === 'paid') return { credited: false, order };
 
   let credited = false;
+  let granted = null;
   transaction(() => {
     const changed = db
       .prepare(
@@ -227,31 +404,68 @@ export function creditOrder(outTradeNo, { tradeNo = '', ip = '' } = {}) {
       .run(String(tradeNo || ''), String(tradeNo || ''), now(), String(ip || '').slice(0, 64), outTradeNo);
     if (Number(changed.changes) < 1) return;
 
-    db.prepare('UPDATE users SET points = points + ? WHERE id = ?').run(
-      Number(order.points) || 0,
-      order.user_id,
-    );
-    db.prepare(
-      `INSERT INTO point_transactions (user_id, amount, kind, note, created_at)
-       VALUES (?, ?, 'recharge', ?, ?)`,
-    ).run(order.user_id, Number(order.points) || 0, `充值 ${titleOf(order)}`, now());
+    if (order.product_kind === 'member_upgrade') {
+      // 升级：按目标档重新起算周期，赠送按目标档全额发
+      const product = findMemberProduct(order.package_id);
+      if (product) granted = applyUpgrade(order.user_id, product);
+    } else if (order.product_kind === 'member') {
+      // 会员：开身份 + 送方块 + 送补签卡，全部在同一个事务里
+      const product = findMemberProduct(order.package_id);
+      if (product) granted = applyMembershipGrants(order.user_id, product);
+    } else if (order.product_kind === 'balance') {
+      // 余额充值：金额原样进余额，不送方块
+      addBalance(order.user_id, Number(order.money_cents) || 0, 'recharge', `充值余额 ¥${order.money}`, order.out_trade_no);
+      granted = { balance: Number(order.money_cents) || 0 };
+    } else {
+      db.prepare('UPDATE users SET points = points + ? WHERE id = ?').run(
+        Number(order.points) || 0,
+        order.user_id,
+      );
+      db.prepare(
+        `INSERT INTO point_transactions (user_id, amount, kind, note, created_at)
+         VALUES (?, ?, 'recharge', ?, ?)`,
+      ).run(order.user_id, Number(order.points) || 0, `充值 ${titleOf(order)}`, now());
+      granted = { points: Number(order.points) || 0 };
+    }
     credited = true;
   });
 
   const fresh = db.prepare('SELECT * FROM point_orders WHERE out_trade_no = ?').get(outTradeNo);
   if (credited) {
     try {
-      notifyAdminMessage(
-        order.user_id,
-        '方块已到账',
-        `你充值的 ${titleOf(order)} 已到账（¥${order.money}），现在可以拿去打赏、发有奖问答或买补签卡。`,
-      );
+      if (order.product_kind === 'member' || order.product_kind === 'member_upgrade') {
+        const bits = [
+          order.product_kind === 'member_upgrade'
+            ? `你已升级到 ${titleOf(order).replace('升级 ', '')}（¥${order.money}）`
+            : `你开通的 ${titleOf(order)} 已生效（¥${order.money}）`,
+        ];
+        if (granted && granted.points) bits.push(`赠送 ${granted.points} 方块`);
+        if (granted && granted.cards) bits.push(`${granted.cards} 张补签卡`);
+        if (granted && granted.until) {
+          const day = new Date(granted.until * 1000).toISOString().slice(0, 10);
+          bits.push(`有效期到 ${day}`);
+        }
+        bits.push('勋章已经点亮，可以去「我的勋章」看看');
+        notifyAdminMessage(order.user_id, '会员已开通', `${bits.join('，')}。`);
+      } else if (order.product_kind === 'balance') {
+        notifyAdminMessage(
+          order.user_id,
+          '余额已到账',
+          `你充值的 ¥${order.money} 已经进余额，买东西可以直接用余额付。`,
+        );
+      } else {
+        notifyAdminMessage(
+          order.user_id,
+          '方块已到账',
+          `你充值的 ${titleOf(order)} 已到账（¥${order.money}），现在可以拿去打赏、发有奖问答或买补签卡。`,
+        );
+      }
     } catch (error) {
       // 通知失败不影响到账
       console.error('[支付] 到账通知写入失败：', error.message);
     }
   }
-  return { credited, order: fresh };
+  return { credited, order: fresh, granted };
 }
 
 /**
@@ -381,7 +595,8 @@ export function recentOrders(userId, limit = 5) {
     .all(userId, Math.max(1, Math.min(20, Number(limit) || 5)));
   return rows.map((row) => ({
     out_trade_no: row.out_trade_no,
-    package_name: row.package_name,
+    product_kind: row.product_kind || 'points',
+    package_name: titleOf(row),
     points: Number(row.points) || 0,
     price: row.money,
     status: row.status,

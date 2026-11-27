@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>结算 · 方块盒子论坛</title>
+<meta name="description" content="方块盒子结算页：选择微信、支付宝或余额完成支付。">
+<link rel="icon" href="/assets/img/icon.ico">
+<script src="/assets/i18n.js?v=20261119a"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261127d">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbf-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="checkout">
+<div id="siteNav"></div>
+
+<main class="page">
+  <div class="wrap checkout-wrap">
+    <section class="card checkout-card">
+      <div class="checkout-head">
+        <h3 id="checkoutTitle">确认订单</h3>
+        <span class="small muted">付款后立即到账</span>
+      </div>
+
+      <div class="checkout-item" id="checkoutItem">
+        <div class="skeleton">正在读取商品…</div>
+      </div>
+
+      <div class="checkout-methods" id="checkoutMethods">
+        <button class="checkout-method" type="button" data-channel="wechat">
+          <span class="checkout-method-icon" data-icon="wechat"></span>
+          <b>微信支付</b>
+          <span class="checkout-method-note">跳转微信收银台</span>
+        </button>
+        <button class="checkout-method" type="button" data-channel="alipay">
+          <span class="checkout-method-icon" data-icon="alipay"></span>
+          <b>支付宝</b>
+          <span class="checkout-method-note">跳转支付宝收银台</span>
+        </button>
+        <button class="checkout-method" type="button" data-channel="balance" id="checkoutBalance">
+          <span class="checkout-method-icon" data-icon="balance"></span>
+          <b>余额支付</b>
+          <span class="checkout-method-note" id="checkoutBalanceNote">加载余额…</span>
+        </button>
+      </div>
+
+      <p class="points-rule" id="checkoutNote">选好支付方式后会跳转到对应页面；支付完成后会自动回到「我的方块」并刷新到账结果。</p>
+      <div class="checkout-result" id="checkoutResult" hidden></div>
+    </section>
+  </div>
+</main>
+
+<footer class="footer" id="siteFooter"></footer>
+<script src="/assets/core.js?v=20261127d"></script>
+<script src="/assets/page-checkout.js?v=20261127d"></script>
+</body>
+</html>

@@ -24,8 +24,15 @@ CREATE TABLE IF NOT EXISTS users (
   mute_by       TEXT    NOT NULL DEFAULT '',
   thread_count  INTEGER NOT NULL DEFAULT 0,
   post_count    INTEGER NOT NULL DEFAULT 0,
-  points        INTEGER NOT NULL DEFAULT 0,   -- 论坛积分「方块」，目前来自每日签到
+  points        INTEGER NOT NULL DEFAULT 0,   -- 论坛积分「方块」：签到、充值、会员赠送都进这里
   makeup_cards  INTEGER NOT NULL DEFAULT 0,   -- 补签卡数量，可补昨天漏签
+  -- 会员：支持者一次性购买、永久有效（supporter_at 记购买时间）；
+  -- 体验 / 标准会员按到期时间算，member_until 过了就自动失效（档位字段留着当历史）。
+  supporter_at  INTEGER NOT NULL DEFAULT 0,
+  member_tier   TEXT    NOT NULL DEFAULT '',  -- trial / standard / ''（没买过或已过期）
+  member_until  INTEGER NOT NULL DEFAULT 0,
+  -- 余额（人民币，单位：分）：会员收入分成、充值都进这里，买东西可以直接用余额付
+  balance_cents INTEGER NOT NULL DEFAULT 0,
   quiz_passed_at  INTEGER NOT NULL DEFAULT 0,
   quiz_best_score INTEGER NOT NULL DEFAULT -1,
   email_verified_at INTEGER NOT NULL DEFAULT 0,
@@ -147,17 +154,20 @@ CREATE TABLE IF NOT EXISTS point_transactions (
 
 -- 方块充值订单（源开易支付）：
 -- out_trade_no 是我们自己的商户订单号，也是支付方回调时的唯一凭据；
--- status 从 pending 变成 paid 时给账号加方块，重复回调只会生效一次。
+-- status 从 pending 变成 paid 时按 product_kind 发货：points = 加方块，member = 开通会员；
+-- 重复回调只会生效一次。
 CREATE TABLE IF NOT EXISTS point_orders (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   out_trade_no TEXT    NOT NULL UNIQUE,     -- 商户订单号（我方生成，回调凭证）
   user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  package_id   TEXT    NOT NULL DEFAULT '', -- 档位标识，如 p600
-  package_name TEXT    NOT NULL DEFAULT '', -- 档位名，如 小额包
+  product_kind TEXT    NOT NULL DEFAULT 'points', -- points 方块包 / member 会员
+  package_id   TEXT    NOT NULL DEFAULT '', -- 商品标识，如 p600 / standard
+  package_name TEXT    NOT NULL DEFAULT '', -- 商品名，如 小额包 / 标准会员
   points       INTEGER NOT NULL DEFAULT 0,  -- 到账方块数
   money        TEXT    NOT NULL DEFAULT '', -- 金额（元，两位小数）
   money_cents  INTEGER NOT NULL DEFAULT 0,  -- 金额（分），比对用
-  pay_type     TEXT    NOT NULL DEFAULT '', -- 支付方式，空表示收银台
+  pay_type     TEXT    NOT NULL DEFAULT '', -- 支付方式（第三方渠道），空表示收银台
+  pay_channel  TEXT    NOT NULL DEFAULT '', -- 结算渠道：wechat / alipay / balance
   trade_no     TEXT    NOT NULL DEFAULT '', -- 支付平台订单号
   status       TEXT    NOT NULL DEFAULT 'pending'
                CHECK (status IN ('pending', 'paid', 'closed')),
@@ -169,6 +179,31 @@ CREATE TABLE IF NOT EXISTS point_orders (
 
 CREATE INDEX IF NOT EXISTS idx_point_orders_user ON point_orders(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_point_orders_status ON point_orders(status, created_at);
+
+-- 余额流水（账单页的数据源）：充值、消费、创作分成、管理员调整都记这里
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount_cents INTEGER NOT NULL,              -- 正数入账、负数出账（单位：分）
+  kind         TEXT    NOT NULL DEFAULT 'recharge'
+               CHECK (kind IN ('recharge', 'purchase', 'creator_pool', 'admin')),
+  note         TEXT    NOT NULL DEFAULT '',
+  ref_no       TEXT    NOT NULL DEFAULT '',   -- 关联的订单号 / 结算日期
+  created_at   INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_wallet_transactions_user
+  ON wallet_transactions(user_id, created_at DESC);
+
+-- 创作者流量池每日结算：一天一条，已结算的日期不会重复发放
+CREATE TABLE IF NOT EXISTS creator_pool_days (
+  day           TEXT    PRIMARY KEY,          -- 结算的日期 YYYY-MM-DD（论坛时区）
+  revenue_cents INTEGER NOT NULL DEFAULT 0,   -- 当天会员收入（分）
+  pool_cents    INTEGER NOT NULL DEFAULT 0,   -- 其中进入池子的部分（分）
+  creator_count INTEGER NOT NULL DEFAULT 0,
+  work_count    INTEGER NOT NULL DEFAULT 0,
+  settled_at    INTEGER NOT NULL
+);
 
 CREATE INDEX IF NOT EXISTS idx_point_transactions_user ON point_transactions(user_id, created_at DESC);
 
@@ -792,6 +827,78 @@ CREATE TABLE IF NOT EXISTS feedback_comments (
 
 CREATE INDEX IF NOT EXISTS idx_feedback_comments_feedback
   ON feedback_comments(feedback_id, created_at DESC);
+
+-- 启动器诊断：崩溃报告 ------------------------------------------------------
+-- 启动器闪退后把报告存在本地，下次启动经用户同意才发到这里；
+-- 不用登录（/api/app/ 免人机验证），install_id 是客户端随机生成的匿名标识。
+CREATE TABLE IF NOT EXISTS app_crash_reports (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  report_id      TEXT    NOT NULL,
+  install_id     TEXT    NOT NULL DEFAULT '',
+  app_version    TEXT    NOT NULL DEFAULT '',
+  platform       TEXT    NOT NULL DEFAULT '',
+  os             TEXT    NOT NULL DEFAULT '',
+  os_version     TEXT    NOT NULL DEFAULT '',
+  arch           TEXT    NOT NULL DEFAULT '',
+  locale         TEXT    NOT NULL DEFAULT '',
+  reason         TEXT    NOT NULL DEFAULT '',
+  signal         TEXT    NOT NULL DEFAULT '',
+  exception_code TEXT    NOT NULL DEFAULT '',
+  fault_module   TEXT    NOT NULL DEFAULT '',
+  thread         TEXT    NOT NULL DEFAULT '',
+  phase          TEXT    NOT NULL DEFAULT '',
+  page           TEXT    NOT NULL DEFAULT '',
+  uptime_seconds INTEGER NOT NULL DEFAULT 0,
+  crash_time     INTEGER NOT NULL DEFAULT 0,
+  stack          TEXT    NOT NULL DEFAULT '',
+  log_tail       TEXT    NOT NULL DEFAULT '',
+  context        TEXT    NOT NULL DEFAULT '',
+  status         TEXT    NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'investigating', 'fixed', 'ignored')),
+  note           TEXT    NOT NULL DEFAULT '',
+  handled_by     INTEGER,
+  handled_at     INTEGER NOT NULL DEFAULT 0,
+  received_at    INTEGER NOT NULL,
+  UNIQUE (install_id, report_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_crash_reports_status ON app_crash_reports(status, received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_app_crash_reports_version ON app_crash_reports(app_version, received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_app_crash_reports_install ON app_crash_reports(install_id, received_at DESC);
+
+-- 启动器诊断：匿名使用统计 --------------------------------------------------
+-- 一行一台设备（install_id），累计启动次数、会话时长；明细事件进 app_telemetry_events。
+CREATE TABLE IF NOT EXISTS app_installations (
+  install_id            TEXT PRIMARY KEY,
+  first_seen_at         INTEGER NOT NULL,
+  last_seen_at          INTEGER NOT NULL,
+  launch_count          INTEGER NOT NULL DEFAULT 0,
+  app_version           TEXT    NOT NULL DEFAULT '',
+  platform              TEXT    NOT NULL DEFAULT '',
+  os                    TEXT    NOT NULL DEFAULT '',
+  os_version            TEXT    NOT NULL DEFAULT '',
+  arch                  TEXT    NOT NULL DEFAULT '',
+  locale                TEXT    NOT NULL DEFAULT '',
+  total_session_seconds INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_installations_seen ON app_installations(last_seen_at DESC);
+
+CREATE TABLE IF NOT EXISTS app_telemetry_events (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  install_id  TEXT    NOT NULL,
+  session_id  TEXT    NOT NULL DEFAULT '',
+  name        TEXT    NOT NULL,
+  target      TEXT    NOT NULL DEFAULT '',
+  props       TEXT    NOT NULL DEFAULT '{}',
+  app_version TEXT    NOT NULL DEFAULT '',
+  platform    TEXT    NOT NULL DEFAULT '',
+  client_ts   INTEGER NOT NULL DEFAULT 0,
+  received_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_telemetry_name ON app_telemetry_events(name, received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_app_telemetry_install ON app_telemetry_events(install_id, received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_app_telemetry_target ON app_telemetry_events(target, received_at DESC);
 
 -- 联机大厅（启动器把本机开好的房间发布到这里，网页端只读邀请码）-----------
 -- heartbeat_at 是最近一次心跳时间，超过 2 分钟没心跳就当作房间已关闭；

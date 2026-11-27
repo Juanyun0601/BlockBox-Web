@@ -83,12 +83,23 @@ BB.boot(async () => {
             ? `<a class="btn btn-primary btn-sm" href="/friends.html">对方想加你好友</a>`
             : `<button class="btn btn-primary btn-sm" id="addFriendBtn">＋ 加好友</button>`;
 
+  // 会员等级：有会员才显示，颜色跟着档位（支持者蓝 / 体验绿 / 标准金）
+  const member = user.member || {};
+  const memberChip =
+    member.active && (member.badge || member.name)
+      ? `<span class="profile-member-chip" style="color:${BB.esc(member.color || '#22a06b')};border-color:${BB.esc(
+          member.color || '#22a06b',
+        )}" title="${BB.esc(
+          member.permanent ? `${member.name}（永久）` : `${member.name}，${BB.dateText ? '' : ''}`,
+        )}">${BB.esc(member.badge || member.name)}</span>`
+      : '';
+
   document.getElementById('profileCard').innerHTML = `
     <div class="profile-cover">${coverHtml}${coverAction}</div>
     <div class="profile-body">
       ${BB.avatar(user, 'avatar-lg')}
       <div class="info">
-        <h1>${BB.esc(user.display_name || user.username)} ${roleChip}${statusChip}</h1>
+        <h1>${BB.esc(user.display_name || user.username)} ${memberChip} ${roleChip}${statusChip}</h1>
         <div class="uname">@${BB.esc(user.username)}</div>
         <div class="bio">${user.bio ? BB.esc(user.bio) : '<span class="muted">这位玩家还没写简介</span>'}</div>
         ${muteNote}
@@ -101,10 +112,18 @@ BB.boot(async () => {
           <span>加入于 ${BB.datetime(user.created_at).slice(0, 10)}</span>
           <span>最近活跃 ${BB.time(user.last_seen_at) || '很久前'}</span>
         </div>
+        ${member.active ? `<div class="profile-member-line">${BB.esc(member.name)}${
+          member.permanent
+            ? '（永久有效）'
+            : `（${new Date(member.until * 1000).toLocaleDateString('zh-CN')} 到期）`
+        }${member.fastlane ? ' · 联机快速通道' : ''}</div>` : ''}
       </div>
       <div class="profile-actions">
         ${followActionHtml}
         ${friendActionHtml}
+        <a class="btn btn-ghost btn-sm" href="/member.html">${member.active ? '会员中心' : '开通会员'}</a>
+        ${isSelf ? '<a class="btn btn-ghost btn-sm" href="/wallet.html">余额</a>' : ''}
+        ${isSelf ? '<a class="btn btn-ghost btn-sm" href="/bills.html">账单</a>' : ''}
         ${isSelf ? '<a class="btn btn-ghost btn-sm" href="/points.html">我的方块</a>' : ''}
         ${isSelf ? '<a class="btn btn-ghost btn-sm" href="/gallery.html">我的相册</a>' : ''}
         ${isSelf ? '<a class="btn btn-ghost btn-sm" href="https://skin.mcblockbox.top/" target="_blank" rel="noopener">皮肤站</a>' : ''}

@@ -27,8 +27,17 @@ function startOfDay(seconds = now()) {
   return Math.floor(d.getTime() / 1000);
 }
 
-/** 不统计的页面：管理后台（管理员自己刷新会刷高数据）和错误页 */
-const SKIP_PATHS = new Set(['/404.html']);
+/**
+ * 不统计的页面：
+ * - /404.html：错误页，本身没有内容；
+ * - /verify.html：人机验证页只是进站前的一道跳板，每个访客都要过一遍，
+ *   记下来等于把真实页面的浏览数翻倍，后台的数据里不需要它。
+ * 管理后台（/admin*.html）同样不统计，见 isAdminPage()。
+ */
+const SKIP_PATHS = new Set(['/404.html', '/verify.html']);
+
+/** 改规则之前记下的明细里还留着这些页面，查询时再排一遍，免得旧数据又把它们带出来 */
+const SKIP_PATH_SQL = `path NOT IN (${[...SKIP_PATHS].map((page) => `'${page}'`).join(', ')})`;
 
 /** 管理后台的统计首页和全部子页面（/admin.html、/admin-announcements.html 等）都不统计 */
 function isAdminPage(path) {
@@ -142,7 +151,7 @@ export function visitStats({ days = 30 } = {}) {
                 COUNT(DISTINCT visitor) AS uv,
                 COUNT(DISTINCT CASE WHEN user_id > 0 THEN user_id END) AS users
            FROM visits
-          WHERE created_at >= ? AND created_at < ?`,
+          WHERE created_at >= ? AND created_at < ? AND ${SKIP_PATH_SQL}`,
       )
       .get(from, to);
 
@@ -162,14 +171,16 @@ export function visitStats({ days = 30 } = {}) {
   const online = db.prepare('SELECT COUNT(*) AS n FROM users WHERE last_seen_at > ?').get(current - 900).n;
 
   const peak = db
-    .prepare('SELECT day, COUNT(*) AS pv FROM visits GROUP BY day ORDER BY pv DESC, day DESC LIMIT 1')
+    .prepare(
+      `SELECT day, COUNT(*) AS pv FROM visits WHERE ${SKIP_PATH_SQL} GROUP BY day ORDER BY pv DESC, day DESC LIMIT 1`,
+    )
     .get();
 
   const seriesRows = db
     .prepare(
       `SELECT day, COUNT(*) AS pv, COUNT(DISTINCT visitor) AS uv
          FROM visits
-        WHERE day >= ?
+        WHERE day >= ? AND ${SKIP_PATH_SQL}
         GROUP BY day`,
     )
     .all(firstRangeDay);
@@ -186,7 +197,7 @@ export function visitStats({ days = 30 } = {}) {
       `SELECT CAST(strftime('%H', created_at, 'unixepoch', 'localtime') AS INTEGER) AS hour,
               COUNT(*) AS pv, COUNT(DISTINCT visitor) AS uv
          FROM visits
-        WHERE created_at >= ? AND created_at < ?
+        WHERE created_at >= ? AND created_at < ? AND ${SKIP_PATH_SQL}
         GROUP BY hour`,
     )
     .all(todayStart, tomorrowStart);
@@ -201,7 +212,7 @@ export function visitStats({ days = 30 } = {}) {
     .prepare(
       `SELECT path, COUNT(*) AS pv, COUNT(DISTINCT visitor) AS uv
          FROM visits
-        WHERE day >= ?
+        WHERE day >= ? AND ${SKIP_PATH_SQL}
         GROUP BY path
         ORDER BY pv DESC, path ASC
         LIMIT 8`,

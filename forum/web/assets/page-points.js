@@ -35,6 +35,11 @@ BB.boot(async () => {
   const shopPayCheck = document.getElementById('shopPayCheck');
   const shopPayCancel = document.getElementById('shopPayCancel');
 
+  // 会员：积分页只放一个入口卡片，完整档位在独立会员页
+  const memberCard = document.getElementById('pointsMember');
+  const memberGrid = document.getElementById('memberGrid');
+  const memberChip = document.getElementById('memberChip');
+
   let state = null;
   let busy = false;
   let shop = null;
@@ -59,6 +64,21 @@ BB.boot(async () => {
       data.streak > 0
         ? `连续签到 ${data.streak} 天${data.sunday && data.sunday.is_sunday ? ' · 今天周日' : ''}`
         : '今天签到，开始你的连续记录';
+
+    // 会员标识：支持者永久，体验 / 标准显示到期日
+    const member = data.member || {};
+    if (memberChip) {
+      if (member.active) {
+        memberChip.hidden = false;
+        memberChip.textContent = member.badge || member.name;
+        memberChip.style.setProperty('--member-color', member.color || 'var(--brand)');
+        memberChip.title = member.permanent
+          ? `${member.name}（永久）`
+          : `${member.name}，${new Date(member.until * 1000).toLocaleDateString('zh-CN')} 到期`;
+      } else {
+        memberChip.hidden = true;
+      }
+    }
 
     if (data.checked_in_today) {
       checkinBtn.disabled = true;
@@ -242,41 +262,53 @@ BB.boot(async () => {
       )
       .join('');
     shopGrid.querySelectorAll('.shop-buy').forEach((btn) => {
-      btn.addEventListener('click', () => buy(btn.dataset.id, btn));
+      btn.addEventListener('click', () => buy(btn.dataset.id));
     });
+  }
+
+  /** 会员入口卡片：当前身份 + 三档最小价格，点进去是独立的会员页 */
+  function renderMembers(data) {
+    if (!memberCard) return;
+    const members = data.members || [];
+    memberCard.hidden = !data.enabled || members.length === 0;
+    if (!data.enabled) return;
+
+    const current = data.member || {};
+    const cards = members
+      .filter((item) => !item.cycleId || item.id === 'trial')
+      .slice(0, 3)
+      .map((item) => `<div class="member-card">
+          <div class="member-head">
+            <span class="member-name" style="--member-color:${BB.esc(item.color)}">${BB.esc(item.name)}</span>
+          </div>
+          <div class="member-price"><b>¥${BB.esc(item.price)}</b><span>${item.days > 0 ? '起' : '永久'}</span></div>
+          <p class="member-desc">${BB.esc(item.desc)}</p>
+        </div>`)
+      .join('');
+    memberGrid.innerHTML =
+      cards +
+      `<a class="member-card member-more" href="/member.html">
+        <b>查看全部档位</b>
+        <span>${current.active ? `当前：${BB.esc(current.badge || current.name)}` : '按月 / 按季 / 按年都支持'}</span>
+        <span class="member-more-go">去会员页 →</span>
+      </a>`;
   }
 
   async function loadShop() {
     try {
-      renderShop(await BB.api('/api/points/shop'));
+      const data = await BB.api('/api/points/shop');
+      renderShop(data);
+      renderMembers(data);
     } catch (error) {
       if (shopCard) shopCard.hidden = true;
+      if (memberCard) memberCard.hidden = true;
     }
   }
 
-  async function buy(packageId, btn) {
-    if (busy || !shop || !shop.enabled) return;
-    busy = true;
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = '正在下单…';
-    }
-    try {
-      const result = await BB.api('/api/points/shop/order', {
-        method: 'POST',
-        body: { package: packageId },
-      });
-      startPayPoll(result.order || {}, result.pay_url || '');
-      if (result.pay_url) window.open(result.pay_url, '_blank', 'noopener');
-    } catch (error) {
-      BB.toast(error.message || '下单失败，稍后再试', 'error');
-    } finally {
-      busy = false;
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = '购买';
-      }
-    }
+  // 所有购买统一进结算页：在那里选微信 / 支付宝 / 余额，选完再跳收银台或当场扣余额
+  function buy(packageId) {
+    if (!packageId) return;
+    location.href = `/checkout.html?item=${encodeURIComponent(packageId)}`;
   }
 
   function startPayPoll(order, payUrl) {
@@ -304,10 +336,17 @@ BB.boot(async () => {
       const order = result.order || {};
       if (order.status === 'paid') {
         const gained = Number(order.points) || paying.points || 0;
+        const isMember = order.product_kind === 'member';
         hidePayPanel();
         BB.setPoints(result.points);
-        BB.toast(`支付成功：+${gained} 方块已到账`, 'ok');
+        BB.toast(
+          isMember
+            ? `支付成功：${order.package_name || '会员'} 已开通，赠送 ${gained} 方块`
+            : `支付成功：+${gained} 方块已到账`,
+          'ok',
+        );
         await load();
+        await loadShop();
         return;
       }
       if (paying.tries >= 100) {

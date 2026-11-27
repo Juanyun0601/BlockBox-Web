@@ -48,6 +48,7 @@ import registerClaims from './routes/claims.js';
 import registerOAuth from './routes/oauth.js';
 import registerQrLogin from './routes/qrlogin.js';
 import registerDev from './routes/dev.js';
+import registerAppDiagnostics from './routes/app-diagnostics.js';
 import { isVerified } from './lib/human-check.js';
 import { isCrawlerUA } from './lib/crawler.js';
 import { renderCrawlerPage, renderSitemapXml } from './lib/ssr.js';
@@ -56,6 +57,7 @@ import { ensureActivityAnnouncement } from './lib/activity.js';
 import { handleReleaseFileRequest, initReleases } from './lib/releases.js';
 import { ensureAllSupportFriends, supportUserId } from './lib/support.js';
 import { ensureAllOfficialGroupMembers } from './lib/official-group.js';
+import { settleRecentDays } from './lib/creator-pool.js';
 import { ensureOfficialDevPlatformApp } from './lib/dev.js';
 import { startMailInboxPolling } from './lib/mail-inbox.js';
 import { startSmtpInbound } from './lib/smtp-in.js';
@@ -100,7 +102,7 @@ function createRouter() {
 }
 
 const router = createRouter();
-for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerMail, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerClaims, registerOAuth, registerQrLogin, registerDev]) {
+for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerMail, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerClaims, registerOAuth, registerQrLogin, registerDev, registerAppDiagnostics]) {
   register(router);
 }
 
@@ -432,6 +434,17 @@ if (isMain) {
   purgeExpiredDevAuth();
   // 启动时先补一轮「到期未采纳」的有奖问答：停机期间到期的也照常结算，不会一直挂着
   settleDueQuestions();
+  // 创作者流量池：把停机期间漏掉的最近几天补结算（已结算的日期不会重复发）
+  try {
+    const settled = settleRecentDays(7);
+    if (settled.length > 0) {
+      for (const item of settled) {
+        console.log(`[创作池] 已补结算 ${item.day}：¥${(item.pool_cents / 100).toFixed(2)} → ${item.creators} 位作者`);
+      }
+    }
+  } catch (error) {
+    console.error('[创作池] 启动补结算失败：', error.message);
+  }
 
   const server = createServer();
   server.on('error', (error) => {
@@ -475,6 +488,22 @@ if (isMain) {
     }
   }, 10 * 60 * 1000);
   questionTimer.unref();
+
+  // 创作者流量池：每小时检查一次「昨天还没结算的」，结算过就跳过；
+  // 用「按天去重」而不是死等到 00:10，服务器重启 / 时区抖动都不会漏发或重发。
+  const poolTimer = setInterval(() => {
+    try {
+      const settled = settleRecentDays(7);
+      for (const item of settled) {
+        console.log(
+          `[创作池] 已结算 ${item.day}：¥${(item.pool_cents / 100).toFixed(2)} → ${item.creators} 位作者`,
+        );
+      }
+    } catch (error) {
+      console.error('[创作池] 定时结算出错：', error.message);
+    }
+  }, 60 * 60 * 1000);
+  poolTimer.unref();
 
   const shutdown = (signal) => {
     console.log(`[论坛] 收到 ${signal}，正在退出…`);

@@ -1294,3 +1294,60 @@ details.faq summary {
   .doc-body pre code { color: #000; }
   a { color: #000; text-decoration: underline; }
 }
+
+/* ============================================================
+   语言切换器（assets/i18n.js 注入到导航/抽屉里）
+   ============================================================ */
+.lang-switch {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: 38px; padding: 0 12px; margin-left: 2px;
+  border: 1px solid var(--line-2); border-radius: 10px;
+  background: var(--card); box-shadow: var(--shadow-sm);
+  font-size: 13.5px; font-weight: 600; color: var(--ink);
+  cursor: pointer; transition: border-color .2s ease, color .2s ease, transform .2s ease;
+}
+.lang-switch:hover { border-color: var(--g500); color: var(--green-ink); transform: translateY(-1px); }
+.lang-switch .lang-ic {
+  font-size: 11.5px; font-weight: 700; letter-spacing: -.5px;
+  color: var(--green-ink); transform: translateY(.5px);
+}
+.lang-switch select {
+  appearance: none; -webkit-appearance: none; -moz-appearance: none;
+  border: 0; background: transparent; color: inherit; font: inherit;
+  cursor: pointer; padding: 0 2px; outline: none;
+}
+.lang-switch select:focus-visible { outline: 2px solid var(--g500); border-radius: 6px; }
+.nav-drawer > .lang-switch { width: 100%; height: 44px; margin: 10px 0 4px; }
+
+/* ============================================================
+   多语言后的导航自适应：标签变长时导航可横向滚动，不压到右侧操作区
+   ============================================================ */
+.nav-tabs {
+  flex: 1 1 auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.nav-tabs::-webkit-scrollbar { width: 0; height: 0; }
+@media (max-width: 1280px) {
+  .brand-lib { display: none; }
+  .nav-tabs a { padding: 6px 9px; font-size: 14px; }
+  .lang-switch { padding: 0 9px; gap: 4px; }
+  .lang-switch .lang-ic { display: none; }
+}
+
+/* 外文标签更长：先收起搜索文字和次要入口，再收品牌副标题，最后整排收进抽屉 */
+@media (max-width: 1500px) {
+  .search-btn { min-width: 0; padding: 8px; }
+  .search-btn .sb-text, .search-btn kbd { display: none; }
+  .nav-actions > a.btn-ghost { display: none; }
+}
+@media (max-width: 1280px) {
+  .brand-lib { display: none; }
+  .nav-tabs a { padding: 6px 9px; font-size: 14px; }
+}
+@media (max-width: 1120px) {
+  .nav-tabs { display: none; }
+  .nav-burger { display: inline-flex; }
+}

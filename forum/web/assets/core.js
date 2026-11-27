@@ -495,6 +495,12 @@
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
   const FRIENDS_SVG =
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M16.4 5.2a3.4 3.4 0 0 1 0 6.6"/><path d="M18 14.4a6.2 6.2 0 0 1 3.2 5.6"/></svg>';
+  const MEMBER_SVG =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.6 14.6 9l6 .8-4.4 4.2 1.1 5.9L12 17l-5.3 2.9 1.1-5.9L3.4 9.8l6-.8z"/></svg>';
+  const WALLET_SVG =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.4"/></svg>';
+  const BILLS_SVG =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>';
   const GEAR_SVG =
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.5-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.5l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4z"/></svg>';
   const LOGOUT_SVG =
@@ -551,6 +557,14 @@
           ? '<span class="nav-menu-role">次级管理员</span>'
           : '';
 
+    /** 菜单里「会员」那一行右侧的小徽标：支持者 / 体验会员 / 标准会员 */
+    const memberBadge = () => {
+      const member = me && me.member;
+      if (!member || !member.active) return '';
+      const color = member.color || 'var(--brand)';
+      return `<span class="menu-extra nav-member-badge" style="color:${BB.esc(color)}">${BB.esc(member.badge || member.name)}</span>`;
+    };
+
     // 游客：只有登录 / 注册，语言和明暗直接摆在顶栏
     const guestActions = `${langSwitchHtml()}
       <button class="icon-btn" id="themeToggle" title="切换深色模式" aria-label="切换深色模式">${dark ? SUN_SVG : MOON_SVG}</button>
@@ -582,6 +596,9 @@
           <a class="nav-menu-row" href="/points.html" role="menuitem" title="我的方块：每天签到可以领">
             ${CUBE_SVG}<span>我的方块</span><span class="menu-extra" id="navPointsValue">${BB.num(me.points || 0)}</span>
           </a>
+          <a class="nav-menu-row${rowActive('member')}" href="/member.html" role="menuitem" title="会员：支持者 / 体验会员 / 标准会员">${MEMBER_SVG}<span>会员</span>${memberBadge()}</a>
+          <a class="nav-menu-row${rowActive('wallet')}" href="/wallet.html" role="menuitem" title="余额：充值、账单">${WALLET_SVG}<span>余额</span></a>
+          <a class="nav-menu-row${rowActive('bills')}" href="/bills.html" role="menuitem" title="账单：充值、消费、创作分成">${BILLS_SVG}<span>账单</span></a>
           <a class="nav-menu-row${rowActive('friends')}" href="/friends.html" id="navFriendLink" role="menuitem">${FRIENDS_SVG}<span>好友</span>${friendBadge()}</a>
           ${BB.isAdmin() ? `<a class="nav-menu-row${rowActive('admin')}" href="/admin.html" role="menuitem">${GEAR_SVG}<span>管理</span></a>` : ''}
           <div class="nav-menu-sep"></div>

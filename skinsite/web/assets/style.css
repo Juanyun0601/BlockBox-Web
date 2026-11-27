@@ -574,3 +574,20 @@ hr.sep { border: none; border-top: 1px solid var(--line); margin: 18px 0; }
   .page-head .btn { margin-left: 0 !important; }
   .footer-links { margin-left: 0; }
 }
+
+/* ============================================================
+   语言切换器（assets/i18n.js 注入到顶栏）
+   ============================================================ */
+.lang-switch { display: inline-flex; align-items: center; flex: none; }
+.lang-switch select {
+  height: 36px; max-width: 118px; padding: 0 10px;
+  border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink-2);
+  font: inherit; font-size: 12.5px; font-weight: 600;
+  cursor: pointer; outline: none;
+  transition: border-color .18s ease, color .18s ease;
+}
+.lang-switch select:hover { border-color: var(--brand-line); color: var(--brand); }
+@media (max-width: 640px) {
+  .lang-switch select { max-width: 92px; padding: 0 6px; font-size: 12px; }
+}

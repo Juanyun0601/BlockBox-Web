@@ -37,6 +37,24 @@ export function migrate() {
   const addedMakeupCards = ensureColumn('users', 'makeup_cards', 'INTEGER NOT NULL DEFAULT 0');
   if (addedMakeupCards) console.log('[论坛] 数据库已升级：users 增加 makeup_cards（补签卡）');
 
+  // 会员：支持者购买时间 + 体验 / 标准会员的档位与到期时间
+  const addedSupporter = ensureColumn('users', 'supporter_at', 'INTEGER NOT NULL DEFAULT 0');
+  if (addedSupporter) console.log('[论坛] 数据库已升级：users 增加 supporter_at（支持者身份）');
+  const addedMemberTier = ensureColumn('users', 'member_tier', "TEXT NOT NULL DEFAULT ''");
+  if (addedMemberTier) console.log('[论坛] 数据库已升级：users 增加 member_tier（会员档位）');
+  const addedMemberUntil = ensureColumn('users', 'member_until', 'INTEGER NOT NULL DEFAULT 0');
+  if (addedMemberUntil) console.log('[论坛] 数据库已升级：users 增加 member_until（会员到期时间）');
+
+  // 订单多一种商品类型：方块包 → 积分；会员 → 开身份、送方块和补签卡；充值 → 加余额
+  const addedProductKind = ensureColumn('point_orders', 'product_kind', "TEXT NOT NULL DEFAULT 'points'");
+  if (addedProductKind) console.log('[论坛] 数据库已升级：point_orders 增加 product_kind（方块包 / 会员）');
+  // 结算渠道：微信 / 支付宝 / 余额
+  const addedPayChannel = ensureColumn('point_orders', 'pay_channel', "TEXT NOT NULL DEFAULT ''");
+  if (addedPayChannel) console.log('[论坛] 数据库已升级：point_orders 增加 pay_channel（结算渠道）');
+  // 余额（分）：充值、消费、创作分成
+  const addedBalance = ensureColumn('users', 'balance_cents', 'INTEGER NOT NULL DEFAULT 0');
+  if (addedBalance) console.log('[论坛] 数据库已升级：users 增加 balance_cents（余额）');
+
   const addedParent = ensureColumn('posts', 'parent_post_id', 'INTEGER REFERENCES posts(id) ON DELETE SET NULL');
   if (addedParent) console.log('[论坛] 数据库已升级：posts 增加 parent_post_id（楼中楼）');
   db.exec('CREATE INDEX IF NOT EXISTS idx_posts_parent ON posts(parent_post_id)');

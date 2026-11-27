@@ -93,7 +93,7 @@ function solvePuzzle(challenge) {
       const bi = (py * challenge.width + px) * 4;
       for (let c = 0; c < 3; c += 1) {
         // 缺口被压暗了：通道系数和 human-check.js 里保持一致
-        const expect = piece.data[pi + c] * [0.34, 0.38, 0.46][c] + [12, 18, 30][c];
+        const expect = piece.data[pi + c] * [0.45, 0.46, 0.50][c] + [4, 7, 16][c];
         score += (bg.data[bi + c] - expect) ** 2;
       }
       count += 1;
@@ -206,6 +206,11 @@ async function main() {
       LOG_REQUESTS: '0',
       SESSION_DAYS: '1',
       HUMAN_CHECK_SECRET: 'smoke-test-secret',
+      // 这几项显式钉住：本机开发用的 .env 可能为了省事关掉了验证、放宽了注册，
+      // 用例要按正式配置跑，不能被本地 .env 带偏
+      HUMAN_CHECK: '1',
+      REGISTER_EMAIL_REQUIRED: '1',
+      REGISTER_OPEN: '1',
       // 收件箱就是本机这个临时端口，明文、无认证
       SMTP_HOST: '127.0.0.1',
       SMTP_PORT: String(inbox.port),
@@ -1562,6 +1567,11 @@ async function main() {
   check(
     '访问统计：管理后台浏览量不计入',
     !(visits.json?.pages || []).some((item) => item.path.startsWith('/admin')),
+    visits.text,
+  );
+  check(
+    '访问统计：人机验证页浏览量不计入',
+    !(visits.json?.pages || []).some((item) => item.path === '/verify.html'),
     visits.text,
   );
 

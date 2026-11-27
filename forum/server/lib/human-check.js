@@ -17,7 +17,9 @@ import { encodePng } from './png.js';
 
 const CANVAS_W = 320;
 const CANVAS_H = 180;
-const TOLERANCE = 8; // 允许的横向误差（像素）
+// 允许的横向误差（像素）：手机上手指出手没那么准，留 10px 的余量，
+// 大约是拼图宽度的六分之一，够宽但不至于让人蒙对
+const TOLERANCE = 10;
 const CHALLENGE_TTL_MS = 3 * 60 * 1000;
 const MAX_PENDING = 2000;
 
@@ -364,6 +366,34 @@ function paintStars(canvas, horizon, rand) {
   }
 }
 
+/** 极光：几道横着飘的光帘，只有夜景才画 */
+function paintAurora(canvas, horizon, rand) {
+  const bands = randInt(rand, 2, 3);
+  for (let b = 0; b < bands; b += 1) {
+    const color = b % 2 === 0 ? [86, 226, 168] : [128, 152, 240];
+    const baseY = horizon * (0.16 + rand() * 0.26);
+    const amp = horizon * (0.07 + rand() * 0.1);
+    const freq = randRange(rand, 0.006, 0.014);
+    const phase = rand() * Math.PI * 2;
+    const thick = randRange(rand, 12, 30);
+    const strength = randRange(rand, 0.09, 0.16);
+    for (let x = 0; x < canvas.width; x += 1) {
+      const cy =
+        baseY +
+        Math.sin(x * freq + phase) * amp +
+        Math.sin(x * freq * 2.7 + phase * 1.6) * amp * 0.35;
+      // 两头淡下去，光帘不会顶到画面边
+      const edge = smoothstep(0, 0.14, x / canvas.width) * smoothstep(1, 0.86, x / canvas.width);
+      if (edge <= 0.01) continue;
+      for (let y = Math.floor(cy - thick); y <= cy + thick; y += 1) {
+        const t = Math.abs(y - cy) / thick;
+        const alpha = (1 - t) * (1 - t) * strength * edge;
+        if (alpha > 0.004) addLight(canvas, x, y, color, alpha);
+      }
+    }
+  }
+}
+
 function paintSun(canvas, palette, sun) {
   const glowScale = palette.sunGlow || 1;
   glow(canvas, sun.x, sun.y, sun.r * 10, sun.r * 7.5, palette.glow, 0.13 * glowScale);
@@ -422,8 +452,13 @@ function paintCloud(canvas, palette, sun, cx, cy, cw, ch, rand) {
     const px = cx - cw / 2 + cw * t + randRange(rand, -5, 5);
     const py = cy - hump * ch * 0.55 + randRange(rand, -2.5, 2.5);
     const pr = ch * (0.55 + hump * 0.55) * randRange(rand, 0.85, 1.15);
-    glow(canvas, px, py + pr * 0.5, pr * 1.2, pr * 0.75, shade, 0.085);
-    glow(canvas, px, py - pr * 0.15, pr, pr * 0.8, lit, 0.1);
+    // 云底阴影 + 云顶受光，两笔拉开对比，云才不是一团糊雾
+    glow(canvas, px, py + pr * 0.55, pr * 1.25, pr * 0.7, shade, 0.12);
+    glow(canvas, px, py - pr * 0.2, pr * 0.95, pr * 0.72, lit, 0.16);
+    if (hump > 0.55 && rand() < 0.6) {
+      // 阳光打在云顶的那一小块亮边
+      glow(canvas, px, py - pr * 0.55, pr * 0.6, pr * 0.32, lit, 0.12);
+    }
   }
 }
 
@@ -521,6 +556,33 @@ function drawTuft(canvas, palette, x, y, rand) {
   }
 }
 
+/** 一簇野花：细茎 + 一点花头，远处看着是草地里的一小片颜色 */
+function drawFlowers(canvas, palette, x, y, rand) {
+  const heads = randInt(rand, 3, 6);
+  const tones = [
+    [255, 246, 219],
+    [247, 195, 214],
+    [232, 220, 255],
+    [252, 219, 143],
+  ];
+  const head = tones[randInt(rand, 0, tones.length - 1)];
+  const stem = mixColor(palette.ground[1], palette.silhouette, 0.45);
+  for (let i = 0; i < heads; i += 1) {
+    const bx = x + randRange(rand, -7, 7);
+    const height = randRange(rand, 3, 8);
+    const lean = randRange(rand, -1.2, 1.2);
+    const topX = Math.round(bx + lean);
+    const topY = Math.round(y - height);
+    for (let s = 0; s < height; s += 1) {
+      blendPixel(canvas, Math.round(bx + (lean * s) / Math.max(1, height)), Math.round(y - s), stem, 0.4);
+    }
+    // 花头：2×2 的小块，太小会看不清，太大又抢戏
+    blendPixel(canvas, topX, topY, head, 0.9);
+    blendPixel(canvas, topX + 1, topY, head, 0.55);
+    blendPixel(canvas, topX, topY + 1, head, 0.55);
+  }
+}
+
 /** 旱地：渐变 + 近处草坡 + 明暗起伏 + 几簇草 */
 function paintGround(canvas, palette, horizon, rand) {
   const { width, height } = canvas;
@@ -580,6 +642,20 @@ function paintGround(canvas, palette, horizon, rand) {
   for (let i = 0; i < clumps; i += 1) {
     const y = horizon + (height - horizon) * (0.28 + rand() * 0.72);
     drawTuft(canvas, palette, randRange(rand, 0, width), y, rand);
+  }
+
+  // 野花：散在近处的几小撮，给草地一点颜色和大小参照物
+  if (rand() < 0.72) {
+    const flowers = randInt(rand, 3, 6);
+    for (let i = 0; i < flowers; i += 1) {
+      drawFlowers(
+        canvas,
+        palette,
+        randRange(rand, 4, width - 4),
+        horizon + (height - horizon) * (0.38 + rand() * 0.62),
+        rand,
+      );
+    }
   }
 }
 
@@ -862,7 +938,10 @@ function paintScene(canvas, rand) {
       }
     : null;
 
-  if (palette.stars) paintStars(canvas, horizon, rand);
+  if (palette.stars) {
+    paintStars(canvas, horizon, rand);
+    if (rand() < 0.7) paintAurora(canvas, horizon, rand);
+  }
   if (sun) {
     paintSun(canvas, palette, sun);
     paintRays(canvas, palette, sun, horizon, rand);
@@ -875,6 +954,9 @@ function paintScene(canvas, rand) {
   paintFogBand(canvas, palette, horizon);
   paintSilhouette(canvas, palette, horizon, rand);
   paintPost(canvas, rand);
+
+  // 缺口别盖住太阳：一块暗色补丁正好落在太阳上，看着像出图出错了
+  return { sun };
 }
 
 // ---------------------------------------------------------------- 拼图
@@ -987,8 +1069,20 @@ function blurCoverage(coverage, span) {
   return current;
 }
 
+/** 画面整体亮度：夜景要把缺口边缘画亮一点，不然黑洞洞一片找不到 */
+function averageLuma(canvas) {
+  const data = canvas.data;
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < data.length; i += 28) {
+    sum += data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+    count += 1;
+  }
+  return count ? sum / count : 0;
+}
+
 /** 在画布上抠掉一块：压暗 + 偏冷，看着像被挖走 */
-function punchHole(canvas, shape, holeX, holeY) {
+function punchHole(canvas, shape, holeX, holeY, dark = false) {
   const { span, pad, coverage } = shape;
   const covAt = coverageAt(coverage, span);
   const d = canvas.data;
@@ -1001,31 +1095,46 @@ function punchHole(canvas, shape, holeX, holeY) {
       const py = holeY + y - pad;
       if (px < 0 || py < 0 || px >= canvas.width || py >= canvas.height) continue;
       const i = (py * canvas.width + px) * 4;
-      // 压暗系数和 scripts/smoke.js、tests/human_check_probe.cpp 里的解题公式一致
-      d[i] = lerp(d[i], d[i] * 0.34 + 12, cov);
-      d[i + 1] = lerp(d[i + 1], d[i + 1] * 0.38 + 18, cov);
-      d[i + 2] = lerp(d[i + 2], d[i + 2] * 0.46 + 30, cov);
+      // 缺口压暗：压得太狠会变成一块「深色贴纸」，和边上拖着的真彩拼图完全对不上；
+      // 压到一半左右、偏冷一点，画面结构还看得见，缺口又足够显眼。
+      // 系数和 scripts/smoke.js、tests/human_check_probe.cpp 里的解题公式一致
+      d[i] = lerp(d[i], d[i] * 0.45 + 4, cov);
+      d[i + 1] = lerp(d[i + 1], d[i + 1] * 0.46 + 7, cov);
+      d[i + 2] = lerp(d[i + 2], d[i + 2] * 0.50 + 16, cov);
     }
   }
 
-  // 缺口边缘描一圈浅色：夜景那种很暗的画面里，只压暗的话人眼几乎找不到缺口
+  // 边缘按受光方向分着画：上沿和左沿压暗（凹进去的阴影面），
+  // 下沿和右沿给一点浅色（洞口边缘接住的光）。整圈统一描白会像贴上去的贴纸，
+  // 而且夜景里那圈白线比缺口本身还显眼。
+  const topOutside = (x, y) => covAt(x, y - 1) < 0.2;
+  const bottomOutside = (x, y) => covAt(x, y + 1) < 0.2;
+  const leftOutside = (x, y) => covAt(x - 1, y) < 0.2;
+  const rightOutside = (x, y) => covAt(x + 1, y) < 0.2;
+
   for (let y = 0; y < span; y += 1) {
     for (let x = 0; x < span; x += 1) {
       const cov = coverage[y * span + x];
       if (cov <= 0.2) continue;
-      const boundary =
-        covAt(x - 1, y) < 0.2 ||
-        covAt(x + 1, y) < 0.2 ||
-        covAt(x, y - 1) < 0.2 ||
-        covAt(x, y + 1) < 0.2;
-      if (!boundary) continue;
-      blendPixel(
-        canvas,
-        holeX + x - pad,
-        holeY + y - pad,
-        [234, 240, 250],
-        0.4 * cov,
-      );
+      const px = holeX + x - pad;
+      const py = holeY + y - pad;
+
+      if (dark) {
+        // 很暗的夜色里，光靠上暗下亮的边缘根本找不到缺口，先给整圈垫一层很淡的亮边
+        blendPixel(canvas, px, py, [206, 218, 238], 0.15 * cov);
+      }
+
+      if (topOutside(x, y)) {
+        blendPixel(canvas, px, py, [10, 13, 22], 0.3 * cov);
+      } else if (bottomOutside(x, y)) {
+        blendPixel(canvas, px, py, [236, 242, 250], 0.22 * cov);
+      }
+
+      if (leftOutside(x, y)) {
+        blendPixel(canvas, px, py, [12, 15, 26], 0.16 * cov);
+      } else if (rightOutside(x, y)) {
+        blendPixel(canvas, px, py, [230, 236, 248], 0.12 * cov);
+      }
     }
   }
 }
@@ -1042,7 +1151,7 @@ function extractPiece(canvas, shape, holeX, holeY) {
     for (let x = 0; x < span; x += 1) {
       const cov = coverage[y * span + x];
       const shadowAlpha =
-        x >= 2 && y >= 3 ? clamp01(shadow[(y - 3) * span + (x - 2)] * 0.62) : 0;
+        x >= 2 && y >= 3 ? clamp01(shadow[(y - 3) * span + (x - 2)] * 0.55) : 0;
       const alpha = cov + shadowAlpha * (1 - cov);
       if (alpha <= 0.004) continue;
 
@@ -1056,19 +1165,20 @@ function extractPiece(canvas, shape, holeX, holeY) {
         const py = clamp(holeY + y - pad, 0, canvas.height - 1);
         const src = (py * canvas.width + px) * 4;
 
-        // 边缘一圈提亮，让拼图从背景里跳出来
+        // 边缘一圈提亮，让拼图从背景里跳出来；淡一点、偏暖一点，
+        // 免得整块拼图像贴了张白边的图标
         const rim =
           cov > 0.45 &&
           (covAt(x - 1, y) < 0.45 ||
             covAt(x + 1, y) < 0.45 ||
             covAt(x, y - 1) < 0.45 ||
             covAt(x, y + 1) < 0.45);
-        const mix = rim ? 0.5 : 0;
+        const mix = rim ? 0.32 : 0;
 
         // 拼图色压在投影色上面（直通 alpha 的正确合成）
-        const sr = d[src] * (1 - mix) + 255 * mix;
-        const sg = d[src + 1] * (1 - mix) + 255 * mix;
-        const sb = d[src + 2] * (1 - mix) + 255 * mix;
+        const sr = d[src] * (1 - mix) + 250 * mix;
+        const sg = d[src + 1] * (1 - mix) + 248 * mix;
+        const sb = d[src + 2] * (1 - mix) + 240 * mix;
         const base = shadowAlpha * (1 - cov);
         r = cov * sr + base * r;
         g = cov * sg + base * g;
@@ -1111,7 +1221,7 @@ export function issueChallenge() {
   purge();
   const rand = makeRandom(crypto.randomInt(0, 0xffffffff));
   const canvas = createCanvas(CANVAS_W, CANVAS_H);
-  paintScene(canvas, rand);
+  const scene = paintScene(canvas, rand);
 
   const shape = buildShape(rand);
 
@@ -1119,16 +1229,30 @@ export function issueChallenge() {
   // 同时保证凸起 / 凹槽都还在画面里
   const minX = Math.ceil(Math.max(shape.size * 0.9, shape.span + 6, 2 - shape.ext.left));
   const maxX = Math.floor(CANVAS_W - 2 - shape.ext.right);
-  const holeX = Math.round(minX + rand() * Math.max(1, maxX - minX));
 
   // 纵向留出整块拼图，上下都不越界（top = holeY - pad 不为负）
   const minY = shape.pad;
   const maxY = Math.floor(CANVAS_H - 2 - shape.ext.bottom);
-  const holeY = Math.round(minY + rand() * Math.max(1, maxY - minY));
+
+  const overlapsSun = (x, y) => {
+    const sun = scene.sun;
+    if (!sun) return false;
+    const cx = x + shape.size / 2;
+    const cy = y + shape.size / 2;
+    return Math.hypot(cx - sun.x, cy - sun.y) < sun.r + shape.size * 0.75;
+  };
+
+  let holeX = 0;
+  let holeY = 0;
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    holeX = Math.round(minX + rand() * Math.max(1, maxX - minX));
+    holeY = Math.round(minY + rand() * Math.max(1, maxY - minY));
+    if (!overlapsSun(holeX, holeY)) break;
+  }
 
   // 先把拼图从原图上切下来（切的是没抠洞的画面），再在背景上挖洞
   const pieceData = extractPiece(canvas, shape, holeX, holeY);
-  punchHole(canvas, shape, holeX, holeY);
+  punchHole(canvas, shape, holeX, holeY, averageLuma(canvas) < 58);
 
   // 验证码图片只显示一次，压缩级别用 6 换一点出图速度（默认的 9 太慢）
   const bgPng = encodePng({ width: CANVAS_W, height: CANVAS_H, data: toRgba(canvas), level: 6 });
@@ -1169,30 +1293,42 @@ export function verifyAnswer({ id, answer, duration }) {
   const key = String(id || '');
   const record = pending.get(key);
   if (!record) {
+    logOutcome(false, '没有这道题 / 已被用过', answer, null);
     return { ok: false, reason: 'expired', message: '验证已过期，请重新拖动滑块' };
   }
   pending.delete(key);
 
   if (record.expires <= Date.now()) {
+    logOutcome(false, '超时', answer, record);
     return { ok: false, reason: 'expired', message: '验证已过期，请重新拖动滑块' };
   }
 
   const value = Number(answer);
   if (!Number.isFinite(value)) {
+    logOutcome(false, '没带位置', answer, record);
     return { ok: false, reason: 'invalid', message: '没收到滑块位置，请重新拖动' };
   }
   if (Math.abs(value - record.x) > TOLERANCE) {
+    logOutcome(false, '没对准', value, record);
     return { ok: false, reason: 'wrong', message: '拼图没对准缺口，再试一次' };
   }
 
   // 拖得比眨眼还快，基本是脚本
   const ms = Number(duration);
   if (Number.isFinite(ms) && ms > 0 && ms < 120) {
+    logOutcome(false, `手速 ${Math.round(ms)}ms`, value, record);
     return { ok: false, reason: 'pace', message: '手速快得不像真人，请再拖一次' };
   }
 
+  logOutcome(true, '', value, record);
   const { token, expires } = issueToken();
   return { ok: true, token, expires };
+}
+
+/** 在服务端日志里留一行：线上真被脚本刷的时候，失败率一眼看得出来 */
+function logOutcome(ok, reason, answer, record) {
+  const diff = record && Number.isFinite(Number(answer)) ? ` 偏差=${Math.abs(Number(answer) - record.x)}px` : '';
+  console.log(`[人机验证] ${ok ? '通过' : '未通过'}${reason ? `（${reason}）` : ''}${diff}`);
 }
 
 /** 免验还有多少秒（0 表示需要验证） */
