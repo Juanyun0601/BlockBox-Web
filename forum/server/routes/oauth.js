@@ -274,6 +274,14 @@ export default function register(router) {
       });
 
       // 启动器流程单独发一个会话，浏览器退出登录不会把启动器一起踢掉
+      logOAuth('resolved', {
+        provider,
+        userId: user.id,
+        created: created ? 'yes' : 'no',
+        linked: linked ? 'yes' : 'no',
+        mode: Number(state.bind_user_id) > 0 ? 'bind' : 'login',
+      });
+
       if (state.device_code) {
         const launcherSession = createSession(user.id, { ip: ctx.ip, ua: 'BlockBox Launcher' });
         const saved = db
@@ -284,9 +292,14 @@ export default function register(router) {
           )
           .run(user.id, launcherSession.token, state.device_code, now());
         if (Number(saved.changes) > 0) {
+          logOAuth('device-authorized', {
+            provider,
+            mode: Number(state.bind_user_id) > 0 ? 'bind' : 'login',
+          });
           redirectDeviceSuccess(ctx.res, provider, Number(state.bind_user_id) > 0);
           return;
         }
+        logOAuth('device-expired', { provider });
         // 设备码已经过期 / 已失效：刚发的启动器会话用不上了，删掉别留垃圾
         destroySession(launcherSession.token);
         redirectDeviceError(ctx.res, '启动器登录请求已过期，请回到启动器重新发起');

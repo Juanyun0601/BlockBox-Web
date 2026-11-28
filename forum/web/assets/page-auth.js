@@ -81,13 +81,58 @@ BB.boot(async () => {
 
   // 绑定 / 授权失败带回来的原因：先说出来再决定去向，否则「已登录」那条分支会把它一起跳掉
   const oauthErrorParam = BB.param('oauth_error');
+  let pendingOauthError = '';
   if (oauthErrorParam) {
+    pendingOauthError = oauthErrorParam;
     BB.showError(document.getElementById('authError'), oauthErrorParam);
     BB.toast(oauthErrorParam, 'error');
     const url = new URL(location.href);
     url.searchParams.delete('oauth_error');
     url.searchParams.delete('oauth_bind');
     history.replaceState(null, '', url.toString());
+  }
+
+  // 微信内置浏览器：QuickAuth 的公众号方式在微信里不用扫码，直接静默授权。
+  // 页面一打开就自己发起一次，用户不用点任何按钮；失败回来时下面还会给手动入口。
+  const inWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
+  const WX_SILENT_KEY = 'bbf-wx-silent';
+
+  function silentAuthAllowed() {
+    // 90 秒内只自动试一次：授权没成不能把用户困在来回跳转里
+    let last = 0;
+    try {
+      last = Number(sessionStorage.getItem(WX_SILENT_KEY) || 0) || 0;
+    } catch {
+      return false;   // 隐私模式拿不到 sessionStorage，就不自动跳
+    }
+    return !last || Date.now() - last > 90000;
+  }
+
+  function startSilentWeChatAuth(notice) {
+    try {
+      sessionStorage.setItem(WX_SILENT_KEY, String(Date.now()));
+    } catch {
+      return false;
+    }
+    const host = document.getElementById('authNotice');
+    if (host) host.innerHTML = `<div class="notice">${BB.esc(notice)}</div>`;
+    location.replace(
+      `/oauth/start/wechat?detail=offiaccount&next=${encodeURIComponent(next)}`,
+    );
+    return true;
+  }
+
+  if (inWeChat && mode === 'login' && !oauthErrorParam && silentAuthAllowed()) {
+    let wechatReady = false;
+    try {
+      const data = await BB.api('/api/auth/oauth/providers');
+      wechatReady = (data?.providers || []).some(
+        (item) => item.id === 'wechat' && item.enabled !== false,
+      );
+    } catch {
+      wechatReady = false;
+    }
+    if (wechatReady && startSilentWeChatAuth('正在用微信静默登录…')) return;
   }
 
   if (BB.state.me) {
@@ -205,6 +250,8 @@ BB.boot(async () => {
   });
 
   applyMode();
+  // applyMode() 会清掉表单上方的错误，授权失败的原因要在这之后补回来
+  if (pendingOauthError) BB.showError(errorHost, pendingOauthError);
 
   /* ---------------- 底栏：第三方快捷登录 ---------------- */
 
@@ -255,7 +302,6 @@ BB.boot(async () => {
       quickHost?.remove();
       return;
     }
-    const inWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
     quickRow.innerHTML = enabled
       .map((item) => {
         const id = String(item.id || '');
