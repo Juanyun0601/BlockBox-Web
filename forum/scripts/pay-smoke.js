@@ -519,8 +519,16 @@ async function main() {
 
 
   // ── 创作者流量池：造一个作者，结算某一天，钱应进他的余额 ──
+  // 当天会员费：支持者 3.00 + 体验 9.90 + 标准 19.90 + 余额买季卡 53.90
+  //          + 升级测试账号的体验 9.90 + 升级补的差价
+  const memberCentsToday = 300 + 990 + 1990 + 5390 + 990 + (yearUpgrade?.pay_cents || 0);
   const poolResult = await runPoolSettlement();
   check('创作池结算出了金额', poolResult.pool_cents > 0, JSON.stringify(poolResult));
+  check(
+    '创作池按会员费（含升级差价）的三分之一结算',
+    poolResult.pool_cents === Math.round(memberCentsToday / 3),
+    `池子 ${poolResult.pool_cents}，期望 ${Math.round(memberCentsToday / 3)}（会员费 ${memberCentsToday} 分）`,
+  );
   check('创作池分给了作者', poolResult.balances.some((item) => item.balance_cents > 0), JSON.stringify(poolResult.balances));
 
   // 未登录不能下单

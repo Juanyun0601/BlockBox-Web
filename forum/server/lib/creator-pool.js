@@ -5,7 +5,8 @@
  * 次日自动打到作者余额里（一天结算一次，已结算的日期不会重复发放）。
  *
  * 口径：
- *   - 只算会员订单（product_kind = 'member'）里已支付的钱，方块包和余额充值不进池子；
+ *   - 只算会员订单里已支付的钱（开通会员 product_kind = 'member'、升级补差价
+ *     product_kind = 'member_upgrade' 都算），方块包和余额充值不进池子；
  *   - 作品 = 插件 / 投影 / 教程三种内容，一个帖子里同类内容只算 1 份；
  *   - 被删除的作品不计入；
  *   - 池子按分计算，除不尽的钱按「谁剩得多」逐分补，保证发出去的总和等于池子金额。
@@ -45,7 +46,7 @@ function worksCountByAuthor() {
     .filter((item) => item.userId > 0 && item.works > 0);
 }
 
-/** 某天已支付的会员订单总额（分） */
+/** 某天已支付的会员订单总额（分）：开通会员 + 升级补差价，都是会员费 */
 function memberRevenueCents(day) {
   // created_at / paid_at 都是秒级时间戳；按论坛时区取当天 0 点～次日 0 点
   const [year, month, date] = String(day).split('-').map(Number);
@@ -57,7 +58,7 @@ function memberRevenueCents(day) {
     .prepare(
       `SELECT COALESCE(SUM(money_cents), 0) AS total
          FROM point_orders
-        WHERE product_kind = 'member' AND status = 'paid'
+        WHERE product_kind IN ('member', 'member_upgrade') AND status = 'paid'
           AND COALESCE(NULLIF(paid_at, 0), created_at) >= ?
           AND COALESCE(NULLIF(paid_at, 0), created_at) < ?`,
     )
@@ -74,7 +75,8 @@ export function settleCreatorPool(day = shiftDay(localDay(), -1)) {
   if (existed) return { day, settled: false, pool_cents: 0, creators: 0, skipped: 'already' };
 
   const revenue = memberRevenueCents(day);
-  let pool = Math.floor(revenue * POOL_RATIO);
+  // 三分之一按四舍五入取整：池子尽量贴近确切的 1/3，不长期向平台一侧偏
+  let pool = Math.round(revenue * POOL_RATIO);
   if (POOL_DAILY_CAP_CENTS > 0) pool = Math.min(pool, POOL_DAILY_CAP_CENTS);
   if (pool <= 0) {
     db.prepare(

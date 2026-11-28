@@ -85,12 +85,26 @@ const allowOrigins = (value) =>
     })
     .filter((item, index, list) => item && list.indexOf(item) === index);
 
-// 第三方登录（GitHub / LittleSkin OAuth 2.0）：
+// 第三方登录（GitHub / LittleSkin OAuth 2.0 / QuickAuth）：
 // 没填客户端 ID / Secret 的应用视为未启用，登录页和启动器会自动隐藏对应入口。
-// 回调地址固定为 <对外地址>/oauth/callback/<github|littleskin>，需要在各平台应用后台原样登记。
+// 回调地址固定为 <对外地址>/oauth/callback/<provider>，需要在各平台应用后台原样登记。
 const littleskinBase = origin(env.LITTLESKIN_BASE_URL) || 'https://littleskin.cn';
+// QuickAuth（qauth.cn）：一个应用同时接通微信 / QQ 等登录方式，
+// 授权页按 type 区分，回调统一落 /oauth/callback/<provider>。
+const qauthBase = origin(env.QAUTH_API_BASE) || 'https://api.qauth.cn';
 const oauthProvider = (id, defaults) => ({
   id,
+  name: defaults.name || id,
+  // oauth2 = 标准授权码流（GitHub / LittleSkin / 拾木空间）；qauth = QuickAuth 的 code 直换资料
+  kind: defaults.kind || 'oauth2',
+  // QuickAuth 的授权方式（wechat / qq），也是接口里的 type 参数
+  authType: defaults.authType || id,
+  // QuickAuth 微信的调用方式：miniprogram（免费） / offiaccount / oplatform
+  detailType: String(env[`${id.toUpperCase()}_OAUTH_DETAIL_TYPE`] || '').trim() || defaults.detailType || '',
+  // QuickAuth 的应用凭据：可按登录方式单独配一套（每种方式一个应用时用），
+  // 不配就回退到全局 QAUTH_APP_KEY / QAUTH_SECRET（一个应用同时开多种方式时用）
+  appKey: String(env[`${id.toUpperCase()}_QAUTH_APP_KEY`] || '').trim() || defaults.appKey || '',
+  secret: String(env[`${id.toUpperCase()}_QAUTH_SECRET`] || '').trim() || defaults.secret || '',
   clientId: String(env[`${id.toUpperCase()}_OAUTH_CLIENT_ID`] || '').trim(),
   clientSecret: String(env[`${id.toUpperCase()}_OAUTH_CLIENT_SECRET`] || ''),
   scope: String(env[`${id.toUpperCase()}_OAUTH_SCOPE`] || defaults.scope).trim(),
@@ -129,8 +143,16 @@ export const config = {
     stateTtl: Math.max(120, num(env.OAUTH_STATE_TTL, 600)),
     deviceTtl: Math.max(120, num(env.OAUTH_DEVICE_TTL, 600)),
     deviceInterval: Math.max(2, num(env.OAUTH_DEVICE_INTERVAL, 3)),
+    // QuickAuth：AppKey 和 UserSecretKey 都在 qauth.cn 的用户中心里生成，
+    // 只在服务端使用；回调地址要在 QuickAuth 应用后台填 <对外地址>/oauth/callback/<provider>。
+    qauth: {
+      appKey: String(env.QAUTH_APP_KEY || '').trim(),
+      secret: String(env.QAUTH_SECRET || '').trim(),
+      apiBase: qauthBase,
+    },
     providers: {
       github: oauthProvider('github', {
+        name: 'GitHub',
         scope: 'read:user user:email',
         authorizeUrl: 'https://github.com/login/oauth/authorize',
         tokenUrl: 'https://github.com/login/oauth/access_token',
@@ -138,6 +160,7 @@ export const config = {
         emailsUrl: 'https://api.github.com/user/emails',
       }),
       littleskin: oauthProvider('littleskin', {
+        name: 'LittleSkin',
         scope: 'User.Read',
         authorizeUrl: `${littleskinBase}/oauth/authorize`,
         tokenUrl: `${littleskinBase}/oauth/token`,
@@ -148,6 +171,7 @@ export const config = {
       // 所以固定用 PKCE；scope 按他们的约定用英文逗号分隔。
       // 回调地址要在拾木空间的应用后台登记：<对外地址>/oauth/callback/shimu
       shimu: oauthProvider('shimu', {
+        name: '拾木空间',
         scope: 'user:info',
         scopeSeparator: ',',
         pkce: true,
@@ -155,6 +179,21 @@ export const config = {
         tokenUrl: 'https://www.mcimg.com/shimu/api/oauth/token',
         userUrl: 'https://www.mcimg.com/shimu/api/oauth/userinfo',
         emailsUrl: '',
+      }),
+      // QuickAuth 微信扫码：默认走小程序模式（免费），要换公众号 / 开放平台就设
+      // WECHAT_OAUTH_DETAIL_TYPE=offiaccount|oplatform（这两项需要 QuickAuth 订阅会员）。
+      // 回调地址在 QuickAuth 应用后台登记：<对外地址>/oauth/callback/wechat
+      wechat: oauthProvider('wechat', {
+        name: '微信',
+        kind: 'qauth',
+        authType: 'wechat',
+        detailType: 'miniprogram',
+      }),
+      // QuickAuth QQ 登录：回调地址 <对外地址>/oauth/callback/qq
+      qq: oauthProvider('qq', {
+        name: 'QQ',
+        kind: 'qauth',
+        authType: 'qq',
       }),
     },
   },

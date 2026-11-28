@@ -25,6 +25,9 @@ import {
 } from '../lib/oauth.js';
 import { createSession, destroySession, publicUser, requireUser, sessionCookie } from '../lib/auth.js';
 
+/** QuickAuth 微信支持的三种调用方式（扫码页在微信里打开时会用 offiaccount 静默授权） */
+const QAUTH_DETAIL_TYPES = ['miniprogram', 'offiaccount', 'oplatform'];
+
 /** 302 跳转（OAuth 的起点和回调都要直接改地址，不能回 JSON） */
 function redirect(res, location) {
   res.writeHead(302, { location, 'cache-control': 'no-store' });
@@ -133,6 +136,10 @@ export default function register(router) {
       // challenge 送进授权页，回来换令牌时再拿 verifier 对账
       const meta = providerMeta(provider);
       const pkce = meta.pkce ? createPkcePair() : { verifier: '', challenge: '' };
+      // 微信调用方式允许按场景覆盖：扫码页在微信里打开时用 offiaccount 走静默授权，
+      // 其他地方照旧用 .env 里的默认值；只认 QuickAuth 支持的三种，别的值忽略
+      const detailParam = String(ctx.url.searchParams.get('detail') || '').trim();
+      const detailType = QAUTH_DETAIL_TYPES.includes(detailParam) ? detailParam : '';
       const state = createOAuthState({
         provider,
         redirectUri,
@@ -141,7 +148,7 @@ export default function register(router) {
         bindUserId: bind && ctx.user ? ctx.user.id : 0,
         pkceVerifier: pkce.verifier,
       });
-      redirect(ctx.res, buildAuthorizeUrl(provider, state, redirectUri, pkce.challenge));
+      redirect(ctx.res, buildAuthorizeUrl(provider, state, redirectUri, pkce.challenge, detailType));
     } catch (error) {
       if (device) failDevice(device.device_code, errorMessage(error));
       if (device) redirectDeviceError(ctx.res, errorMessage(error));
@@ -169,13 +176,20 @@ export default function register(router) {
       const code = ctx.url.searchParams.get('code');
       if (!code) throw badRequest('第三方登录没有返回授权码，请重试', 'oauth_no_code');
 
-      const accessToken = await exchangeCode(
-        provider,
-        code,
-        state.redirect_uri,
-        state.pkce_verifier || '',
-      );
-      const profile = await fetchProfile(provider, accessToken);
+      // QuickAuth（微信 / QQ）没有 access_token 这一步：code 直接换用户资料
+      const meta = providerMeta(provider);
+      let profile;
+      if (meta.kind === 'qauth') {
+        profile = await fetchProfile(provider, code);
+      } else {
+        const accessToken = await exchangeCode(
+          provider,
+          code,
+          state.redirect_uri,
+          state.pkce_verifier || '',
+        );
+        profile = await fetchProfile(provider, accessToken);
+      }
       const { user, created, linked } = resolveOAuthUser({
         provider,
         profile,

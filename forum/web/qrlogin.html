@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>方块盒子 · 扫码登录</title>
-<meta name="description" content="用方块盒子手机端扫码，在电脑上登录方块盒子账户">
+<meta name="description" content="用方块盒子手机端、微信或 QQ 扫码，在电脑上登录方块盒子账户">
 <meta name="robots" content="noindex">
 <link rel="icon" href="/assets/img/icon.ico">
 <script src="/assets/i18n.js?v=20261126b"></script>
-<link rel="stylesheet" href="/assets/forum.css?v=20261125b">
+<link rel="stylesheet" href="/assets/forum.css?v=20261128a">
 <style>
   .qr-card { padding: 30px 26px 24px; text-align: center; }
   .qr-mark {
@@ -21,8 +21,14 @@
     background: var(--brand-soft);
     color: var(--brand);
   }
-  .qr-title { max-width: 350px; margin: 0 auto; font-size: 19px; font-weight: 800; line-height: 1.6; }
-  .qr-note { max-width: 320px; margin: 12px auto 0; font-size: 13.5px; line-height: 1.8; color: var(--ink-3); }
+  .qr-title { max-width: 380px; margin: 0 auto; font-size: 19px; font-weight: 800; line-height: 1.6; }
+  .qr-note { max-width: 330px; margin: 12px auto 0; font-size: 13.5px; line-height: 1.8; color: var(--ink-3); }
+  .qr-actions { margin-top: 20px; display: grid; gap: 10px; }
+  .qr-actions .btn { width: 100%; }
+  .qr-wx { background: linear-gradient(135deg, #22c55e, #15803d); color: #fff; border-color: transparent; }
+  .qr-wx:hover { background: linear-gradient(135deg, #16a34a, #166534); color: #fff; }
+  .qr-qq { background: linear-gradient(135deg, #38bdf8, #0284c7); color: #fff; border-color: transparent; }
+  .qr-qq:hover { background: linear-gradient(135deg, #0ea5e9, #075985); color: #fff; }
   .qr-foot { margin-top: 22px; display: flex; justify-content: center; gap: 10px; }
   .qr-invalid .qr-mark { background: rgba(198, 40, 40, 0.1); color: var(--danger); }
 </style>
@@ -51,8 +57,9 @@
           <path d="M23 23h2v2h-2z" fill="currentColor" stroke="none"></path>
         </svg>
       </div>
-      <h1 class="qr-title" id="qrTitle">请打开方块盒子手机端，点击右上角的扫描图标扫描此二维码</h1>
-      <p class="qr-note" id="qrNote">电脑端会自动登录，你可以在手机上确认或拒绝。</p>
+      <h1 class="qr-title" id="qrTitle">正在识别这张二维码…</h1>
+      <p class="qr-note" id="qrNote">请稍等一下。</p>
+      <div class="qr-actions" id="qrActions"></div>
       <div class="qr-foot">
         <a class="btn btn-ghost" href="/">回论坛首页</a>
       </div>
@@ -60,21 +67,168 @@
   </div>
 </main>
 <script>
-  // 这个页面只负责提示，不向接口发任何请求（登录态由手机端和电脑端各自处理）。
-  // ?t= 里的票据只用来判断「二维码是不是刚扫开的」：有票据就正常提示，
-  // 没有票据多半是二维码被复制时丢了参数，直接按失效处理，别让人对着空码干等。
+  /**
+   * 电脑端登录二维码的落地页。
+   *
+   * 三种扫码人：
+   *   1. 方块盒子手机端：直接走 App 内的扫码确认，这个页面只负责提示（见 qrlogin 之外的处理）；
+   *   2. 微信 / QQ 扫码：这里先让他登录一次（QuickAuth），登录后再替他确认这台电脑；
+   *   3. 已经登录过的浏览器：进来就能直接点「确认登录」。
+   *
+   * 页面本身不碰登录态：确认那一步由服务端按当前 Cookie 里的账号处理。
+   */
   (function () {
-    var ticket = '';
-    try {
-      ticket = new URLSearchParams(location.search).get('t') || '';
-    } catch (e) {
-      ticket = '';
-    }
-    if (ticket) return;
+    var params = null;
+    try { params = new URLSearchParams(location.search); } catch (e) { params = null; }
+    var ticket = params ? (params.get('t') || '') : '';
+    var titleEl = document.getElementById('qrTitle');
+    var noteEl = document.getElementById('qrNote');
+    var actionsEl = document.getElementById('qrActions');
+    var cardEl = document.getElementById('qrCard');
+    var ua = navigator.userAgent || '';
+    var inWeChat = /MicroMessenger/i.test(ua);
+    var inQQ = /\bQQ\//i.test(ua) || /QQBrowser/i.test(ua);
+    var scanned = false;
 
-    document.getElementById('qrCard').classList.add('qr-invalid');
-    document.getElementById('qrTitle').textContent = '这个二维码已失效，请在电脑上刷新后重新扫描';
-    document.getElementById('qrNote').textContent = '回到电脑上的扫码登录窗口，重新生成一张二维码即可。';
+    function setText(title, note) {
+      titleEl.textContent = title;
+      noteEl.textContent = note || '';
+    }
+
+    function clearActions() {
+      actionsEl.innerHTML = '';
+    }
+
+    function fail(title, note) {
+      cardEl.classList.add('qr-invalid');
+      setText(title, note);
+      clearActions();
+    }
+
+    function expired(message) {
+      fail(message || '二维码已过期，请在电脑上刷新后重新扫码',
+           '回到电脑上点「刷新二维码」，再扫一次就行。');
+    }
+
+    function api(path, body) {
+      return fetch(path, {
+        method: body === undefined ? 'GET' : 'POST',
+        credentials: 'same-origin',
+        headers: body === undefined ? {} : { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          return { ok: res.ok, status: res.status, data: data || {} };
+        });
+      });
+    }
+
+    function addLink(label, className, href) {
+      var link = document.createElement('a');
+      link.className = className;
+      link.href = href;
+      link.textContent = label;
+      actionsEl.appendChild(link);
+      return link;
+    }
+
+    function addButton(label, className, onClick) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = className;
+      button.textContent = label;
+      button.addEventListener('click', onClick);
+      actionsEl.appendChild(button);
+      return button;
+    }
+
+    if (!ticket) {
+      fail('这个二维码已失效，请在电脑上刷新后重新扫描',
+           '回到电脑上的扫码登录窗口，重新生成一张二维码即可。');
+      return;
+    }
+
+    /**
+     * 先登录再确认：微信里用公众号静默授权（一点就走），
+     * 其他浏览器里照常用配置里的微信扫码方式。
+     */
+    function loginHref(provider) {
+      var next = location.pathname + location.search;
+      var href = '/oauth/start/' + encodeURIComponent(provider) + '?next=' + encodeURIComponent(next);
+      if (provider === 'wechat' && inWeChat) href += '&detail=offiaccount';
+      return href;
+    }
+
+    function renderLogin() {
+      cardEl.classList.remove('qr-invalid');
+      if (inWeChat) {
+        setText('在微信里登录一次，就能确认这台电脑',
+                '点下面的按钮直接登录（不需要再扫码）；登录后会回到这里让你确认。');
+      } else if (inQQ) {
+        setText('在 QQ 里登录一次，就能确认这台电脑',
+                '点下面的按钮完成授权，回来后确认这台电脑即可。');
+      } else {
+        setText('用微信或 QQ 登录，再确认这台电脑',
+                '还没有方块盒子手机端也没关系：用微信或 QQ 登录一次，回来确认这台电脑就行。');
+      }
+      clearActions();
+      addLink(inWeChat ? '微信内直接登录' : '用微信登录', 'btn qr-wx', loginHref('wechat'));
+      addLink(inQQ ? 'QQ 内直接登录' : '用 QQ 登录', 'btn qr-qq', loginHref('qq'));
+    }
+
+    function renderConfirm(user, device) {
+      cardEl.classList.remove('qr-invalid');
+      var name = (user && (user.display_name || user.username)) || '你的账号';
+      var where = device ? '「' + device + '」' : '这台电脑';
+      setText('确认登录这台电脑？', where + '正在请求登录「' + name + '」，确认后电脑上会直接进入已登录状态。');
+      clearActions();
+      addButton('确认登录', 'btn btn-primary', function () { answer(true, this); });
+      addButton('不是我在登录，取消', 'btn btn-ghost', function () { answer(false, this); });
+    }
+
+    function answer(approve, button) {
+      button.disabled = true;
+      api('/api/auth/qr/confirm', { ticket: ticket, approve: approve }).then(function (result) {
+        if (!result.ok) {
+          if (result.data.code === 'qr_expired') { expired(); return; }
+          fail(result.data.error || '操作没有成功', '回到电脑上刷新二维码，再试一次。');
+          return;
+        }
+        clearActions();
+        if (approve) {
+          setText('已确认，电脑上马上就登录好了', '可以关掉这个页面，回到电脑上看一眼。');
+        } else {
+          setText('已取消这次登录', '电脑上会提示「已在手机上取消登录」，需要的话刷新二维码再来一次。');
+        }
+      }).catch(function () {
+        fail('网络不太好，操作没送出去', '回电脑上刷新二维码，再试一次。');
+      });
+    }
+
+    function verifyTicket() {
+      return api('/api/auth/qr/scan', { ticket: ticket }).then(function (result) {
+        if (!result.ok) {
+          if (result.data.code === 'qr_expired') expired();
+          else fail(result.data.error || '这张二维码不能用了', '回到电脑上刷新二维码，再扫一次。');
+          return;
+        }
+        scanned = true;
+        renderConfirm(result.data.user, result.data.device || '');
+      }).catch(function () {
+        fail('网络不太好，没能确认这张二维码', '检查一下网络，回电脑上刷新后重新扫一次。');
+      });
+    }
+
+    // 先看这个浏览器有没有登录态：登录了就直接确认，没登录就先引导登录。
+    // /api/me 匿名访问也是 200，只是 user 为 null，所以按 user 判断而不是按状态码。
+    api('/api/me').then(function (result) {
+      if (!result.ok || !result.data.user) { renderLogin(); return null; }
+      if (scanned) return null;
+      return verifyTicket();
+    }).catch(function () {
+      // 接口都连不上时仍然把登录入口给出来，总比停在「正在识别」强
+      renderLogin();
+    });
   })();
 </script>
 </body>

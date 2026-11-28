@@ -97,8 +97,11 @@
 
 ### GET /api/auth/oauth/providers · 可用的第三方登录方式
 
-返回 `{ "providers": [{ "id": "github", "name": "GitHub", "enabled": true }, …], "enabled": ["github"] }`。
+返回 `{ "providers": [{ "id": "github", "name": "GitHub", "kind": "oauth2", "enabled": true }, …], "enabled": ["github"] }`。
 没在 `.env` 配客户端 ID / Secret 的方式 `enabled` 为 `false`，前端据此隐藏按钮。此接口不要求登录。
+
+目前支持 `github`、`littleskin`、`shimu`、`wechat`、`qq`：前三个是标准 OAuth 2.0 服务商，
+`wechat` / `qq` 走 QuickAuth（qauth.cn），用 `QAUTH_APP_KEY` + `QAUTH_SECRET` 启用。
 
 ### POST /api/auth/oauth/device · 启动器申请第三方登录（设备码）
 
@@ -146,6 +149,15 @@
 `ticket` 就是这次登录的凭据（等同设备码），电脑端把它画成二维码；`scan_url` 是二维码里
 真正编码的地址，用系统相机扫到会打开一个只做提示的静态页面。限流：同一 IP 10 分钟 20 次。
 
+扫码页对三种扫码人都能用：
+
+- 方块盒子手机端：走 App 内的扫码核验与确认，页面只负责提示；
+- 微信 / QQ：页面先引导登录一次（走 `wechat` / `qq` 的第三方登录），登录后再替他确认这台电脑；
+  在微信里打开时授权自动带 `detail=offiaccount`，用公众号静默方式登录，不用再扫一次码；
+- 已经登录过的浏览器：进来就能直接点「确认登录」。
+
+登录后的确认仍走下面的 `/api/auth/qr/scan` + `/api/auth/qr/confirm`，服务端按当前 Cookie 里的账号处理。
+
 ### POST /api/auth/qr/status · 电脑端轮询扫码结果
 
 ```json
@@ -191,8 +203,10 @@
 | `next` | 授权完成后回跳的站内路径，默认 `/`；只接受以 `/` 开头的站内地址 |
 | `device` | 启动器设备码流程的 `user_code`；带上它就表示这次授权结果交给启动器 |
 | `bind=1` | 已登录账号主动绑定第三方账号；未登录会先要求登录 |
+| `detail` | 仅 `wechat` 有效：临时指定微信调用方式（`miniprogram` / `offiaccount` / `oplatform`）。微信内打开登录页或电脑端扫码页时会自动带 `offiaccount` 走静默授权，其他值忽略，留空用配置默认值 |
 
-会 302 到 GitHub / LittleSkin 的授权页。
+会 302 到 GitHub / LittleSkin 的授权页；`wechat` / `qq` 则 302 到 QuickAuth 的授权页
+（微信默认 `detailType=miniprogram`，走小程序扫码）。
 
 ### GET /oauth/callback/:provider · 服务商回调
 
@@ -202,6 +216,11 @@
 2. 发起授权时浏览器已登录、或显式带 `bind=1` → 绑定到当前账号；
 3. 服务商返回已验证邮箱，且站内有同邮箱的已验证账号 → 自动绑过去；
 4. 以上都没有 → 自动创建新账号（站点关闭注册时返回明确提示）。
+
+QuickAuth（`wechat` / `qq`）没有 access token 这一步：服务端拿回调的 `code` +
+`AppKey` + `UserSecretKey` 调 `/authinfo` 直接取资料。它不返回邮箱验证状态，
+所以永远不参与「自动合并到已有账号」，只按第 1 / 2 / 4 条走。
+第三方账号标识按 `渠道:openId` 存，微信和 QQ 各自独立。
 
 网页流程会种下 `bbf_sid` Cookie 并跳回 `next`；启动器流程会把权限交给启动器并跳到
 `/oauth/done.html` 提示「回到启动器」。自动创建的新账号没有密码（`password_set: false`）。
@@ -530,7 +549,8 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/me/cover \
 会员收入的三分之一进入创作者池，按「作品数量」比例分给所有发过插件 / 投影 / 教程的作者，
 次日自动打进作者余额（`wallet_transactions.kind = 'creator_pool'`）：
 
-- 只统计 `product_kind = 'member'` 且已支付的订单，方块包和余额充值不进池子；
+- 只统计 `product_kind` 为 `member`（开通会员）或 `member_upgrade`（升级补差价）且已支付的订单，
+  方块包和余额充值不进池子；
 - 一天结算一次，同一日期结算过就不再重复发放（`creator_pool_days` 表）；
 - 除不尽的分按小数部分从大到小补齐，保证发出去的总和等于池子金额；
 - 服务启动时补跑最近 7 天，之后每小时检查一次漏结算的日期。

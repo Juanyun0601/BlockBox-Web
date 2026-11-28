@@ -1164,6 +1164,8 @@ body[data-page="thread"] .wrap { max-width: 1200px; }
 }
 .oauth-btn.oauth-littleskin .oauth-badge { background: linear-gradient(135deg, #39c5bb, #1f8f87); }
 .oauth-btn.oauth-shimu .oauth-badge { background: linear-gradient(135deg, #eab308, #a16207); }
+.oauth-btn.oauth-wechat .oauth-badge { background: linear-gradient(135deg, #22c55e, #15803d); }
+.oauth-btn.oauth-qq .oauth-badge { background: linear-gradient(135deg, #38bdf8, #0284c7); }
 .oauth-hint { text-align: center; font-size: 12px; color: var(--ink-3); margin-top: 10px; line-height: 1.6; }
 .oauth-hint:empty { display: none; }
 
@@ -1179,6 +1181,8 @@ body[data-page="thread"] .wrap { max-width: 1200px; }
 .oauth-badge.oauth-github { background: #24292f; }
 .oauth-badge.oauth-littleskin { background: linear-gradient(135deg, #39c5bb, #1f8f87); }
 .oauth-badge.oauth-shimu { background: linear-gradient(135deg, #eab308, #a16207); }
+.oauth-badge.oauth-wechat { background: linear-gradient(135deg, #22c55e, #15803d); }
+.oauth-badge.oauth-qq { background: linear-gradient(135deg, #38bdf8, #0284c7); }
 
 /* ---------------- 用户页 ---------------- */
 

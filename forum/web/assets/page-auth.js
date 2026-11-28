@@ -207,17 +207,28 @@ BB.boot(async () => {
   applyMode();
 
   // 第三方登录：只有服务端配好了相应应用的 client id / secret 才显示入口
-  const badges = { github: 'GH', littleskin: 'LS', shimu: 'SM' };
+  const badges = { github: 'GH', littleskin: 'LS', shimu: 'SM', wechat: '微', qq: 'Q' };
+  // 徽章底色直接写在元素上：CSS 文件带版本号，老缓存里的样式也能拿到新配色
+  const badgeColors = {
+    github: '#24292f',
+    littleskin: 'linear-gradient(135deg, #39c5bb, #1f8f87)',
+    shimu: 'linear-gradient(135deg, #eab308, #a16207)',
+    wechat: 'linear-gradient(135deg, #22c55e, #15803d)',
+    qq: 'linear-gradient(135deg, #38bdf8, #0284c7)',
+  };
   try {
     const data = await BB.api('/api/auth/oauth/providers');
     const enabled = (data?.providers || []).filter((item) => item.enabled);
+    // 在微信里打开登录页时，「微信登录」直接用公众号静默授权，不用再让用户扫一次码
+    const inWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
     if (enabled.length) {
       buttons.innerHTML = enabled
         .map((item) => {
           const label = `使用 ${BB.esc(item.name)} 登录`;
-          const href = `/oauth/start/${encodeURIComponent(item.id)}?next=${encodeURIComponent(next)}`;
+          let href = `/oauth/start/${encodeURIComponent(item.id)}?next=${encodeURIComponent(next)}`;
+          if (item.id === 'wechat' && inWeChat) href += '&detail=offiaccount';
           return `<a class="oauth-btn oauth-${BB.esc(item.id)}" href="${href}" rel="nofollow">
-            <span class="oauth-badge">${BB.esc(badges[item.id] || item.name.slice(0, 1))}</span>
+            <span class="oauth-badge" style="background:${BB.esc(badgeColors[item.id] || '#24292f')}">${BB.esc(badges[item.id] || item.name.slice(0, 1))}</span>
             <span>${label}</span>
           </a>`;
         })

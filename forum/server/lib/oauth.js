@@ -7,10 +7,14 @@ import { ensureSupportFriend, supportUserId } from './support.js';
 import { ensureOfficialGroupMember } from './official-group.js';
 
 /**
- * 第三方登录（GitHub / LittleSkin OAuth 2.0）。
+ * 第三方登录（GitHub / LittleSkin / 拾木空间 OAuth 2.0，微信 / QQ 走 QuickAuth）。
  *
  * 网页版走标准的授权代码流：浏览器被送去服务商授权，回到 /oauth/callback/<provider>，
  * 服务端拿 code 换 access_token、读用户资料、找到或创建方块盒子账号并种下登录会话。
+ *
+ * QuickAuth 没有「换 access_token」这一步：服务商把 code 回调回来之后，
+ * 服务端直接用 code + AppKey + UserSecretKey 调 /authinfo 取用户资料，
+ * 所以这类 provider 用 kind='qauth' 标记，跳过 exchangeCode。
  *
  * 启动器拿不到浏览器的 Cookie，所以走一套「设备码」：启动器先申请一对码，
  * 打开带 user_code 的授权地址；浏览器授权完成后，启动器用 device_code 轮询取回会话令牌。
@@ -18,9 +22,12 @@ import { ensureOfficialGroupMember } from './official-group.js';
  */
 
 const PROVIDERS = {
-  github: { id: 'github', name: 'GitHub' },
-  littleskin: { id: 'littleskin', name: 'LittleSkin' },
-  shimu: { id: 'shimu', name: '拾木空间' },
+  // QuickAuth：一个应用接通多种登录方式，按 authType（= 它的 type 参数）区分
+  wechat: { id: 'wechat', name: '微信', kind: 'qauth' },
+  qq: { id: 'qq', name: 'QQ', kind: 'qauth' },
+  github: { id: 'github', name: 'GitHub', kind: 'oauth2' },
+  littleskin: { id: 'littleskin', name: 'LittleSkin', kind: 'oauth2' },
+  shimu: { id: 'shimu', name: '拾木空间', kind: 'oauth2' },
 };
 
 const USER_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -57,8 +64,26 @@ export function providerMeta(provider) {
   return { ...meta, ...config.oauth.providers[meta.id] };
 }
 
+/**
+ * QuickAuth 的应用凭据：优先用这个登录方式单独配的，没有就回退全局那一套。
+ * 两种部署都支持：一个应用同时开微信 + QQ，或者每种方式各建一个应用。
+ */
+function qauthCredentials(meta) {
+  const qauth = config.oauth.qauth || {};
+  return {
+    appKey: String(meta.appKey || qauth.appKey || '').trim(),
+    secret: String(meta.secret || qauth.secret || '').trim(),
+    apiBase: qauth.apiBase || 'https://api.qauth.cn',
+  };
+}
+
 export function isProviderEnabled(provider) {
   const meta = providerMeta(provider);
+  // QuickAuth 这类：AppKey 和 UserSecretKey 都配好才算启用（都在服务端 .env 里）
+  if (meta.kind === 'qauth') {
+    const qauth = qauthCredentials(meta);
+    return !!qauth.appKey && !!qauth.secret;
+  }
   // 有密钥的是机密客户端；拾木空间这类公共客户端只有 client_id，靠 PKCE 走完流程
   return !!meta.clientId && (!!meta.clientSecret || !!meta.pkce);
 }
@@ -90,8 +115,9 @@ export function callbackUrl(req, provider) {
   return `${requestOrigin(req)}/oauth/callback/${provider}`;
 }
 
-export function buildAuthorizeUrl(provider, state, redirectUri, codeChallenge = '') {
+export function buildAuthorizeUrl(provider, state, redirectUri, codeChallenge = '', detailType = '') {
   const meta = providerMeta(provider);
+  if (meta.kind === 'qauth') return buildQauthAuthorizeUrl(meta, state, detailType);
   const url = new URL(meta.authorizeUrl);
   url.searchParams.set('client_id', meta.clientId);
   url.searchParams.set('redirect_uri', redirectUri);
@@ -106,6 +132,27 @@ export function buildAuthorizeUrl(provider, state, redirectUri, codeChallenge = 
     url.searchParams.set('code_challenge', codeChallenge);
     url.searchParams.set('code_challenge_method', 'S256');
   }
+  return url.toString();
+}
+
+/**
+ * QuickAuth 的授权页地址。
+ *
+ * 和标准 OAuth 不同，它不用 client_id / redirect_uri：用 QuickAuth 后台登记的
+ * AppKey 认应用、后台登记的回调地址收结果，type 决定这次用微信还是 QQ。
+ *
+ * @param detailType 本次指定的微信调用方式（扫码页在微信里打开时用 offiaccount
+ *                   走静默授权），留空就用配置里的默认值。
+ */
+function buildQauthAuthorizeUrl(meta, state, detailType = '') {
+  const qauth = qauthCredentials(meta);
+  const url = new URL('/oauth', qauth.apiBase);
+  url.searchParams.set('type', meta.authType || meta.id);
+  // 微信支持三种调用方式：miniprogram（小程序扫码，免费）/ offiaccount / oplatform
+  const detail = String(detailType || meta.detailType || '').trim();
+  if (detail) url.searchParams.set('detailType', detail);
+  url.searchParams.set('appkey', qauth.appKey);
+  url.searchParams.set('state', state);
   return url.toString();
 }
 
@@ -444,10 +491,63 @@ async function fetchShimuProfile(accessToken) {
   };
 }
 
-export function fetchProfile(provider, accessToken) {
-  if (provider === 'github') return fetchGithubProfile(accessToken);
-  if (provider === 'littleskin') return fetchLittleskinProfile(accessToken);
-  if (provider === 'shimu') return fetchShimuProfile(accessToken);
+/**
+ * QuickAuth（qauth.cn）的用户资料。
+ *
+ * 和别的服务商不同，这里没有 access_token：直接用回调带来的 code + AppKey + UserSecretKey
+ * 调 /authinfo 换资料。返回结构是 { code, msg, res: { authType, detailType, userInfo: {...} } }。
+ * 邮箱没有验证标记，一律按未验证处理，不拿它去自动合并站内账号。
+ */
+async function fetchQauthProfile(provider, code) {
+  const meta = providerMeta(provider);
+  const qauth = qauthCredentials(meta);
+  const url = new URL('/authinfo', qauth.apiBase);
+  url.searchParams.set('code', String(code || ''));
+  url.searchParams.set('appkey', qauth.appKey);
+  url.searchParams.set('secret', qauth.secret);
+
+  let payload;
+  try {
+    payload = await fetchJson(url.toString(), { headers: { accept: 'application/json' } });
+  } catch (error) {
+    if (error instanceof HttpError) {
+      throw new HttpError(error.status, `QuickAuth 登录失败：${error.message}`, 'oauth_provider_error');
+    }
+    throw error;
+  }
+  if (payload.code !== undefined && Number(payload.code) !== 0) {
+    throw new HttpError(
+      502,
+      `QuickAuth 登录失败：${payload.msg || '授权码无效或已被使用'}`,
+      'oauth_provider_error',
+    );
+  }
+
+  const res = payload.res && typeof payload.res === 'object' ? payload.res : payload;
+  const info = res.userInfo && typeof res.userInfo === 'object' ? res.userInfo : res;
+  const openId = String(info.openId || '').trim();
+  if (!openId) throw new HttpError(502, 'QuickAuth 没有返回账号标识', 'oauth_bad_response');
+
+  const nickname = String(info.nickName || '').trim();
+  const avatar = String(info.avatarUrl || '');
+  return {
+    provider,
+    // 加渠道前缀：微信和 QQ 的 openId 各编各的，混在一起可能撞号
+    uid: `${meta.authType || meta.id}:${openId}`,
+    usernameHint: nickname,
+    displayName: nickname,
+    email: String(info.email || '').trim(),
+    emailVerified: false,
+    avatar: /^https?:\/\//i.test(avatar) ? avatar : '',
+  };
+}
+
+export function fetchProfile(provider, credential) {
+  if (provider === 'github') return fetchGithubProfile(credential);
+  if (provider === 'littleskin') return fetchLittleskinProfile(credential);
+  if (provider === 'shimu') return fetchShimuProfile(credential);
+  // QuickAuth 类 provider 传进来的是回调 code，不是 access_token
+  if (provider === 'wechat' || provider === 'qq') return fetchQauthProfile(provider, credential);
   throw new HttpError(400, '不支持的登录方式', 'unknown_provider');
 }
 
