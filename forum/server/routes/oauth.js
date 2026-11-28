@@ -7,6 +7,7 @@ import {
   consumeOAuthState,
   createDevice,
   createOAuthState,
+  createPkcePair,
   deviceByUserCode,
   deviceStatus,
   enabledProviders,
@@ -128,14 +129,19 @@ export default function register(router) {
       if (bind && !ctx.user) throw unauthorized('请先登录方块盒子账号再绑定第三方账号');
 
       const redirectUri = callbackUrl(ctx.req, provider);
+      // 公共客户端（拾木空间）没有密钥，按 PKCE 生成一对校验串：verifier 存进 state，
+      // challenge 送进授权页，回来换令牌时再拿 verifier 对账
+      const meta = providerMeta(provider);
+      const pkce = meta.pkce ? createPkcePair() : { verifier: '', challenge: '' };
       const state = createOAuthState({
         provider,
         redirectUri,
         nextPath: next,
         deviceCode: device ? device.device_code : '',
         bindUserId: bind && ctx.user ? ctx.user.id : 0,
+        pkceVerifier: pkce.verifier,
       });
-      redirect(ctx.res, buildAuthorizeUrl(provider, state, redirectUri));
+      redirect(ctx.res, buildAuthorizeUrl(provider, state, redirectUri, pkce.challenge));
     } catch (error) {
       if (device) failDevice(device.device_code, errorMessage(error));
       if (device) redirectDeviceError(ctx.res, errorMessage(error));
@@ -163,7 +169,12 @@ export default function register(router) {
       const code = ctx.url.searchParams.get('code');
       if (!code) throw badRequest('第三方登录没有返回授权码，请重试', 'oauth_no_code');
 
-      const accessToken = await exchangeCode(provider, code, state.redirect_uri);
+      const accessToken = await exchangeCode(
+        provider,
+        code,
+        state.redirect_uri,
+        state.pkce_verifier || '',
+      );
       const profile = await fetchProfile(provider, accessToken);
       const { user, created, linked } = resolveOAuthUser({
         provider,

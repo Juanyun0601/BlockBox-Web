@@ -54,14 +54,18 @@ export function createNotification({
 }
 
 /**
- * 管理员给用户发系统通知（target_kind = admin）：后台回复用户、
- * 举报 / 反馈处理结果都走这里。不带 actor，两端显示为「系统 / 管理团队」。
+ * 给用户发一条系统通知。不带 actor，两端显示为「系统 / 管理团队 / 方块盒子」。
+ *
+ * target_kind 决定点开通知跳哪里：
+ *   - admin（默认）：后台回复用户、举报 / 反馈处理结果，原地不动只读消息；
+ *   - order：订单类通知，点开去「账单」；
+ *   - member：会员类通知，点开去「会员中心」。
  */
-export function notifyAdminMessage(userId, title, content) {
+export function notifyAdminMessage(userId, title, content, { targetKind = 'admin' } = {}) {
   return createNotification({
     userId,
     type: 'system',
-    targetKind: 'admin',
+    targetKind,
     threadTitle: title,
     content,
     excerptMax: 200,

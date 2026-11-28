@@ -21,7 +21,7 @@ BB.boot(async () => {
     const created = BB.param('oauth_created');
     const linked = BB.param('oauth_linked');
     const signedIn = BB.param('oauth_login');
-    const providerName = (id) => ({ github: 'GitHub', littleskin: 'LittleSkin' })[id] || '第三方账号';
+    const providerName = (id) => ({ github: 'GitHub', littleskin: 'LittleSkin', shimu: '拾木空间' })[id] || '第三方账号';
     if (created) BB.toast(`已通过 ${providerName(created)} 创建并登录方块盒子账号`, 'ok');
     else if (linked) BB.toast(`已绑定 ${providerName(linked)}`, 'ok');
     else if (signedIn) BB.toast(`已通过 ${providerName(signedIn)} 登录`, 'ok');
@@ -450,7 +450,7 @@ BB.boot(async () => {
 
       <section class="card composer hidden" id="linkedPanel" style="margin-top: 16px">
         <h3>第三方账号</h3>
-        <p class="muted" style="margin-bottom: 12px">绑定后可以直接用 GitHub / LittleSkin 一键登录方块盒子，不用记密码。</p>
+        <p class="muted" style="margin-bottom: 12px">绑定后可以直接用 GitHub / LittleSkin / 拾木空间一键登录方块盒子，不用记密码。</p>
         <div id="linkedError"></div>
         <div id="linkedList" class="linked-list"><span class="muted">正在读取…</span></div>
       </section>`;
@@ -550,7 +550,7 @@ BB.boot(async () => {
         }
         const linked = new Map((data.links || []).map((item) => [item.provider, item]));
         const next = encodeURIComponent(location.pathname + location.search);
-        const badges = { github: 'GH', littleskin: 'LS' };
+        const badges = { github: 'GH', littleskin: 'LS', shimu: 'SM' };
         host.innerHTML = providers
           .map((provider) => {
             const link = linked.get(provider.id);

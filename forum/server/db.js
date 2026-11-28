@@ -277,6 +277,12 @@ export function migrate() {
     console.log('[论坛] 数据库已升级：threads 增加 cover / cover_thumb（内容封面）');
   }
 
+  // 第三方登录的 PKCE：公共客户端（拾木空间）没有密钥，授权状态里要存一份 code_verifier
+  const addedPkceVerifier = ensureColumn('oauth_states', 'pkce_verifier', "TEXT NOT NULL DEFAULT ''");
+  if (addedPkceVerifier) {
+    console.log('[论坛] 数据库已升级：oauth_states 增加 pkce_verifier（公共客户端登录）');
+  }
+
   // 好友申请也进站内通知：老库的 notifications.type 有 CHECK 约束，只认 reply / mention / system，
   // 需要按新约束重建一次表（没有别的表引用 notifications，可以安全重建）。
   const notifSql =

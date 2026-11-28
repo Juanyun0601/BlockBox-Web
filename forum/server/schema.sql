@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS oauth_states (
   next_path   TEXT    NOT NULL DEFAULT '/',
   device_code TEXT    NOT NULL DEFAULT '',
   bind_user_id INTEGER NOT NULL DEFAULT 0,
+  pkce_verifier TEXT  NOT NULL DEFAULT '',
   created_at  INTEGER NOT NULL,
   expires_at  INTEGER NOT NULL
 );
@@ -636,6 +637,16 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications(user_id, read_at);
+
+-- 会员到期提醒的去重表：每位会员的「每一次到期时间」只提醒一轮（站内信 + 邮件各一次）。
+-- 续费 / 升级后 member_until 变了，会按新时间再记一行，所以不会因为续费把提醒彻底吃掉。
+CREATE TABLE IF NOT EXISTS member_reminders (
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  member_until INTEGER NOT NULL,              -- 这次提醒针对的到期时间（秒）
+  site_at      INTEGER NOT NULL DEFAULT 0,    -- 站内信发出去的秒级时间，0 = 还没发
+  mail_at      INTEGER NOT NULL DEFAULT 0,    -- 邮件发出去的秒级时间，0 = 还没发 / 没发成功
+  PRIMARY KEY (user_id, member_until)
+);
 
 -- 转载认领（原创作者认领别人转载的作品，转载作者同意后作品转移给认领人）-----
 -- status：pending 待处理 / approved 已转移 / rejected 已拒绝 / cancelled 已撤回或失效，

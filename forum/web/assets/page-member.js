@@ -22,9 +22,13 @@ BB.boot(async () => {
       const until = member.permanent
         ? '永久有效'
         : `${new Date(member.until * 1000).toLocaleDateString('zh-CN')} 到期`;
+      // 会员页把「到期会提醒」这件事写出来，不用用户自己盯着日期
+      const remind = !member.permanent && plans && Number(plans.remind_days) > 0
+        ? `<p class="member-feature">到期前 ${Number(plans.remind_days)} 天会发站内信和邮件提醒你</p>`
+        : '';
       statusCard.innerHTML = `<b style="color:${BB.esc(member.color || 'var(--brand)')}">${BB.esc(member.badge || member.name)}</b>
         <p>${until}</p>
-        <p class="member-feature">${member.fastlane ? '已具备联机快速通道资格' : '会员勋章已点亮'}</p>`;
+        <p class="member-feature">${member.fastlane ? '已具备联机快速通道资格' : '会员勋章已点亮'}</p>${remind}`;
       if (titleEl) titleEl.textContent = `你当前是${member.name}`;
       if (subEl) subEl.textContent = member.fastlane
         ? '续费会在现有到期时间上顺延，不会浪费剩余时长。'

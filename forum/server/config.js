@@ -94,6 +94,10 @@ const oauthProvider = (id, defaults) => ({
   clientId: String(env[`${id.toUpperCase()}_OAUTH_CLIENT_ID`] || '').trim(),
   clientSecret: String(env[`${id.toUpperCase()}_OAUTH_CLIENT_SECRET`] || ''),
   scope: String(env[`${id.toUpperCase()}_OAUTH_SCOPE`] || defaults.scope).trim(),
+  // scope 的分隔符：多数服务商用空格，拾木空间按英文逗号切
+  scopeSeparator: defaults.scopeSeparator || ' ',
+  // 公共客户端：没有 client_secret，必须走 PKCE（S256）
+  pkce: defaults.pkce === true || String(env[`${id.toUpperCase()}_OAUTH_PKCE`] || '').trim() === '1',
   authorizeUrl: origin(env[`${id.toUpperCase()}_OAUTH_AUTHORIZE_URL`]) || defaults.authorizeUrl,
   tokenUrl: origin(env[`${id.toUpperCase()}_OAUTH_TOKEN_URL`]) || defaults.tokenUrl,
   userUrl: origin(env[`${id.toUpperCase()}_OAUTH_USER_URL`]) || defaults.userUrl,
@@ -138,6 +142,18 @@ export const config = {
         authorizeUrl: `${littleskinBase}/oauth/authorize`,
         tokenUrl: `${littleskinBase}/oauth/token`,
         userUrl: `${littleskinBase}/api/user`,
+        emailsUrl: '',
+      }),
+      // 拾木空间（mcimg.com）：申请的是「公共客户端」，只有 client_id、没有 secret，
+      // 所以固定用 PKCE；scope 按他们的约定用英文逗号分隔。
+      // 回调地址要在拾木空间的应用后台登记：<对外地址>/oauth/callback/shimu
+      shimu: oauthProvider('shimu', {
+        scope: 'user:info',
+        scopeSeparator: ',',
+        pkce: true,
+        authorizeUrl: 'https://www.mcimg.com/oauth/authorize',
+        tokenUrl: 'https://www.mcimg.com/shimu/api/oauth/token',
+        userUrl: 'https://www.mcimg.com/shimu/api/oauth/userinfo',
         emailsUrl: '',
       }),
     },
@@ -281,6 +297,10 @@ export const config = {
     // 一笔订单多久内还允许主动查单（秒），超过就只等回调，不再打支付方接口
     orderTtl: Math.max(60, num(env.PAY_ORDER_TTL, 30 * 60)),
   },
+
+  // 会员到期提醒：到期前多少天开始发站内信 + 邮件（0 = 关闭）。
+  // 同一次到期时间只提醒一次，续费后按新的到期时间再提醒。
+  memberRemindDays: Math.max(0, Math.min(30, num(env.MEMBER_REMIND_DAYS, 3))),
 
   // 邮件发送（邮箱验证码用）：SMTP_HOST 留空表示不启用，相关接口会明确提示未配置。
   // 465 端口用隐式 TLS（SMTP_SECURE=1）；587 端口配 SMTP_SECURE=0，会自动升级 STARTTLS

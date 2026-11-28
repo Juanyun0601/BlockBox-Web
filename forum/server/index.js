@@ -61,6 +61,7 @@ import { settleRecentDays } from './lib/creator-pool.js';
 import { ensureOfficialDevPlatformApp } from './lib/dev.js';
 import { startMailInboxPolling } from './lib/mail-inbox.js';
 import { startSmtpInbound } from './lib/smtp-in.js';
+import { startMembershipReminderTimer } from './lib/member-reminder.js';
 
 const VERSION = '0.1.0';
 
@@ -427,6 +428,8 @@ if (isMain) {
   startMailInboxPolling();
   // 服务器直接收信：SMTP_IN_ENABLED=1 时按 MX 记录监听 25 端口收 support@ 的邮件
   startSmtpInbound();
+  // 会员到期提醒：到期前 3 天（可配置）发站内信 + 邮件，开机补跑一轮，之后每 6 小时扫一次
+  startMembershipReminderTimer();
   purgeExpiredSessions();
   purgeOldVisits();
   purgeExpiredEmailCodes();

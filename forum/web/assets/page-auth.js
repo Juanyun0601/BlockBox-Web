@@ -207,7 +207,7 @@ BB.boot(async () => {
   applyMode();
 
   // 第三方登录：只有服务端配好了相应应用的 client id / secret 才显示入口
-  const badges = { github: 'GH', littleskin: 'LS' };
+  const badges = { github: 'GH', littleskin: 'LS', shimu: 'SM' };
   try {
     const data = await BB.api('/api/auth/oauth/providers');
     const enabled = (data?.providers || []).filter((item) => item.enabled);

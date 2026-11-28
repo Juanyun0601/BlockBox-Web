@@ -240,6 +240,14 @@ async function main() {
   const afterAgain = await request('GET', '/api/points');
   check('重复回调不重复加方块', afterAgain.json?.points === 600, String(afterAgain.json?.points));
 
+  // 到账同时进站内信：摘要里要能对上订单号、金额和支付方式，点开去账单页
+  const notices = await request('GET', '/api/notifications');
+  const orderNotice = (notices.json?.items || []).find((item) => item.target_kind === 'order');
+  check('到账后生成了订单通知', !!orderNotice, JSON.stringify(notices.json?.items));
+  check('订单通知带订单号', String(orderNotice?.excerpt || '').includes(order.out_trade_no), String(orderNotice?.excerpt));
+  check('订单通知写了金额', String(orderNotice?.excerpt || '').includes('¥6.00'), String(orderNotice?.excerpt));
+  check('订单通知写了支付方式', String(orderNotice?.excerpt || '').includes('支付宝'), String(orderNotice?.excerpt));
+
   const paid = await request('GET', `/api/points/shop/order/${order.out_trade_no}`);
   check('订单变成已支付', paid.json?.order?.status === 'paid', JSON.stringify(paid.json?.order));
 
@@ -408,6 +416,12 @@ async function main() {
   const kinds = new Set((bills.json?.transactions || []).map((item) => item.kind));
   check('账单里有充值和消费', kinds.has('recharge') && kinds.has('purchase'), JSON.stringify([...kinds]));
   check('账单带余额与会员信息', bills.json?.balance === '74.10' && bills.json?.member?.tier === 'standard', JSON.stringify(bills.json?.balance));
+  check(
+    '账单带最近订单',
+    Array.isArray(bills.json?.orders) &&
+      bills.json.orders.some((item) => item.out_trade_no === order.out_trade_no && item.status === 'paid'),
+    JSON.stringify(bills.json?.orders),
+  );
 
   const txns = await request('GET', '/api/wallet/transactions?limit=5');
   check('流水分页返回条数', (txns.json?.items || []).length > 0, JSON.stringify(txns.json?.total));

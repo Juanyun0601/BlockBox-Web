@@ -14,7 +14,7 @@ import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { db, now, transaction } from '../db.js';
 import { badRequest, notFound } from './http.js';
-import { notifyAdminMessage } from './notify.js';
+import { notifyOrderPaid } from './order-notify.js';
 import {
   applyMembershipGrants,
   applyUpgrade,
@@ -383,10 +383,12 @@ function payWithBalance(userId, product, { ip = '', base = '' } = {}) {
 
 /**
  * 给订单记上「已支付」并发方块。
+ * @param {object} options tradeNo 支付平台订单号；ip 付款 IP；
+ *                   payType 用户最终用的支付方式（alipay / wxpay），空着就保留订单原有的
  * @returns {{credited:boolean, order:object}|null} 订单不存在返回 null；
  *          重复调用（回调 + 主动查单都命中）只有第一次 credited 为 true。
  */
-export function creditOrder(outTradeNo, { tradeNo = '', ip = '' } = {}) {
+export function creditOrder(outTradeNo, { tradeNo = '', ip = '', payType = '' } = {}) {
   const order = db.prepare('SELECT * FROM point_orders WHERE out_trade_no = ?').get(outTradeNo);
   if (!order) return null;
   if (order.status === 'paid') return { credited: false, order };
@@ -398,10 +400,19 @@ export function creditOrder(outTradeNo, { tradeNo = '', ip = '' } = {}) {
       .prepare(
         `UPDATE point_orders
             SET status = 'paid', trade_no = CASE WHEN ? <> '' THEN ? ELSE trade_no END,
+                pay_type = CASE WHEN ? <> '' AND pay_type = '' THEN ? ELSE pay_type END,
                 paid_at = ?, paid_ip = ?
           WHERE out_trade_no = ? AND status = 'pending'`,
       )
-      .run(String(tradeNo || ''), String(tradeNo || ''), now(), String(ip || '').slice(0, 64), outTradeNo);
+      .run(
+        String(tradeNo || ''),
+        String(tradeNo || ''),
+        String(payType || '').trim().toLowerCase(),
+        String(payType || '').trim().toLowerCase(),
+        now(),
+        String(ip || '').slice(0, 64),
+        outTradeNo,
+      );
     if (Number(changed.changes) < 1) return;
 
     if (order.product_kind === 'member_upgrade') {
@@ -433,36 +444,10 @@ export function creditOrder(outTradeNo, { tradeNo = '', ip = '' } = {}) {
   const fresh = db.prepare('SELECT * FROM point_orders WHERE out_trade_no = ?').get(outTradeNo);
   if (credited) {
     try {
-      if (order.product_kind === 'member' || order.product_kind === 'member_upgrade') {
-        const bits = [
-          order.product_kind === 'member_upgrade'
-            ? `你已升级到 ${titleOf(order).replace('升级 ', '')}（¥${order.money}）`
-            : `你开通的 ${titleOf(order)} 已生效（¥${order.money}）`,
-        ];
-        if (granted && granted.points) bits.push(`赠送 ${granted.points} 方块`);
-        if (granted && granted.cards) bits.push(`${granted.cards} 张补签卡`);
-        if (granted && granted.until) {
-          const day = new Date(granted.until * 1000).toISOString().slice(0, 10);
-          bits.push(`有效期到 ${day}`);
-        }
-        bits.push('勋章已经点亮，可以去「我的勋章」看看');
-        notifyAdminMessage(order.user_id, '会员已开通', `${bits.join('，')}。`);
-      } else if (order.product_kind === 'balance') {
-        notifyAdminMessage(
-          order.user_id,
-          '余额已到账',
-          `你充值的 ¥${order.money} 已经进余额，买东西可以直接用余额付。`,
-        );
-      } else {
-        notifyAdminMessage(
-          order.user_id,
-          '方块已到账',
-          `你充值的 ${titleOf(order)} 已到账（¥${order.money}），现在可以拿去打赏、发有奖问答或买补签卡。`,
-        );
-      }
+      // 站内信 + 订单详情邮件：内容都取自刚更新的这笔订单，失败也不影响到账
+      notifyOrderPaid({ order: fresh, granted, title: titleOf(fresh) });
     } catch (error) {
-      // 通知失败不影响到账
-      console.error('[支付] 到账通知写入失败：', error.message);
+      console.error('[支付] 订单通知写入失败：', error.message);
     }
   }
   return { credited, order: fresh, granted };
@@ -507,7 +492,12 @@ export function handleNotify(query) {
     return false;
   }
 
-  creditOrder(order.out_trade_no, { tradeNo: params.trade_no || '', ip: params.clientip || '' });
+  creditOrder(order.out_trade_no, {
+    tradeNo: params.trade_no || '',
+    ip: params.clientip || '',
+    // 回调里带的是用户最终用的支付方式（alipay / wxpay），记下来订单详情才写得准
+    payType: params.type || '',
+  });
   return true;
 }
 
@@ -561,7 +551,12 @@ export async function syncOrder(outTradeNo) {
       console.warn(`[支付] 查单金额和订单不一致：${order.out_trade_no}`);
       return 'pending';
     }
-    creditOrder(order.out_trade_no, { tradeNo: data.trade_no || '', ip: order.client_ip || '' });
+    creditOrder(order.out_trade_no, {
+      tradeNo: data.trade_no || '',
+      ip: order.client_ip || '',
+      // 主动查单同样能拿到支付方式，只有回调丢了的情况下才会走到这里
+      payType: data.type || '',
+    });
     syncState.delete(order.out_trade_no);
     return 'paid';
   } catch (error) {

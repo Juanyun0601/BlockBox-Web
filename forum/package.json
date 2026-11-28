@@ -19,6 +19,7 @@
     "mail:smoke": "node --disable-warning=ExperimentalWarning scripts/mail-inbox-smoke.js",
     "smtp:smoke": "node --disable-warning=ExperimentalWarning scripts/smtp-in-smoke.js",
     "dev:smoke": "node --disable-warning=ExperimentalWarning scripts/dev-smoke.js",
-    "pay:smoke": "node --disable-warning=ExperimentalWarning scripts/pay-smoke.js"
+    "pay:smoke": "node --disable-warning=ExperimentalWarning scripts/pay-smoke.js",
+    "remind:smoke": "node --disable-warning=ExperimentalWarning scripts/member-reminder-smoke.js"
   }
 }

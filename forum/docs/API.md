@@ -475,6 +475,7 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/me/cover \
   "enabled": true,
   "member": { "tier": "standard", "name": "标准会员", "until": 1798341019, "fastlane": true, "active": true },
   "balance": "68.10",
+  "remind_days": 3,
   "tiers": [
     {
       "id": "standard", "name": "标准会员", "color": "#c08a1e", "permanent": false,
@@ -492,6 +493,10 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/me/cover \
 
 支持者只有一种价格（永久），`prices` 里只给 `cycle: "month"` 那一项，`product_id` 就是 `supporter`。
 
+`remind_days` 是站点配置的「到期前多少天提醒」（`MEMBER_REMIND_DAYS`，0 表示关闭）。
+会员到期前会收到一条站内信 + 一封邮件（邮件发到账号里填的邮箱，没填就只发站内信），同一次到期时间只提醒一次；
+续费后到期时间变了会按新时间再提醒。订单付款成功后同样会给买家发一份「订单详情」（站内信 + 邮件）。
+
 ### 余额（钱包）
 
 余额单位是元，库里按分存。三个接口都需登录：
@@ -500,7 +505,7 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/me/cover \
 | --- | --- |
 | `GET /api/wallet` | 余额、充值档位、最近 10 条流水、当前会员身份 |
 | `GET /api/wallet/transactions?limit=20&page=1` | 余额流水分页，`kind` 为 `recharge` / `purchase` / `creator_pool` / `admin` |
-| `GET /api/bills` | 账单页汇总：余额、累计充值、累计消费、创作分成、流水前 20 条、创作池概览 |
+| `GET /api/bills` | 账单页汇总：余额、累计充值、累计消费、创作分成、流水前 20 条、最近 20 笔订单（`orders`）、创作池概览 |
 
 充值档位：`t10 / t30 / t68 / t128 / t328`（¥10 ~ ¥328）。下单方式和方块包一样，`product_kind` 为 `balance`，
 付款成功后金额原样进余额（不送方块）。
@@ -1268,10 +1273,14 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 ```
 
 - `type`：`reply` / `mention` / `system` / `friend`（好友申请）/ `friend_accepted`（对方通过了我的申请）
-- `target_kind`：`thread`（回复我的主题）、`post`（回复我的楼层 / 楼中楼）、`friend`（好友相关）或 `claim`（转载认领相关，见下文「转载认领」），前端据此显示不同文案
+- `target_kind`：`thread`（回复我的主题）、`post`（回复我的楼层 / 楼中楼）、`friend`（好友相关）、`claim`（转载认领相关，见下文「转载认领」）、`admin`（管理员发来的系统消息）、`order`（订单详情，点开去账单页）、`member`（会员到期提醒，点开去会员中心），前端据此显示不同文案
 - `ids`：这一组里所有通知的 id，点开时一次性标记已读
 - `request_id`：仅好友申请类通知带，是那条待处理申请的记录 id，前端可直接 `POST /api/friends/requests/:id/accept`（申请已被处理时为 0）
 - `pagination.total` 是**分组后**的条数
+
+订单通知（`target_kind = "order"`）在付款到账时自动生成，标题是「方块已到账 / 余额已到账 / 会员已开通 / 会员已升级」，
+摘要里带金额、支付方式、订单号和到账内容；会员到期提醒（`target_kind = "member"`）在到期前的提醒窗口内生成，
+标题是「会员即将到期」。这两类都是 `type = "system"`、一人一条不参与折叠，也不带 `actor`。
 
 好友申请写进同一张通知表：有人申请加你为好友时生成一条 `type = "friend"` 的通知（`target_kind = "friend"`，`actors` 是申请人）；同意 / 拒绝 / 撤回后，收件人那条未读的申请通知会被自动删除，通过时再给申请人补一条 `friend_accepted`。`friend` / `friend_accepted` 和 `system` 一样一人一条，不参与折叠。
 

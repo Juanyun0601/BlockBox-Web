@@ -26,6 +26,7 @@ import {
   shopState,
 } from '../lib/pay.js';
 import { memberInfo, memberPlans, upgradeOptions } from '../lib/membership.js';
+import { config } from '../config.js';
 import { db } from '../db.js';
 import {
   WALLET_KIND_LABELS,
@@ -96,6 +97,8 @@ export default function register(router) {
       member: memberInfo(user),
       balance: moneyText(balanceCents(user.id)),
       upgrades: account ? upgradeOptions(account) : [],
+      // 到期前多少天会发站内信 + 邮件提醒（0 = 站点关了提醒），会员页据此写提示文案
+      remind_days: config.memberRemindDays,
       ...memberPlans(),
     };
   });
@@ -146,6 +149,8 @@ export default function register(router) {
         ...item,
         kind_label: WALLET_KIND_LABELS[item.kind] || item.kind,
       })),
+      // 最近订单：站内信里的「订单详情」点开就落到账单页这一块
+      orders: recentOrders(user.id, 20),
       pool_income: pool,
       pool: poolOverview(),
       member: memberInfo(user),

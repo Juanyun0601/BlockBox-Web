@@ -22,9 +22,40 @@ BB.boot(async () => {
   const KIND_LABEL = { recharge: '充值', purchase: '消费', creator_pool: '创作分成', admin: '调整' };
   const KIND_ICON = { recharge: '＋', purchase: '－', creator_pool: '🎁', admin: '·' };
 
+  // 订单记录：站内信里的「订单详情」点开就落到这一块
+  const ORDER_ICON = { points: '🧊', member: '👑', member_upgrade: '👑', balance: '💰' };
+  const ORDER_STATUS = { paid: '已支付', pending: '待支付', closed: '已关闭' };
+
   let page = 1;
   let total = 0;
   const limit = 20;
+
+  function renderOrders(items) {
+    const host = document.getElementById('billsOrders');
+    const hint = document.getElementById('billsOrderHint');
+    if (!host) return;
+    if (!items || items.length === 0) {
+      host.innerHTML = '<div class="empty">还没有订单。买方块、开通会员或充值余额后，会在这里留下记录。</div>';
+      if (hint) hint.textContent = '';
+      return;
+    }
+    host.innerHTML = `<div class="bills-rows">${items
+      .map((item) => {
+        const paid = item.status === 'paid';
+        const when = paid ? item.paid_at || item.created_at : item.created_at;
+        return `<div class="bills-row">
+          <span class="bills-row-icon">${ORDER_ICON[item.product_kind] || '🧊'}</span>
+          <div class="bills-row-main">
+            <b>${BB.esc(item.package_name || item.product_kind)}</b>
+            <span>${new Date(when * 1000).toLocaleString('zh-CN', { hour12: false })} · 订单 ${BB.esc(item.out_trade_no)}</span>
+          </div>
+          <span class="bills-row-kind">${ORDER_STATUS[item.status] || item.status}</span>
+          <b class="bills-row-amount">¥${BB.esc(Number(item.price || 0).toFixed(2))}</b>
+        </div>`;
+      })
+      .join('')}</div>`;
+    if (hint) hint.textContent = `最近 ${items.length} 笔`;
+  }
 
   function renderTransactions(items) {
     if (!items || items.length === 0) {
@@ -99,9 +130,12 @@ BB.boot(async () => {
       }
 
       await loadPage(1);
+      renderOrders(data.orders || []);
       if (hintEl) hintEl.textContent = `共 ${data.transactions.length ? '' : ''}${total || 0} 条`;
     } catch (error) {
       listEl.innerHTML = `<div class="empty">${BB.esc(error.message || '账单加载失败')}</div>`;
+      const ordersHost = document.getElementById('billsOrders');
+      if (ordersHost) ordersHost.innerHTML = '<div class="empty">订单加载失败，刷新页面试试。</div>';
     }
   }
 

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-11-27T22:15:25+08:00",
+  "updated": "2026-11-27T22:27:11+08:00",
   "builds": [
     {
       "version": "beta9.1",
@@ -397,7 +397,7 @@
         {
           "name": "BlockBox-beta11-android-arm64-v8a.apk",
           "size": 46392994,
-          "sha256": "48ed036c120d2b3df9311d038ddecab0d7db68e883ae2a85c8e4a12ea86d53cb",
+          "sha256": "06ad8a23e76506769674c7a364c634d595828ca61384f1863b204a39eada7c29",
           "url": "",
           "signature": null
         }
@@ -446,6 +446,54 @@
           "name": "BlockBox-beta11-winarm64-portable.zip",
           "size": 31603704,
           "sha256": "03e6aa130ab67e0033128c9e5af7c4bb4724d23e6ba4ab22fd3645124585818f",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta11",
+      "channel": "beta",
+      "platform": "harmony",
+      "arch": "arm64-v8a",
+      "official": true,
+      "publishedAt": "2026-11-27T22:20:55+08:00",
+      "packages": [
+        {
+          "name": "BlockBox-beta11-harmony-arm64-v8a.hap",
+          "size": 74141442,
+          "sha256": "faa7094a43c8acc12209752b9ce051d0e377fb695cbab717db5b236b350d1fea",
+          "url": "",
+          "signature": null
+        },
+        {
+          "name": "BlockBox-beta11-harmony-arm64-v8a.zip",
+          "size": 32538042,
+          "sha256": "893d1ba18ab01b6b48b1a3515ebc7b96e6e5900f47d46f968abbd0ce8c39f8b9",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta11",
+      "channel": "beta",
+      "platform": "linux",
+      "arch": "x64",
+      "official": true,
+      "publishedAt": "2026-11-27T22:27:10+08:00",
+      "packages": [
+        {
+          "name": "BlockBox-beta11-linux-x64.deb",
+          "size": 24910608,
+          "sha256": "0d94c7cbeb6da81ad73a6a7a9f14d9ce52ce64c2ef2320127a54acb0f9675bea",
+          "url": "",
+          "signature": null
+        },
+        {
+          "name": "BlockBox-beta11-linux-x64.tar.gz",
+          "size": 24910927,
+          "sha256": "8a9f23f5edf3715d94a9f2af4beeac40620ab43577eadfd6f99ba4a441ae03fc",
           "url": "",
           "signature": null
         }

@@ -360,7 +360,10 @@ BB.boot(async () => {
   /** 通知里是谁：最多三个名字，多了显示「等 N 人」 */
   function notifActorsText(item) {
     const names = (item.actors || []).map((actor) => actor.display_name || actor.username).filter(Boolean);
-    if (!names.length) return item.type === 'system' ? '管理团队' : '系统';
+    if (!names.length) {
+      if (item.type === 'system') return item.target_kind === 'admin' ? '管理团队' : '方块盒子';
+      return '系统';
+    }
     if (Number(item.actor_count || names.length) > names.length) {
       return `${names[0]} 等 ${item.actor_count} 人`;
     }
@@ -372,14 +375,17 @@ BB.boot(async () => {
     if (item.type === 'friend') return '申请加你为好友';
     if (item.type === 'friend_accepted') return '同意了你的好友申请';
     if (item.type === 'mention') return '在帖子里提到了你';
-    if (item.type === 'system') return item.target_kind === 'admin' ? '发来一条消息' : '系统公告';
+    // 订单 / 会员提醒：标题本身就是一句完整的话，不再补动作文案
+    if (item.type === 'system') return item.target_kind === 'admin' ? '发来一条消息' : '';
     if (item.target_kind === 'post') return '回复了你的楼层';
     return '回复了你的主题';
   }
 
   function notifHref(item) {
-    if (!item.thread_id) return '';
-    return `/thread.html?id=${item.thread_id}${item.post_id ? `#post-${item.post_id}` : ''}`;
+    if (item.thread_id) return `/thread.html?id=${item.thread_id}${item.post_id ? `#post-${item.post_id}` : ''}`;
+    if (item.target_kind === 'order') return '/bills.html#orders';
+    if (item.target_kind === 'member') return '/member.html';
+    return '';
   }
 
   function notifRow(item) {

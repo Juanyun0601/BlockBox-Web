@@ -163,3 +163,28 @@ export async function sendMail({ to, subject, text }) {
     throw new HttpError(502, '验证码邮件发送失败，请稍后再试', 'mail_failed');
   }
 }
+
+let warnedMailDisabled = false;
+
+/**
+ * 后台通知类邮件（订单详情、会员到期提醒）用的发信：
+ * 这些邮件是「发了更好，发不出去也不能影响主流程」，所以不抛错，只返回是否成功。
+ * SMTP 没配置时只提示一次，免得每笔订单都往日志里刷一行。
+ */
+export async function sendMailQuiet({ to, subject, text }) {
+  if (!config.smtpHost || !config.mailFrom) {
+    if (!warnedMailDisabled) {
+      warnedMailDisabled = true;
+      console.warn('[论坛] SMTP 未配置：订单详情 / 会员到期提醒只发站内信，不发电邮');
+    }
+    return false;
+  }
+  try {
+    await sendMail({ to, subject, text });
+    return true;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error(`[论坛] 通知邮件发送失败（${to}）：`, detail);
+    return false;
+  }
+}

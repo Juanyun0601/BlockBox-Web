@@ -20,6 +20,7 @@ import { ensureOfficialGroupMember } from './official-group.js';
 const PROVIDERS = {
   github: { id: 'github', name: 'GitHub' },
   littleskin: { id: 'littleskin', name: 'LittleSkin' },
+  shimu: { id: 'shimu', name: '拾木空间' },
 };
 
 const USER_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -58,7 +59,8 @@ export function providerMeta(provider) {
 
 export function isProviderEnabled(provider) {
   const meta = providerMeta(provider);
-  return !!meta.clientId && !!meta.clientSecret;
+  // 有密钥的是机密客户端；拾木空间这类公共客户端只有 client_id，靠 PKCE 走完流程
+  return !!meta.clientId && (!!meta.clientSecret || !!meta.pkce);
 }
 
 export function enabledProviders() {
@@ -88,15 +90,30 @@ export function callbackUrl(req, provider) {
   return `${requestOrigin(req)}/oauth/callback/${provider}`;
 }
 
-export function buildAuthorizeUrl(provider, state, redirectUri) {
+export function buildAuthorizeUrl(provider, state, redirectUri, codeChallenge = '') {
   const meta = providerMeta(provider);
   const url = new URL(meta.authorizeUrl);
   url.searchParams.set('client_id', meta.clientId);
   url.searchParams.set('redirect_uri', redirectUri);
   url.searchParams.set('response_type', 'code');
-  if (meta.scope) url.searchParams.set('scope', meta.scope);
+  if (meta.scope) {
+    // 多数服务商按空格切 scope，拾木空间按英文逗号切
+    const separator = meta.scopeSeparator || ' ';
+    url.searchParams.set('scope', meta.scope.split(/\s+/).filter(Boolean).join(separator));
+  }
   url.searchParams.set('state', state);
+  if (meta.pkce && codeChallenge) {
+    url.searchParams.set('code_challenge', codeChallenge);
+    url.searchParams.set('code_challenge_method', 'S256');
+  }
   return url.toString();
+}
+
+/** PKCE：code_verifier 随机串 + 它的 sha256（base64url）作为 code_challenge */
+export function createPkcePair() {
+  const verifier = crypto.randomBytes(32).toString('base64url');
+  const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  return { verifier, challenge };
 }
 
 function randomToken(bytes = 32) {
@@ -113,13 +130,20 @@ function makeUserCode() {
 
 // ────────────────────────────────────────────────────────── 授权状态
 
-export function createOAuthState({ provider, redirectUri, nextPath, deviceCode = '', bindUserId = 0 }) {
+export function createOAuthState({
+  provider,
+  redirectUri,
+  nextPath,
+  deviceCode = '',
+  bindUserId = 0,
+  pkceVerifier = '',
+}) {
   const state = randomToken(24);
   const timestamp = now();
   db.prepare(
     `INSERT INTO oauth_states
-       (state, provider, redirect_uri, next_path, device_code, bind_user_id, created_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (state, provider, redirect_uri, next_path, device_code, bind_user_id, pkce_verifier, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     state,
     provider,
@@ -127,6 +151,7 @@ export function createOAuthState({ provider, redirectUri, nextPath, deviceCode =
     safeNext(nextPath),
     deviceCode,
     Number(bindUserId) || 0,
+    String(pkceVerifier || ''),
     timestamp,
     timestamp + config.oauth.stateTtl,
   );
@@ -256,15 +281,17 @@ async function fetchJson(url, options = {}) {
   return data;
 }
 
-export async function exchangeCode(provider, code, redirectUri) {
+export async function exchangeCode(provider, code, redirectUri, codeVerifier = '') {
   const meta = providerMeta(provider);
   const body = new URLSearchParams({
     grant_type: 'authorization_code',
-    client_id: meta.clientId,
-    client_secret: meta.clientSecret,
     redirect_uri: redirectUri,
     code: String(code || ''),
   });
+  if (meta.clientId) body.set('client_id', meta.clientId);
+  // 机密客户端带密钥；公共客户端（拾木空间）只带 PKCE 的 code_verifier
+  if (!meta.pkce && meta.clientSecret) body.set('client_secret', meta.clientSecret);
+  if (meta.pkce && codeVerifier) body.set('code_verifier', codeVerifier);
 
   let response;
   try {
@@ -296,15 +323,25 @@ export async function exchangeCode(provider, code, redirectUri) {
     if (params.has('access_token') || params.has('error')) data = Object.fromEntries(params);
   }
 
-  if (!response.ok || !data || data.error) {
-    const detail = data?.error_description || data?.error || '';
+  // 拾木空间把结果裹在 { code, msg, data } 里，先剥一层再用
+  const payload = data && data.data && typeof data.data === 'object' ? data.data : data;
+  const businessError =
+    data && data.code && Number(data.code) !== 200 ? String(data.msg || '第三方登录失败') : '';
+  if (!response.ok || !payload || payload.error || businessError) {
+    const detail =
+      businessError ||
+      data?.error_description ||
+      data?.error ||
+      payload?.error_description ||
+      payload?.error ||
+      '';
     throw new HttpError(
       502,
       detail ? `第三方登录失败：${detail}` : '第三方登录服务暂时不可用，请稍后再试',
       'oauth_provider_error',
     );
   }
-  const token = String(data.access_token || '');
+  const token = String(payload.access_token || payload.accessToken || '');
   if (!token) throw new HttpError(502, '第三方登录没有返回访问令牌', 'oauth_bad_token');
   return token;
 }
@@ -377,9 +414,40 @@ async function fetchLittleskinProfile(accessToken) {
   };
 }
 
+/**
+ * 拾木空间（mcimg.com）的用户资料。
+ *
+ * 他们的接口统一返回 { code, msg, data }，data 里是 userId / nickname / avatar 这些公开资料；
+ * 不返回邮箱，所以邮箱一律按未验证处理（不会拿它去自动合并站内账号）。
+ */
+async function fetchShimuProfile(accessToken) {
+  const meta = providerMeta('shimu');
+  const payload = await fetchJson(meta.userUrl, {
+    headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
+  });
+  if (payload.code && Number(payload.code) !== 200) {
+    throw new HttpError(502, String(payload.msg || '拾木空间拒绝了这次请求'), 'oauth_provider_error');
+  }
+  const user = payload.data && typeof payload.data === 'object' ? payload.data : payload;
+  const uid = String(user.userId || user.userid || user.uid || user.id || '');
+  if (!uid) throw new HttpError(502, '拾木空间没有返回账号标识', 'oauth_bad_response');
+  const nickname = String(user.nickname || user.name || user.userName || '').trim();
+  const avatar = String(user.avatar || user.avatarUrl || '');
+  return {
+    provider: 'shimu',
+    uid,
+    usernameHint: nickname,
+    displayName: nickname,
+    email: String(user.email || ''),
+    emailVerified: false,
+    avatar: /^https?:\/\//i.test(avatar) ? avatar : '',
+  };
+}
+
 export function fetchProfile(provider, accessToken) {
   if (provider === 'github') return fetchGithubProfile(accessToken);
   if (provider === 'littleskin') return fetchLittleskinProfile(accessToken);
+  if (provider === 'shimu') return fetchShimuProfile(accessToken);
   throw new HttpError(400, '不支持的登录方式', 'unknown_provider');
 }
 

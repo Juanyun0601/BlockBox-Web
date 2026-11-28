@@ -21,25 +21,32 @@ BB.boot(async () => {
     if (item.target_kind === 'claim') return '发来一条认领消息';
     if (item.type === 'friend') return '申请加你为好友';
     if (item.type === 'friend_accepted') return '同意了你的好友申请';
-    if (item.type === 'system') return '发来一条消息';
+    // 订单 / 会员提醒本身就是一句完整的话（标题 + 摘要），不再补「发来一条消息」
+    if (item.type === 'system') return item.target_kind === 'admin' ? '发来一条消息' : '';
     if (item.type === 'mention') return '在帖子里提到了你';
     if (item.type === 'reply' && item.target_kind === 'post') return '回复了你的回复';
     return '回复了你的主题';
   };
 
   const actorsText = (item) => {
-    if (!item.actors || item.actors.length === 0) return item.type === 'system' ? '管理团队' : '系统';
+    if (!item.actors || item.actors.length === 0) {
+      if (item.type === 'system') return item.target_kind === 'admin' ? '管理团队' : '方块盒子';
+      return '系统';
+    }
     const first = item.actors[0].display_name || item.actors[0].username;
     if (item.actor_count > 1) return `${first} 等 ${item.actor_count} 人`;
     return first;
   };
+
+  // 系统通知点开去哪儿：订单去账单页的「最近订单」，会员说到期去会员中心，其余只在原地读
+  const systemPage = { order: '/bills.html#orders', member: '/member.html' };
 
   list.innerHTML = data.items.length
     ? data.items
         .map((item) => {
           const target = item.thread_id
             ? `/thread.html?id=${item.thread_id}${item.post_id ? `#post-${item.post_id}` : ''}`
-            : null;
+            : systemPage[item.target_kind] || null;
           const avatars = (item.actors || [])
             .slice(0, 3)
             .map((actor) => BB.avatar(actor, 'avatar-sm'))
