@@ -122,6 +122,15 @@ BB.boot(async () => {
     return true;
   }
 
+  // 微信里刚自动试过、回来还是没登录：说明公众号那条路没走通，给一句能看懂的说明
+  if (inWeChat && mode === 'login' && !oauthErrorParam && !silentAuthAllowed()) {
+    const host = document.getElementById('authNotice');
+    if (host) {
+      host.innerHTML =
+        '<div class="notice">微信自动登录没完成（公众号授权还没配好），可以用下面的其他方式登录。</div>';
+    }
+  }
+
   if (inWeChat && mode === 'login' && !oauthErrorParam && silentAuthAllowed()) {
     let wechatReady = false;
     try {
@@ -320,9 +329,12 @@ BB.boot(async () => {
   }
 
   // 第三方登录：只有服务端配好了相应应用的 client id / secret 才显示入口
+  let wechatReady = false;
   try {
     const data = await BB.api('/api/auth/oauth/providers');
-    renderQuickLogin(data?.providers || []);
+    const providers = data?.providers || [];
+    renderQuickLogin(providers);
+    wechatReady = providers.some((item) => item.id === 'wechat' && item.enabled !== false);
   } catch {
     quickHost?.remove();
   }
@@ -330,12 +342,14 @@ BB.boot(async () => {
   /* ---------------- 左栏：电脑上扫码登录 ---------------- */
 
   const qrPanel = document.getElementById('qrPanel');
+  const qrWechatImg = document.getElementById('qrWechatImg');
   const qrCanvas = document.getElementById('qrCanvas');
   const qrMask = document.getElementById('qrMask');
   const qrMaskText = document.getElementById('qrMaskText');
   const qrMaskNote = document.getElementById('qrMaskNote');
   const qrNote = document.getElementById('qrNote');
   const qrRefresh = document.getElementById('qrRefresh');
+  const qrSwitch = document.getElementById('qrSwitch');
   const desktopQuery = window.matchMedia('(min-width: 901px)');
   const authShell = document.querySelector('.auth-shell');
 
@@ -346,9 +360,14 @@ BB.boot(async () => {
   let qrTickTimer = null;
   let qrRunning = false;
   let qrDone = false;
+  // 微信专用码：qid 是 QuickAuth 那张码的编号，客户端拿它问「扫了没有」
+  let qrWechatQid = '';
+  let qrWechatTimer = null;
+  let qrWechatAt = 0;
 
   function qrStop() {
     qrRunning = false;
+    resetWechatCode();
     if (qrPollTimer) {
       clearTimeout(qrPollTimer);
       qrPollTimer = null;
@@ -383,16 +402,100 @@ BB.boot(async () => {
     if (qrNote) qrNote.innerHTML = html;
   }
 
+  function stopWechatPolling() {
+    if (qrWechatTimer) {
+      clearInterval(qrWechatTimer);
+      qrWechatTimer = null;
+    }
+    qrWechatQid = '';
+  }
+
+  /** 切换条上的选中态：'app' = 通用码，'wechat' = 微信扫码 */
+  function setQrMode(mode) {
+    if (!qrSwitch) return;
+    qrSwitch.querySelectorAll('button').forEach((button) => {
+      button.classList.toggle('active', button.dataset.mode === mode);
+    });
+  }
+
+  /** 换回通用码：图收起、画布放出来 */
+  function resetWechatCode() {
+    stopWechatPolling();
+    if (qrWechatImg) {
+      qrWechatImg.hidden = true;
+      qrWechatImg.removeAttribute('src');
+    }
+    if (qrCanvas) qrCanvas.hidden = false;
+    setQrMode('app');
+  }
+
+  /** 通用码被微信扫了：向服务端要一张微信专用码贴到框里，然后等它被扫 */
+  async function switchToWechatCode() {
+    let data = null;
+    try {
+      data = await BB.api(`/api/auth/qr/wechat-code?next=${encodeURIComponent(next)}`);
+    } catch {
+      return;   // 拿不到就继续用通用码，不打扰用户
+    }
+    if (!data || !data.image || !data.qid || !qrWechatImg) return;
+    qrWechatQid = data.qid;
+    qrWechatAt = Date.now();
+    qrWechatImg.src = data.image;
+    qrWechatImg.hidden = false;
+    if (qrCanvas) qrCanvas.hidden = true;
+    setQrMode('wechat');
+    qrMaskHide();
+    qrSetNote('用<b>微信</b>扫上面这张就行<br><span class="muted">扫完这里会自动登录</span>');
+    if (qrWechatTimer) clearInterval(qrWechatTimer);
+    qrWechatTimer = setInterval(async () => {
+      if (!qrWechatQid) return;
+      let status = null;
+      try {
+        status = await BB.api(`/api/auth/qr/wechat-status?qid=${encodeURIComponent(qrWechatQid)}`);
+      } catch {
+        return;
+      }
+      if (!status) return;
+      if (status.state === 'auth' && status.redirect) {
+        // 微信那边授权完成：跳到我们自己的回调，登录态就落到这台电脑上
+        stopWechatPolling();
+        location.replace(status.redirect);
+        return;
+      }
+      if (status.state === 'reject') {
+        stopWechatPolling();
+        qrSetNote('微信授权被拒绝了，点「刷新二维码」重来');
+        if (qrRefresh) qrRefresh.hidden = false;
+        return;
+      }
+      // 微信那张码自己也有有效期（约 5 分钟）：一直没人扫就提示重来
+      if (qrWechatQid && Date.now() - qrWechatAt > 240000) {
+        stopWechatPolling();
+        qrSetNote('微信专用码过期了，点「刷新二维码」重来');
+        if (qrRefresh) qrRefresh.hidden = false;
+      }
+    }, 2000);
+  }
+
   function qrCountdown() {
+    // 换上微信专用码之后，盯着的是微信那张码，通用码的倒计时就不显示了
+    if (qrWechatQid) {
+      qrSetNote('用<b>微信</b>扫上面这张就行<br><span class="muted">扫完这里会自动登录</span>');
+      return;
+    }
     if (!qrDeadline) return;
     const left = Math.max(0, Math.round((qrDeadline - Date.now()) / 1000));
     const mm = Math.floor(left / 60);
     const ss = String(left % 60).padStart(2, '0');
-    qrSetNote(`${QR_NOTE}<br><span class="muted">二维码 ${mm}:${ss} 后失效</span>`);
+    const timer = `<span class="muted">二维码 ${mm}:${ss} 后失效</span>`;
+    qrSetNote(`${QR_NOTE}<br>${timer}`);
     if (left <= 0) qrExpired();
   }
 
   function qrExpired() {
+    // 通用码过期时如果已经换成微信专用码，就让它继续等（那张码有自己的有效期）
+    if (qrWechatQid)
+      return;
     qrStop();
     qrMaskShow('二维码已过期', '点「刷新二维码」再来一次', true);
     qrSetNote('二维码已过期，刷新后再用手机扫一次');
@@ -441,6 +544,8 @@ BB.boot(async () => {
       return;
     }
     if (data.status === 'pending') {
+      // 这张通用码被微信扫过：换成微信专用码，同时继续盯着票据（万一改用手机端扫）
+      if (data.channel === 'wechat' && !qrWechatQid) switchToWechatCode();
       qrSchedulePoll(2000);
       return;
     }
@@ -468,6 +573,7 @@ BB.boot(async () => {
     qrStop();
     qrDone = false;
     qrMaskHide();
+    resetWechatCode();
     qrSetNote('正在生成二维码…');
     let data;
     try {
@@ -496,6 +602,29 @@ BB.boot(async () => {
     if (qrTickTimer) clearInterval(qrTickTimer);
     qrTickTimer = setInterval(qrCountdown, 1000);
     qrSchedulePoll(1500);
+  }
+
+  if (qrSwitch) {
+    // 微信配好了才给切换（没配就只能用通用码）
+    if (wechatReady) qrSwitch.hidden = false;
+    qrSwitch.addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      const mode = button.dataset.mode;
+      if (mode === 'wechat') {
+        if (qrWechatQid) return;
+        switchToWechatCode();
+        return;
+      }
+      // 切回通用码：微信那张码的轮询停掉，票据继续等手机端扫
+      if (!qrWechatQid) {
+        setQrMode('app');
+        return;
+      }
+      resetWechatCode();
+      if (qrDeadline) qrCountdown();
+      else qrSetNote(QR_NOTE);
+    });
   }
 
   if (qrPanel) {

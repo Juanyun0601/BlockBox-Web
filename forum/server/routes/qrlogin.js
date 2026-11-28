@@ -1,10 +1,17 @@
 import crypto from 'node:crypto';
 import { db, now } from '../db.js';
-import { badRequest, forbidden } from '../lib/http.js';
+import { HttpError, badRequest, forbidden } from '../lib/http.js';
 import { enforce } from '../lib/rate-limit.js';
 import { bool, text } from '../lib/validate.js';
 import { createSession, destroySession, publicUser, requireUser, sessionCookie } from '../lib/auth.js';
-import { requestOrigin } from '../lib/oauth.js';
+import {
+  buildAuthorizeUrl,
+  createOAuthState,
+  isProviderEnabled,
+  requestOrigin,
+  safeNext,
+} from '../lib/oauth.js';
+import { config } from '../config.js';
 
 /**
  * 电脑端用手机扫码登录。
@@ -98,7 +105,12 @@ export default function register(router) {
     const row = liveTicket(readTicket(body.ticket));
     if (!row) return { status: 'expired', message: POLL_EXPIRED };
 
-    if (row.status === 'pending') return { status: 'pending', expires_in: expiresIn(row) };
+    // channel=wechat：这张通用码被微信扫过，电脑端要改摆微信专用码
+    const channel = String(row.scan_channel || '');
+
+    if (row.status === 'pending') {
+      return { status: 'pending', channel, expires_in: expiresIn(row) };
+    }
 
     const scanner = userRow(row.user_id);
 
@@ -107,6 +119,7 @@ export default function register(router) {
       if (!scanner) return { status: 'expired', message: POLL_EXPIRED };
       return {
         status: 'scanned',
+        channel,
         user_name: scanner.display_name || scanner.username,
         expires_in: expiresIn(row),
       };
@@ -123,6 +136,108 @@ export default function register(router) {
     if (row.status === 'rejected') return { status: 'rejected', message: '已在手机上取消登录' };
 
     return { status: 'expired', message: POLL_EXPIRED };
+  });
+
+  // 通用码被微信扫了：只做标记（票据本身不动，随后用方块盒子手机端再扫一次照常能用）。
+  // 电脑端轮询到 channel=wechat 就改摆「微信专用码」，手机端则提示扫错了。
+  router.post('/api/auth/qr/wechat', async (ctx) => {
+    enforce(`qr-wechat:${ctx.ip}`, 30, 10 * 60 * 1000, '操作太频繁');
+
+    const body = await ctx.json();
+    const ticket = readTicket(body.ticket);
+    const row = liveTicket(ticket);
+    if (!row || row.status === 'confirmed' || row.status === 'rejected') {
+      throw badRequest(PHONE_EXPIRED, 'qr_expired');
+    }
+
+    db.prepare(`UPDATE qr_login_tickets SET scan_channel = 'wechat' WHERE ticket = ?`).run(ticket);
+    return { ok: true, status: 'wechat' };
+  });
+
+  // 电脑端要一张「微信专用码」：向 QuickAuth 要一张公众号扫码页，把二维码和 qid 带回去。
+  // 扫码授权完成后，桌面端拿 qid 问下面的 wechat-status，拿到回调地址再跳过去登录。
+  router.get('/api/auth/qr/wechat-code', async (ctx) => {
+    enforce(`qr-wx-code:${ctx.ip}`, 30, 10 * 60 * 1000, '操作太频繁');
+
+    const provider = 'wechat';
+    if (!isProviderEnabled(provider)) {
+      throw badRequest('微信登录还没有配置，暂时只能扫码或用其它方式登录', 'oauth_disabled');
+    }
+
+    const origin = requestOrigin(ctx.req).replace(/\/+$/, '');
+    const redirectUri = `${origin}/oauth/callback/${provider}`;
+    // 这次扫码要登录到哪个页面：交给回调那一步带回去
+    const state = createOAuthState({
+      provider,
+      redirectUri,
+      nextPath: safeNext(ctx.url.searchParams.get('next') || '/'),
+      deviceCode: '',
+      bindUserId: 0,
+      pkceVerifier: '',
+    });
+
+    const authorizeUrl = buildAuthorizeUrl(provider, state, redirectUri, '', 'offiaccount');
+    let html = '';
+    try {
+      const res = await fetch(authorizeUrl, {
+        headers: {
+          // 桌面 UA 才会拿到带二维码的扫码页（微信 UA 拿到的是静默授权壳）
+          'user-agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36',
+          accept: 'text/html,application/xhtml+xml',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      html = await res.text();
+    } catch {
+      throw new HttpError(502, '微信扫码页暂时打不开，请稍后再试', 'wechat_unavailable');
+    }
+
+    // 页面里是 <input id="qid" value="…">，二维码是 src="data:image/jpg; base64,…"
+    const qid = (html.match(/id="qid"[^>]*value="([0-9a-f]{32})"/i) || [])[1] || '';
+    const image = html.match(/src="data:(image\/[a-z]+);\s*base64,([A-Za-z0-9+/=\s]+)"/i) || [];
+    if (!qid || !image[2]) {
+      throw new HttpError(502, '微信扫码页暂时打不开，请稍后再试', 'wechat_unavailable');
+    }
+
+    return {
+      qid,
+      image: `data:${image[1]};base64,${image[2].replace(/\s+/g, '')}`,
+      expires_in: 300,
+    };
+  });
+
+  // 微信专用码扫了没有：透传 QuickAuth 的扫码状态，只把「指向本站的回调」放行
+  router.get('/api/auth/qr/wechat-status', async (ctx) => {
+    enforce(`qr-wx-state:${ctx.ip}`, 120, 60 * 1000, '刷新太频繁');
+
+    const qid = String(ctx.url.searchParams.get('qid') || '').trim();
+    if (!/^[0-9a-f]{32}$/i.test(qid)) throw badRequest('二维码参数不对', 'bad_qid');
+
+    const apiBase = String((config.oauth.qauth && config.oauth.qauth.apiBase) || 'https://api.qauth.cn').replace(/\/+$/, '');
+    let payload = null;
+    try {
+      const res = await fetch(`${apiBase}/oauth/state?qid=${encodeURIComponent(qid)}`, {
+        headers: {
+          'user-agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36',
+          accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(6000),
+      });
+      payload = await res.json();
+    } catch {
+      return { state: 'pending' };   // 网络抖一下当成还没扫，下一轮再问
+    }
+
+    const inner = payload && payload.res ? payload.res : {};
+    const origin = requestOrigin(ctx.req).replace(/\/+$/, '');
+    const redirect = typeof inner.redirect === 'string' ? inner.redirect : '';
+    return {
+      state: String(inner.state || 'pending'),
+      // 只认回跳到本站的地址，避免被人塞站外链接
+      redirect: redirect.startsWith(`${origin}/`) ? redirect : '',
+    };
   });
 
   // 手机端扫码：把票据标成 scanned，并记下是谁扫的、从哪扫的；

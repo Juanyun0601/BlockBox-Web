@@ -51,6 +51,29 @@
   .auth-qr { display: none; }
 }
 
+/* 通用码 / 微信码 切换：小一号的分段按钮，安静地待在二维码上面 */
+.auth-qr-switch {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-tint);
+}
+.auth-qr-switch button {
+  border: 0;
+  background: transparent;
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.auth-qr-switch button:hover { color: var(--brand); }
+.auth-qr-switch button.active { background: var(--card); color: var(--brand); box-shadow: var(--shadow-sm); }
+
 /* 二维码这一组在面板里居中，底部那句提示留在最下面 */
 .auth-qr-main {
   flex: 1;
@@ -82,6 +105,8 @@
 }
 /* 二维码永远白底黑码，不跟着深色模式反色，否则手机扫不出来 */
 .auth-qr-frame canvas { display: block; width: 168px; height: 168px; }
+/* 微信专用码：和画布同尺寸，切换时不会跳一下 */
+.auth-qr-frame img { display: block; width: 168px; height: 168px; border-radius: 8px; }
 
 /* 已扫码 / 已过期时盖在二维码上的那层：整块盖住，省得二维码花着看不清字 */
 .auth-qr-mask {

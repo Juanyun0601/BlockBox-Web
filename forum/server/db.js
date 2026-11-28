@@ -313,6 +313,12 @@ export function migrate() {
     console.log('[论坛] 数据库已升级：threads 增加 cover / cover_thumb（内容封面）');
   }
 
+  // 扫码登录：微信扫了「通用码」时标记一下，电脑端据此换成微信专用码
+  const addedQrChannel = ensureColumn('qr_login_tickets', 'scan_channel', "TEXT NOT NULL DEFAULT ''");
+  if (addedQrChannel) {
+    console.log('[论坛] 数据库已升级：qr_login_tickets 增加 scan_channel（微信专用码）');
+  }
+
   // 第三方登录的 PKCE：公共客户端（拾木空间）没有密钥，授权状态里要存一份 code_verifier
   const addedPkceVerifier = ensureColumn('oauth_states', 'pkce_verifier', "TEXT NOT NULL DEFAULT ''");
   if (addedPkceVerifier) {

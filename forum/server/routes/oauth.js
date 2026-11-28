@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { db, now } from '../db.js';
-import { badRequest, notFound, unauthorized } from '../lib/http.js';
+import { badRequest, forbidden, notFound, unauthorized } from '../lib/http.js';
 import { enforce } from '../lib/rate-limit.js';
 import {
   buildAuthorizeUrl,
@@ -119,6 +119,42 @@ export default function register(router) {
     const bind = body.bind === true || body.bind === 1;
     if (bind && !ctx.user) throw unauthorized('登录状态已失效，请重新登录后再试');
     return createDevice(provider, requestOrigin(ctx.req), bind && ctx.user ? ctx.user.id : 0);
+  });
+
+  // 启动器「微信专用码」：二维码被扫、微信那边授权完成后，客户端拿 code + state 来换会话。
+  // 和浏览器回调走同一套 state（一次性），区别只是回 JSON 而不是种 Cookie。
+  router.post('/api/auth/oauth/session', async (ctx) => {
+    enforce(`oauth-session:${ctx.ip}`, 30, 10 * 60 * 1000, '操作太频繁');
+
+    const body = await ctx.json();
+    const provider = String(body.provider || '').trim().toLowerCase();
+    if (!isProviderEnabled(provider)) throw badRequest('这个登录方式暂时不可用', 'oauth_disabled');
+    const code = String(body.code || '').trim();
+    const stateToken = String(body.state || '').trim();
+    if (!code || !stateToken) throw badRequest('扫码结果不完整，请重新扫码', 'oauth_no_code');
+
+    const state = consumeOAuthState(stateToken, provider);
+    if (!state) throw badRequest('这张二维码已经过期，请刷新后重扫', 'oauth_state_invalid');
+
+    let profile;
+    try {
+      profile = await fetchProfile(provider, code);
+    } catch (error) {
+      throw badRequest(errorMessage(error), 'oauth_profile_failed');
+    }
+
+    const { user } = resolveOAuthUser({
+      provider,
+      profile,
+      bindUserId: state.bind_user_id,
+      browserUserId: 0,
+    });
+    if (!user) throw badRequest('没找到对应的账号', 'oauth_no_user');
+    if (user.status === 'banned') throw forbidden('这个方块盒子账号已被封禁，无法登录', 'banned');
+
+    const session = createSession(user.id, { ip: ctx.ip, ua: 'BlockBox Launcher (WeChat QR)' });
+    logOAuth('launcher-session', { provider, userId: user.id });
+    return { ok: true, token: session.token, user: publicUser(user, { self: true }) };
   });
 
   // 启动器轮询授权结果（device_code 本身就是密钥，不需要登录态）。

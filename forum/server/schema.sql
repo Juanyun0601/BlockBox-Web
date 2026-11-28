@@ -1288,6 +1288,8 @@ CREATE TABLE IF NOT EXISTS qr_login_tickets (
   ua            TEXT NOT NULL DEFAULT '',
   scan_ip       TEXT NOT NULL DEFAULT '',
   scan_ua       TEXT NOT NULL DEFAULT '',
+  -- 这张码是从哪种客户端扫开的：'' 默认 / wechat（微信里扫了通用码，电脑端要换微信专用码）
+  scan_channel  TEXT NOT NULL DEFAULT '',
   created_at    INTEGER NOT NULL,
   expires_at    INTEGER NOT NULL,
   scanned_at    INTEGER NOT NULL DEFAULT 0,

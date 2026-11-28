@@ -160,31 +160,22 @@
     }
 
     /**
-     * 微信内置浏览器：直接静默授权一次，省掉「用微信登录」那一步。
-     * 已经在微信里授权过就不会再跳（90 秒内只试一次），失败时下面还有手动按钮兜底。
+     * 这张码是给「方块盒子手机端」用的通用码。微信扫到它只能算扫错了：
+     * 通知电脑端换成微信专用码，手机上直接告诉用户去扫新的那张。
      */
-    function autoSilentAuth() {
+    var wrongChannelMarked = false;
+    function markWrongChannel() {
       if (!inWeChat) return false;
-      var last = 0;
-      try {
-        last = Number(sessionStorage.getItem('bbf-wx-silent') || 0) || 0;
-      } catch (e) {
-        return false;
-      }
-      if (last && Date.now() - last < 90000) return false;
-      try {
-        sessionStorage.setItem('bbf-wx-silent', String(Date.now()));
-      } catch (e) {
-        return false;
-      }
-      setText('正在用微信授权登录…', '授权完成后会回到这里，让你确认这台电脑。');
+      if (wrongChannelMarked) return true;
+      wrongChannelMarked = true;
+      api('/api/auth/qr/wechat', { ticket: ticket }).catch(function () {});
+      setText('请扫描电脑上新的微信专用二维码',
+              '这张是给方块盒子手机端用的通用码；电脑上已经换成微信专用码，用微信重新扫一次就好。');
       clearActions();
-      var next = location.pathname + location.search;
-      location.replace('/oauth/start/wechat?detail=offiaccount&next=' + encodeURIComponent(next));
       return true;
     }
 
-    function renderLogin() {
+        function renderLogin() {
       cardEl.classList.remove('qr-invalid');
       if (inWeChat) {
         setText('在微信里登录一次，就能确认这台电脑',
@@ -247,8 +238,8 @@
     // 先看这个浏览器有没有登录态：登录了就直接确认，没登录就先引导登录。
     // /api/me 匿名访问也是 200，只是 user 为 null，所以按 user 判断而不是按状态码。
     api('/api/me').then(function (result) {
+      if (markWrongChannel()) return null;
       if (!result.ok || !result.data.user) {
-        if (autoSilentAuth()) return null;
         renderLogin();
         return null;
       }
@@ -256,7 +247,7 @@
       return verifyTicket();
     }).catch(function () {
       // 接口都连不上时仍然把登录入口给出来，总比停在「正在识别」强
-      if (autoSilentAuth()) return;
+      if (markWrongChannel()) return;
       renderLogin();
     });
   })();
