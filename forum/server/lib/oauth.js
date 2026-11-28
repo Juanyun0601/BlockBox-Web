@@ -156,6 +156,71 @@ function buildQauthAuthorizeUrl(meta, state, detailType = '') {
   return url.toString();
 }
 
+/**
+ * 微信扫码方式的自动挑选。
+ *
+ * QuickAuth 的三种调用方式不是随时都能用：小程序模式要应用主体已经认证，
+ * 没认证时它直接回一段 JSON 报错（personal entity not verified），用户点
+ * 「微信登录 / 绑定」只会看到一行乱码，二维码根本不出来。
+ * 所以跳转前先按同样的参数探一下：能拿到带二维码的页面就用这种方式，
+ * 拿不到就按 小程序 → 公众号 → 开放平台 → 不指定 的顺序往下试一试。
+ * 探到的结果缓存 10 分钟，正常访问时最多多花一次探测的时间。
+ */
+const QAUTH_DETAIL_FALLBACK = ['miniprogram', 'offiaccount', 'oplatform', ''];
+const QAUTH_DETAIL_CACHE_TTL = 10 * 60 * 1000;
+const qauthDetailCache = new Map();
+
+export async function pickQauthDetailType(meta, preferred = '') {
+  // preferred 是这次页面明确要求的方式（比如在微信里打开扫码页时指定 offiaccount），
+  // 没要求就用 .env / 默认配置里的那个
+  const explicit = String(preferred || '').trim();
+  const cacheKey = `${qauthCredentials(meta).appKey}|${meta.authType || meta.id}`;
+  const cached = qauthDetailCache.get(cacheKey);
+  // 缓存命中的前提是这次没指定别的，或指定的正是上次能用的那个
+  if (cached && Date.now() - cached.at < QAUTH_DETAIL_CACHE_TTL && (!explicit || explicit === cached.detailType)) {
+    return cached.detailType;
+  }
+  const first = explicit || String(meta.detailType || '').trim();
+  const order = [first, ...QAUTH_DETAIL_FALLBACK].filter(
+    (item, index, list) => list.indexOf(item) === index,
+  );
+  for (const detailType of order) {
+    if (await qauthDetailUsable(meta, detailType)) {
+      qauthDetailCache.set(cacheKey, { detailType, at: Date.now() });
+      // 只在第一次发现要换方式时提示一次，方便在服务器日志里看出配置没生效的原因
+      if (!cached && detailType !== first) {
+        console.warn(`[论坛] 微信扫码方式 ${first || '(默认)'} 出不来二维码，自动改用 ${detailType || '(QuickAuth 默认)'}`);
+      }
+      return detailType;
+    }
+  }
+  // 全都探不通（断网之类）就按原样跳：出问题也在 QuickAuth 那边，不挡正常配置
+  return first;
+}
+
+/** 探一次：QuickAuth 能不能为这个方式和这个 AppKey 出二维码页面 */
+async function qauthDetailUsable(meta, detailType) {
+  let url;
+  try {
+    url = buildQauthAuthorizeUrl(meta, `probe${crypto.randomBytes(8).toString('hex')}`, detailType);
+  } catch {
+    return false;
+  }
+  try {
+    const res = await fetch(url, {
+      headers: { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return false;
+    // 能用时回的是带二维码的 HTML；不能用时回 text/plain 的 JSON 错误
+    if (!/text\/html/i.test(String(res.headers.get('content-type') || ''))) return false;
+    const body = await res.text();
+    return /qrcode|<img|扫码/i.test(body);
+  } catch {
+    return false;
+  }
+}
+
 /** PKCE：code_verifier 随机串 + 它的 sha256（base64url）作为 code_challenge */
 export function createPkcePair() {
   const verifier = crypto.randomBytes(32).toString('base64url');

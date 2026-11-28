@@ -3,7 +3,7 @@ import { db, now } from '../db.js';
 import { badRequest, forbidden } from '../lib/http.js';
 import { enforce } from '../lib/rate-limit.js';
 import { bool, text } from '../lib/validate.js';
-import { createSession, destroySession, publicUser, requireUser } from '../lib/auth.js';
+import { createSession, destroySession, publicUser, requireUser, sessionCookie } from '../lib/auth.js';
 import { requestOrigin } from '../lib/oauth.js';
 
 /**
@@ -209,5 +209,34 @@ export default function register(router) {
     }
 
     return { ok: true, status: 'confirmed' };
+  });
+
+  // 网页端把确认过的票据换成自己的登录态：扫码确认时服务端已经建好会话，
+  // 这里只负责把它种进 Cookie（手机端启动器直接拿走 token，不用这一步）。
+  router.post('/api/auth/qr/adopt', async (ctx) => {
+    enforce(`qr-adopt:${ctx.ip}`, 30, 10 * 60 * 1000, '操作太频繁');
+
+    const body = await ctx.json();
+    const ticket = readTicket(body.ticket);
+    const row = liveTicket(ticket);
+    if (!row || row.status !== 'confirmed' || !row.session_token) {
+      throw badRequest(POLL_EXPIRED, 'qr_expired');
+    }
+
+    const user = userRow(row.user_id);
+    // 确认之后才被封禁 / 注销的账号：令牌不交出去
+    if (!user || user.status === 'banned') {
+      throw badRequest('这个账号现在不能登录', 'banned');
+    }
+
+    const session = db.prepare('SELECT expires_at FROM sessions WHERE token = ?').get(row.session_token);
+    if (!session || Number(session.expires_at) <= now()) {
+      throw badRequest(POLL_EXPIRED, 'qr_expired');
+    }
+
+    // 一次性：换走之后把令牌从票据上抹掉，同一张二维码不能再登第二次
+    db.prepare(`UPDATE qr_login_tickets SET session_token = '' WHERE ticket = ?`).run(ticket);
+    sessionCookie(ctx.res, row.session_token, session.expires_at);
+    return { ok: true, user: publicUser(user, { self: true }) };
   });
 }

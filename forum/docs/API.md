@@ -206,7 +206,10 @@
 | `detail` | 仅 `wechat` 有效：临时指定微信调用方式（`miniprogram` / `offiaccount` / `oplatform`）。微信内打开登录页或电脑端扫码页时会自动带 `offiaccount` 走静默授权，其他值忽略，留空用配置默认值 |
 
 会 302 到 GitHub / LittleSkin 的授权页；`wechat` / `qq` 则 302 到 QuickAuth 的授权页
-（微信默认 `detailType=miniprogram`，走小程序扫码）。
+（微信默认 `detailType=miniprogram`，走小程序扫码）。小程序方式要求 QuickAuth 应用主体
+已认证，没认证时 QuickAuth 只会回一段 JSON 报错、页面出不来二维码，所以跳转前会先探一下
+这个方式能不能出码，不能就按 `miniprogram → offiaccount → oplatform → 不指定` 的顺序
+自动换一个能出码的（结果缓存 10 分钟）。
 
 ### GET /oauth/callback/:provider · 服务商回调
 

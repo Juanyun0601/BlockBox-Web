@@ -215,6 +215,38 @@ export function migrate() {
   const addedPasswordSet = ensureColumn('users', 'password_set', 'INTEGER NOT NULL DEFAULT 1');
   if (addedPasswordSet) console.log('[论坛] 数据库已升级：users 增加 password_set（是否设置过密码）');
 
+  // 第三方绑定新增拾木空间 / 微信 / QQ：老库 oauth_links.provider 的 CHECK 只认
+  // github / littleskin，绑定会报 CHECK constraint failed，需要重建这张表。
+  const linkSql =
+    db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'oauth_links'").get()?.sql || '';
+  if (linkSql && !linkSql.includes("'shimu'")) {
+    db.exec('PRAGMA foreign_keys = OFF');
+    transaction(() => {
+      db.exec(
+        `CREATE TABLE oauth_links_new (
+          id            INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          provider      TEXT    NOT NULL CHECK (provider IN ('github', 'littleskin', 'shimu', 'wechat', 'qq')),
+          provider_uid  TEXT    NOT NULL,
+          display_name  TEXT    NOT NULL DEFAULT '',
+          avatar        TEXT    NOT NULL DEFAULT '',
+          created_at    INTEGER NOT NULL,
+          last_login_at INTEGER NOT NULL DEFAULT 0,
+          UNIQUE (provider, provider_uid)
+        )`,
+      );
+      db.exec(
+        `INSERT INTO oauth_links_new (id, user_id, provider, provider_uid, display_name, avatar, created_at, last_login_at)
+         SELECT id, user_id, provider, provider_uid, display_name, avatar, created_at, last_login_at FROM oauth_links`,
+      );
+      db.exec('DROP TABLE oauth_links');
+      db.exec('ALTER TABLE oauth_links_new RENAME TO oauth_links');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_oauth_links_user ON oauth_links(user_id)');
+    });
+    db.exec('PRAGMA foreign_keys = ON');
+    console.log('[论坛] 数据库已升级：第三方绑定支持拾木空间 / 微信 / QQ');
+  }
+
   // 开发者平台：trusted 标记（官方站点应用，授权页对已登录用户自动同意）；老库补列。
   // 老库的 dev_apps 由 schema.sql 先建出来，这里只补列，控制台接口不允许开发者改这个值。
   const addedDevTrusted = ensureColumn('dev_apps', 'trusted', 'INTEGER NOT NULL DEFAULT 0');

@@ -182,6 +182,8 @@ export const config = {
       }),
       // QuickAuth 微信扫码：默认走小程序模式（免费），要换公众号 / 开放平台就设
       // WECHAT_OAUTH_DETAIL_TYPE=offiaccount|oplatform（这两项需要 QuickAuth 订阅会员）。
+      // 小程序模式要应用主体已认证，没认证时 QuickAuth 只回一段 JSON 报错、出不来二维码，
+      // 这种情况服务端会自动往下试别的调用方式（见 lib/oauth.js 的 pickQauthDetailType）。
       // 回调地址在 QuickAuth 应用后台登记：<对外地址>/oauth/callback/wechat
       wechat: oauthProvider('wechat', {
         name: '微信',

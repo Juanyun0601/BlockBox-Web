@@ -1,0 +1,201 @@
+/* ============================================================
+   方块盒子论坛 —— 登录 / 注册 / 找回密码页的版式
+   ------------------------------------------------------------
+   登录页是左右两栏：左边扫码登录（只在电脑上看得到），右边是
+   登录 / 注册的切换卡；底栏一排第三方快捷登录。手机上二维码
+   那一栏整体收掉，只留表单，微信 / QQ 两个按钮这时候才出现。
+   本文件只放这几页的版式，论坛通用样式仍在 forum.css 里。
+   ============================================================ */
+
+/* ---------------- 两栏外壳 ---------------- */
+
+.auth-shell {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+  max-width: 880px;
+  margin: 26px auto 0;
+}
+
+/* 找回密码这类单栏页面用同一个宽度，不摆二维码 */
+.auth-shell-solo { grid-template-columns: minmax(0, 1fr); max-width: 470px; }
+
+.auth-card { padding: 26px 26px 22px; }
+.auth-card h1 { font-size: 21px; font-weight: 800; }
+.auth-card > p { font-size: 13.5px; color: var(--ink-3); margin-top: 4px; margin-bottom: 18px; }
+
+/* ---------------- 左栏：扫码登录 ---------------- */
+
+.auth-qr {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 26px 20px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(76, 175, 80, 0.18), transparent 62%),
+    var(--card);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  text-align: center;
+}
+
+/* 手机端不显示二维码：屏幕窄的时候整栏收掉，表单独占 */
+@media (max-width: 900px) {
+  .auth-shell { grid-template-columns: minmax(0, 1fr); max-width: 470px; }
+  .auth-qr { display: none; }
+}
+
+/* 二维码这一组在面板里居中，底部那句提示留在最下面 */
+.auth-qr-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+}
+
+.auth-qr-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+.auth-qr-head svg { width: 17px; height: 17px; color: var(--brand); }
+
+.auth-qr-frame {
+  position: relative;
+  padding: 10px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 22px rgba(23, 37, 26, 0.1);
+}
+/* 二维码永远白底黑码，不跟着深色模式反色，否则手机扫不出来 */
+.auth-qr-frame canvas { display: block; width: 168px; height: 168px; }
+
+/* 已扫码 / 已过期时盖在二维码上的那层：整块盖住，省得二维码花着看不清字 */
+.auth-qr-mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  text-align: center;
+}
+.auth-qr-mask-title { font-size: 15px; font-weight: 800; line-height: 1.4; }
+.auth-qr-mask-note { font-size: 12.5px; font-weight: 500; line-height: 1.7; color: var(--ink-3); }
+.auth-qr-mask.is-expired .auth-qr-mask-title { color: var(--danger); }
+
+.auth-qr-note { font-size: 12.5px; line-height: 1.7; color: var(--ink-3); max-width: 220px; }
+.auth-qr-note b { color: var(--brand); font-weight: 700; }
+
+.auth-qr-refresh { height: 32px; padding: 0 14px; font-size: 13px; }
+
+/* 面板底部那句提示：上面的二维码组会把它顶到底部 */
+.auth-qr-foot {
+  padding-top: 16px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink-3);
+}
+
+/* ---------------- 登录 / 注册切换卡 ---------------- */
+
+.auth-tabs { display: flex; gap: 6px; margin-bottom: 18px; background: var(--bg-tint); padding: 4px; border-radius: 12px; }
+.auth-tabs button {
+  flex: 1; border: 0; background: transparent; padding: 8px; border-radius: 9px;
+  font-size: 14px; font-weight: 700; color: var(--ink-3); cursor: pointer;
+}
+.auth-tabs button.active { background: var(--card); color: var(--brand); box-shadow: var(--shadow-sm); }
+
+/* 密码那一行右边的「忘记密码？」：纯文字按钮，点了换页 */
+.field-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.field-head label { margin-bottom: 0; }
+.auth-link {
+  border: 0; background: none; padding: 0; cursor: pointer;
+  font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--brand);
+}
+.auth-link:hover { text-decoration: underline; }
+
+/* ---------------- 底栏：第三方快捷登录 ---------------- */
+
+.auth-quick { margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--line); }
+.auth-quick-title {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 12px; font-size: 12px; color: var(--ink-3);
+}
+.auth-quick-title::before, .auth-quick-title::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+.auth-quick-row { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
+
+.quick-btn {
+  display: inline-flex; flex-direction: column; align-items: center; gap: 6px;
+  min-width: 66px; padding: 8px 8px 6px; border-radius: 12px;
+  border: 1px solid transparent; background: none; cursor: pointer;
+  color: var(--ink-3); font-size: 11.5px; font-weight: 600; text-decoration: none;
+  transition: background 0.16s, color 0.16s, border-color 0.16s, transform 0.16s;
+}
+.quick-btn:hover { background: var(--brand-soft); border-color: var(--brand-line); color: var(--brand); }
+.quick-btn:active { transform: translateY(1px); }
+.quick-btn:focus-visible { outline: 2px solid var(--brand-line); outline-offset: 2px; }
+
+.quick-ico {
+  width: 40px; height: 40px; border-radius: 13px;
+  display: grid; place-items: center;
+  color: #fff; background: #24292f;
+  box-shadow: 0 4px 12px rgba(23, 37, 26, 0.16);
+}
+.quick-ico svg { width: 22px; height: 22px; }
+.quick-ico text { font-family: var(--font); }
+
+.quick-btn.quick-littleskin .quick-ico { background: linear-gradient(135deg, #39c5bb, #1f8f87); }
+.quick-btn.quick-github .quick-ico { background: #24292f; }
+.quick-btn.quick-shimu .quick-ico { background: linear-gradient(135deg, #d1a34a, #a16207); }
+.quick-btn.quick-wechat .quick-ico { background: linear-gradient(135deg, #22c55e, #15803d); }
+.quick-btn.quick-qq .quick-ico { background: linear-gradient(135deg, #38bdf8, #0284c7); }
+
+/* 微信 / QQ 只在移动端出现：电脑上它们要走扫码，留到手机浏览器里用 */
+.auth-quick-row .is-mobile-only { display: none; }
+@media (max-width: 720px) {
+  .auth-quick-row .is-mobile-only { display: inline-flex; }
+  /* 手机上一排摆齐五个，图标小一点，名字太长的省略 */
+  .auth-quick-row { gap: 2px; }
+  .quick-btn { flex: 1 1 0; min-width: 0; padding: 8px 2px 6px; font-size: 11px; }
+  .quick-btn > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quick-ico { width: 36px; height: 36px; border-radius: 12px; }
+  .quick-ico svg { width: 20px; height: 20px; }
+}
+
+.auth-note { text-align: center; font-size: 12.5px; color: var(--ink-3); margin-top: 16px; }
+
+/* 找回密码页上的小提示条 */
+.auth-tip {
+  display: flex; gap: 8px; padding: 10px 12px; margin-bottom: 16px;
+  border-radius: 10px; background: var(--brand-soft); border: 1px solid var(--brand-line);
+  font-size: 12.5px; line-height: 1.7; color: var(--ink-2);
+}
+.auth-tip b { color: var(--brand); }
+
+/* 窄屏再收一点内边距，手机上不至于两边贴死 */
+@media (max-width: 560px) {
+  .auth-shell { margin-top: 12px; }
+  .auth-card { padding: 22px 18px 18px; }
+  .auth-card h1 { font-size: 19px; }
+  .quick-btn { min-width: 60px; }
+}

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>找回密码 · 方块盒子论坛</title>
+<meta name="description" content="用注册邮箱收验证码，重设方块盒子论坛账号的密码">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/img/icon.ico">
+<script src="/assets/i18n.js?v=20261126b"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261128a">
+<link rel="stylesheet" href="/assets/auth.css?v=20261128b">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbf-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="forgot">
+<div id="siteNav"></div>
+
+<main class="page">
+  <div class="wrap">
+    <div class="auth-shell auth-shell-solo">
+      <div class="card auth-card">
+        <h1>找回密码</h1>
+        <p>忘了密码也不要紧：用注册时填的邮箱收验证码，重设之后直接登录。</p>
+
+        <div class="auth-tip">
+          <span>验证码 10 分钟内有效；没收到就翻翻垃圾邮件箱，有时候会被当成广告拦下来。</span>
+        </div>
+
+        <div id="authError"></div>
+        <div id="authNotice"></div>
+
+        <form id="authForm" autocomplete="on">
+          <div class="field">
+            <label for="email">注册邮箱 <span class="req">*</span></label>
+            <input class="input" id="email" name="email" type="email" autocomplete="email" maxlength="120" placeholder="注册账号时填的那个邮箱">
+          </div>
+          <div class="field">
+            <label for="code">邮箱验证码 <span class="req">*</span></label>
+            <div class="code-row">
+              <input class="input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位数字">
+              <button class="btn btn-ghost" type="button" id="sendCodeBtn">发送验证码</button>
+            </div>
+            <div class="input-hint" id="codeHint">点「发送验证码」，我们会把 6 位数字发到这个邮箱。</div>
+          </div>
+          <div class="field">
+            <label for="password">新密码</label>
+            <input class="input" id="password" name="password" type="password" autocomplete="new-password" placeholder="至少 6 位">
+          </div>
+          <div class="field">
+            <label for="confirm">确认新密码</label>
+            <input class="input" id="confirm" name="confirm" type="password" autocomplete="new-password" placeholder="再输一次">
+          </div>
+          <button class="btn btn-primary btn-block" type="submit" id="submitBtn">重设密码并登录</button>
+        </form>
+
+        <div class="auth-note">想起来了？<a class="auth-link" href="/login.html" id="backLogin">回去登录</a></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="footer" id="siteFooter"></footer>
+<script src="/assets/core.js?v=20261125b"></script>
+<script src="/assets/page-forgot.js?v=20261128b"></script>
+</body>
+</html>

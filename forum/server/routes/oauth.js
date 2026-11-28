@@ -16,6 +16,7 @@ import {
   fetchProfile,
   isProviderEnabled,
   listOAuthLinks,
+  pickQauthDetailType,
   providerMeta,
   providerStatus,
   requestOrigin,
@@ -139,7 +140,11 @@ export default function register(router) {
       // 微信调用方式允许按场景覆盖：扫码页在微信里打开时用 offiaccount 走静默授权，
       // 其他地方照旧用 .env 里的默认值；只认 QuickAuth 支持的三种，别的值忽略
       const detailParam = String(ctx.url.searchParams.get('detail') || '').trim();
-      const detailType = QAUTH_DETAIL_TYPES.includes(detailParam) ? detailParam : '';
+      let detailType = QAUTH_DETAIL_TYPES.includes(detailParam) ? detailParam : '';
+      // 小程序主体没认证时 QuickAuth 只回一段 JSON、二维码出不来，交给下面的探测换个能用的方式
+      if (meta.kind === 'qauth' && (meta.authType || meta.id) === 'wechat') {
+        detailType = await pickQauthDetailType(meta, detailType);
+      }
       const state = createOAuthState({
         provider,
         redirectUri,

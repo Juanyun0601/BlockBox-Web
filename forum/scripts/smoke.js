@@ -425,6 +425,51 @@ async function main() {
   const dup = await registerPlayer('测试管理员', 'test123456', { email: 'dup@smoke.test' });
   check('重复用户名被拒绝', dup.status === 400 && dup.json?.code === 'username_taken', dup.text);
 
+  // ---------- 电脑端扫码登录 ----------
+  // 电脑生成票据 → 手机上（当前账号）扫码确认 → 电脑拿票据换自己的登录态
+  const qrCreated = await request('POST', '/api/auth/qr/create', { device: '冒烟测试电脑' });
+  check(
+    '扫码登录能生成票据',
+    qrCreated.status === 200
+      && !!qrCreated.json?.ticket
+      && String(qrCreated.json?.scan_url).includes('/qrlogin.html?t='),
+    qrCreated.text,
+  );
+  const qrTicket = qrCreated.json?.ticket || '';
+
+  const qrPending = await request('POST', '/api/auth/qr/status', { ticket: qrTicket });
+  check('没人扫码时状态是 pending', qrPending.json?.status === 'pending', qrPending.text);
+
+  const qrScan = await request('POST', '/api/auth/qr/scan', { ticket: qrTicket });
+  check('手机端扫码成功', qrScan.status === 200 && qrScan.json?.ok === true, qrScan.text);
+
+  const qrScanned = await request('POST', '/api/auth/qr/status', { ticket: qrTicket });
+  check(
+    '电脑端能看到「已扫码」和账号名',
+    qrScanned.json?.status === 'scanned' && !!qrScanned.json?.user_name,
+    qrScanned.text,
+  );
+
+  const qrConfirm = await request('POST', '/api/auth/qr/confirm', { ticket: qrTicket, approve: true });
+  check('手机端确认登录', qrConfirm.status === 200 && qrConfirm.json?.status === 'confirmed', qrConfirm.text);
+
+  const qrAdopted = await request('POST', '/api/auth/qr/adopt', { ticket: qrTicket });
+  check(
+    '电脑端用票据换到登录态并下发 Cookie',
+    qrAdopted.status === 200 && qrAdopted.json?.user?.id === adminId && /bbf_sid=/.test(String(qrAdopted.headers.get('set-cookie'))),
+    qrAdopted.text,
+  );
+
+  const qrMe = await request('GET', '/api/me');
+  check('扫码登录后 /api/me 就是那个账号', qrMe.json?.user?.id === adminId, qrMe.text);
+
+  const qrAdoptedAgain = await request('POST', '/api/auth/qr/adopt', { ticket: qrTicket });
+  check(
+    '同一张二维码不能换第二次登录态',
+    qrAdoptedAgain.status === 400 && qrAdoptedAgain.json?.code === 'qr_expired',
+    qrAdoptedAgain.text,
+  );
+
   const thread = await request('POST', '/api/threads', {
     board: 'general',
     title: '冒烟测试主题：方块盒子论坛',

@@ -80,12 +80,12 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 
--- 第三方账号绑定（GitHub / LittleSkin OAuth 2.0）-------------------------
+-- 第三方账号绑定（GitHub / LittleSkin / 拾木空间 OAuth 2.0，微信 / QQ 走 QuickAuth）
 -- 一位方块盒子用户可以绑定多个第三方账号；同一个第三方账号只能绑定一个用户。
 CREATE TABLE IF NOT EXISTS oauth_links (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  provider      TEXT    NOT NULL CHECK (provider IN ('github', 'littleskin')),
+  provider      TEXT    NOT NULL CHECK (provider IN ('github', 'littleskin', 'shimu', 'wechat', 'qq')),
   provider_uid  TEXT    NOT NULL,
   display_name  TEXT    NOT NULL DEFAULT '',
   avatar        TEXT    NOT NULL DEFAULT '',

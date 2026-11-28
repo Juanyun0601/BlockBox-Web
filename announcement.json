@@ -3,19 +3,19 @@
   "updated": "2026-11-28",
   "announcements": [
     {
-      "id": "a1",
+      "id": "a3",
       "text": "社区创作激励季 11.22–12.06：发帖/问答得 100 方块，发资源/教程/导航得 500，浏览 +5、下载 +20，点这里看活动详情。",
       "link": "https://forum.mcblockbox.top/activity.html",
       "date": "2026-11-21"
     },
     {
-      "id": "a2",
+      "id": "a1",
       "text": "首页新增公告栏：以后软件的最新消息、维护通知都会在这里第一时间发布，点击可以查看详情。",
       "link": "https://mcblockbox.top/",
       "date": "2026-10-25"
     },
     {
-      "id": "a3",
+      "id": "a2",
       "text": "目前暂不支持使用下载带forge，neoforge实例的实例，基岩版，正版登录，下载整合包等功能",
       "link": "https://mcblockbox.top/",
       "date": "2026-10-25"

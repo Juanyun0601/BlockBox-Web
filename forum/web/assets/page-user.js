@@ -450,7 +450,7 @@ BB.boot(async () => {
 
       <section class="card composer hidden" id="linkedPanel" style="margin-top: 16px">
         <h3>第三方账号</h3>
-        <p class="muted" style="margin-bottom: 12px">绑定后可以直接用 GitHub / LittleSkin / 拾木空间一键登录方块盒子，不用记密码。</p>
+        <p class="muted" style="margin-bottom: 12px">绑定后可以直接用 GitHub / LittleSkin / 拾木空间 / 微信 / QQ 一键登录方块盒子，不用记密码；微信 / QQ 会打开扫码授权页，扫的就是方块盒子的授权二维码。</p>
         <div id="linkedError"></div>
         <div id="linkedList" class="linked-list"><span class="muted">正在读取…</span></div>
       </section>`;
