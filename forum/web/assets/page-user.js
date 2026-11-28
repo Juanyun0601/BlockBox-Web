@@ -16,12 +16,24 @@ BB.boot(async () => {
   const user = data.user;
   document.title = `${user.display_name || user.username} · 方块盒子论坛`;
 
+  // 绑定失败（比如这个微信已经绑了别的账号）带回来的原因：直接在页面上说清楚
+  const bindError = BB.param('oauth_error');
+  if (isSelf && bindError) {
+    BB.toast(bindError, 'error');
+    const url = new URL(location.href);
+    url.searchParams.delete('oauth_error');
+    url.searchParams.delete('oauth_bind');
+    history.replaceState(null, '', url.toString());
+  }
+
   // 第三方登录 / 绑定完成后回到这里，给一句明确的结果提示
   if (isSelf) {
     const created = BB.param('oauth_created');
     const linked = BB.param('oauth_linked');
     const signedIn = BB.param('oauth_login');
-    const providerName = (id) => ({ github: 'GitHub', littleskin: 'LittleSkin', shimu: '拾木空间' })[id] || '第三方账号';
+    const providerName = (id) =>
+      ({ github: 'GitHub', littleskin: 'LittleSkin', shimu: '拾木空间', wechat: '微信', qq: 'QQ' })[id] ||
+      '第三方账号';
     if (created) BB.toast(`已通过 ${providerName(created)} 创建并登录方块盒子账号`, 'ok');
     else if (linked) BB.toast(`已绑定 ${providerName(linked)}`, 'ok');
     else if (signedIn) BB.toast(`已通过 ${providerName(signedIn)} 登录`, 'ok');
@@ -550,7 +562,7 @@ BB.boot(async () => {
         }
         const linked = new Map((data.links || []).map((item) => [item.provider, item]));
         const next = encodeURIComponent(location.pathname + location.search);
-        const badges = { github: 'GH', littleskin: 'LS', shimu: 'SM' };
+        const badges = { github: 'GH', littleskin: 'LS', shimu: 'SM', wechat: '微', qq: 'QQ' };
         host.innerHTML = providers
           .map((provider) => {
             const link = linked.get(provider.id);

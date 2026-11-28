@@ -284,7 +284,7 @@ export function consumeOAuthState(state, provider) {
 
 // ────────────────────────────────────────────────────────── 启动器设备码
 
-export function createDevice(provider, base = '') {
+export function createDevice(provider, base = '', bindUserId = 0) {
   const meta = providerMeta(provider);
   const timestamp = now();
   let userCode = makeUserCode();
@@ -298,9 +298,9 @@ export function createDevice(provider, base = '') {
   const expiresAt = timestamp + config.oauth.deviceTtl;
   db.prepare(
     `INSERT INTO oauth_devices
-       (device_code, user_code, provider, status, created_at, expires_at)
-     VALUES (?, ?, ?, 'pending', ?, ?)`,
-  ).run(deviceCode, userCode, meta.id, timestamp, expiresAt);
+       (device_code, user_code, provider, status, bind_user_id, created_at, expires_at)
+     VALUES (?, ?, ?, 'pending', ?, ?, ?)`,
+  ).run(deviceCode, userCode, meta.id, Number(bindUserId) || 0, timestamp, expiresAt);
 
   const root = String(base || config.oauth.publicBase || '').replace(/\/+$/, '');
   const verificationUrl = root
@@ -768,7 +768,8 @@ export function resolveOAuthUser({ provider, profile, bindUserId = 0, browserUse
     if (bindUserId && Number(bindUserId) !== Number(existingUser.id)) {
       throw new HttpError(
         409,
-        `这个${providerLabel(provider)}账号已经绑定了另一个方块盒子账号`,
+        `这个${providerLabel(provider)}账号已经绑定了另一个方块盒子账号：如果那是你的旧账号，`
+          + `先登录旧账号解除绑定再回来绑；也可以直接用${providerLabel(provider)}登录那个账号`,
         'oauth_already_linked',
       );
     }

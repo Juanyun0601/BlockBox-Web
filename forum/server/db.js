@@ -247,6 +247,10 @@ export function migrate() {
     console.log('[论坛] 数据库已升级：第三方绑定支持拾木空间 / 微信 / QQ');
   }
 
+  // 启动器发起的第三方「绑定」流程：设备码记录要绑到哪个账号（0 = 普通登录）；老库补列。
+  const addedDeviceBind = ensureColumn('oauth_devices', 'bind_user_id', 'INTEGER NOT NULL DEFAULT 0');
+  if (addedDeviceBind) console.log('[论坛] 数据库已升级：oauth_devices 增加 bind_user_id（绑定流程）');
+
   // 开发者平台：trusted 标记（官方站点应用，授权页对已登录用户自动同意）；老库补列。
   // 老库的 dev_apps 由 schema.sql 先建出来，这里只补列，控制台接口不允许开发者改这个值。
   const addedDevTrusted = ensureColumn('dev_apps', 'trusted', 'INTEGER NOT NULL DEFAULT 0');

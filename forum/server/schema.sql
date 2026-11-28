@@ -119,6 +119,8 @@ CREATE TABLE IF NOT EXISTS oauth_devices (
   user_id      INTEGER NOT NULL DEFAULT 0,
   session_token TEXT   NOT NULL DEFAULT '',
   message      TEXT    NOT NULL DEFAULT '',
+  -- 启动器发起的「绑定」流程：发起时已登录，授权完成后把第三方账号绑到这个用户
+  bind_user_id INTEGER NOT NULL DEFAULT 0,
   created_at   INTEGER NOT NULL,
   expires_at   INTEGER NOT NULL
 );

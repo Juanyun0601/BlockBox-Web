@@ -67,8 +67,9 @@
     var params = new URLSearchParams(location.search);
     var status = params.get('status') || 'ok';
     var provider = params.get('provider') || '';
+    var bind = params.get('bind') === '1';
     var message = params.get('message') || '';
-    var names = { github: 'GitHub', littleskin: 'LittleSkin' };
+    var names = { github: 'GitHub', littleskin: 'LittleSkin', shimu: '拾木空间', wechat: '微信', qq: 'QQ' };
     var title = document.getElementById('title');
     var text = document.getElementById('message');
     var mark = document.getElementById('mark');
@@ -76,17 +77,23 @@
     if (status === 'error') {
       document.getElementById('card').classList.add('error');
       mark.textContent = '!';
-      title.textContent = '登录没有完成';
-      text.textContent = message || '授权被取消或已经过期，请回到启动器重新发起登录。';
+      title.textContent = bind ? '绑定没有完成' : '登录没有完成';
+      text.textContent = message || '授权被取消或已经过期，请回到启动器重试。';
       document.querySelector('.hint').textContent = '请回到方块盒子启动器重试。';
       return;
     }
 
-    title.textContent = '登录成功';
+    title.textContent = bind ? '绑定成功' : '登录成功';
     mark.textContent = '✓';
-    text.textContent = provider && names[provider]
-      ? '已通过 ' + names[provider] + ' 完成授权，请回到方块盒子启动器，那边会自动登录。'
-      : '授权已完成，请回到方块盒子启动器，那边会自动完成登录。';
+    if (bind) {
+      text.textContent = provider && names[provider]
+        ? '已把 ' + names[provider] + ' 账号绑到你的方块盒子账号，请回到启动器查看。'
+        : '绑定已完成，请回到方块盒子启动器查看。';
+    } else {
+      text.textContent = provider && names[provider]
+        ? '已通过 ' + names[provider] + ' 完成授权，请回到方块盒子启动器，那边会自动登录。'
+        : '授权已完成，请回到方块盒子启动器，那边会自动完成登录。';
+    }
   })();
 </script>
 </body>

@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { db, now } from '../db.js';
 import { badRequest, notFound, unauthorized } from '../lib/http.js';
 import { enforce } from '../lib/rate-limit.js';
@@ -29,15 +32,55 @@ import { createSession, destroySession, publicUser, requireUser, sessionCookie }
 /** QuickAuth 微信支持的三种调用方式（扫码页在微信里打开时会用 offiaccount 静默授权） */
 const QAUTH_DETAIL_TYPES = ['miniprogram', 'offiaccount', 'oplatform'];
 
+/**
+ * 第三方授权链路的流水账。
+ *
+ * 扫码登录 / 绑定出问题时，用户那边的页面往往只说「没成功」，看不出是
+ * 没拿到授权码、回调的 state 对不上，还是「这个第三方账号已经绑了别人」。
+ * 这里把关键节点写进 logs/oauth.log（只记结论，不记 code / token 本身），
+ * 出问题直接 grep [oauth] 就能定位。
+ */
+function logOAuth(event, detail = {}) {
+  const parts = [`[oauth] ${event}`];
+  for (const [key, value] of Object.entries(detail)) {
+    if (value === undefined || value === null || value === '') continue;
+    parts.push(`${key}=${value}`);
+  }
+  const line = `${new Date().toISOString()} ${parts.join(' ')}
+`;
+  try {
+    const dir = path.join(process.cwd(), 'logs');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, 'oauth.log'), line);
+  } catch {
+    /* 日志写不进去不影响登录 */
+  }
+  process.stdout.write(line);
+}
+
 /** 302 跳转（OAuth 的起点和回调都要直接改地址，不能回 JSON） */
 function redirect(res, location) {
   res.writeHead(302, { location, 'cache-control': 'no-store' });
   res.end();
 }
 
-/** 把用户送回登录页并带上可读的错误说明 */
-function redirectLoginError(res, message, next = '/') {
-  const query = new URLSearchParams({ oauth_error: String(message || '登录失败'), next: safeNext(next) });
+/**
+ * 把用户送回登录页并带上可读的错误说明。
+ *
+ * 绑定失败不能送回登录页：那边发现「已经登录」会立刻再跳走，用户等于什么都
+ * 没看到（这也是「点了绑定没反应」的老毛病）。绑定流程直接回原来的页面，
+ * 由页面把原因显示出来。
+ */
+function redirectLoginError(res, message, next = '/', { bind = false } = {}) {
+  const text = String(message || '登录失败');
+  if (bind) {
+    const target = new URL(safeNext(next), 'http://blockbox.local');
+    target.searchParams.set('oauth_error', text);
+    target.searchParams.set('oauth_bind', '1');
+    redirect(res, `${target.pathname}${target.search}${target.hash}`);
+    return;
+  }
+  const query = new URLSearchParams({ oauth_error: text, next: safeNext(next) });
   redirect(res, `/login.html?${query.toString()}`);
 }
 
@@ -47,8 +90,9 @@ function redirectDeviceError(res, message) {
   redirect(res, `/oauth/done.html?${query.toString()}`);
 }
 
-function redirectDeviceSuccess(res, provider) {
+function redirectDeviceSuccess(res, provider, bind = false) {
   const query = new URLSearchParams({ status: 'ok', provider });
+  if (bind) query.set('bind', '1');
   redirect(res, `/oauth/done.html?${query.toString()}`);
 }
 
@@ -64,13 +108,17 @@ export default function register(router) {
     enabled: enabledProviders().map((item) => item.id),
   }));
 
-  // 启动器发起第三方登录：申请一对设备码，浏览器授权后启动器凭 device_code 取会话
+  // 启动器发起第三方登录 / 绑定：申请一对设备码，浏览器授权后启动器凭 device_code 取结果。
+  // 带 bind=1 时是「绑定」流程：请求必须带上启动器自己的登录态，授权完成后
+  // 把第三方账号绑到当前账号（而不是登录 / 建新号），浏览器不用再登录论坛。
   router.post('/api/auth/oauth/device', async (ctx) => {
     enforce(`oauth-device:${ctx.ip}`, 20, 10 * 60 * 1000, '发起登录太频繁');
     const body = await ctx.json();
     const provider = String(body.provider || '').trim().toLowerCase();
     if (!isProviderEnabled(provider)) throw badRequest('这个登录方式暂时不可用', 'oauth_disabled');
-    return createDevice(provider, requestOrigin(ctx.req));
+    const bind = body.bind === true || body.bind === 1;
+    if (bind && !ctx.user) throw unauthorized('登录状态已失效，请重新登录后再试');
+    return createDevice(provider, requestOrigin(ctx.req), bind && ctx.user ? ctx.user.id : 0);
   });
 
   // 启动器轮询授权结果（device_code 本身就是密钥，不需要登录态）。
@@ -119,6 +167,8 @@ export default function register(router) {
     const next = safeNext(ctx.url.searchParams.get('next') || '/');
     const deviceUserCode = String(ctx.url.searchParams.get('device') || '');
     let device = null;
+    // 绑定意图：URL 上带了 bind=1，或者这张设备码本身就是启动器发起的绑定
+    let bindIntent = ctx.url.searchParams.get('bind') === '1';
 
     try {
       if (!isProviderEnabled(provider)) {
@@ -129,8 +179,19 @@ export default function register(router) {
         if (!device) throw badRequest('启动器登录请求已过期，请回到启动器重新发起', 'oauth_device_expired');
       }
 
-      const bind = ctx.url.searchParams.get('bind') === '1';
-      if (bind && !ctx.user) throw unauthorized('请先登录方块盒子账号再绑定第三方账号');
+      // 绑定目标按优先级取：启动器设备码上记录的账号（绑定流程）> 浏览器当前登录的账号。
+      // 启动器发起的绑定不用浏览器再登录一次论坛：要绑到谁，发起时就已经定下来了。
+      const deviceBindUserId = device ? Number(device.bind_user_id) || 0 : 0;
+      const bind = bindIntent || deviceBindUserId > 0;
+      bindIntent = bind;
+      if (bind && !ctx.user && !deviceBindUserId)
+        throw unauthorized('请先登录方块盒子账号再绑定第三方账号');
+      logOAuth('start', {
+        provider,
+        mode: bind ? 'bind' : 'login',
+        device: device ? 'yes' : 'no',
+        bindUserId: deviceBindUserId || (ctx.user ? ctx.user.id : 0),
+      });
 
       const redirectUri = callbackUrl(ctx.req, provider);
       // 公共客户端（拾木空间）没有密钥，按 PKCE 生成一对校验串：verifier 存进 state，
@@ -150,14 +211,19 @@ export default function register(router) {
         redirectUri,
         nextPath: next,
         deviceCode: device ? device.device_code : '',
-        bindUserId: bind && ctx.user ? ctx.user.id : 0,
+        bindUserId: bind ? (deviceBindUserId || (ctx.user ? ctx.user.id : 0)) : 0,
         pkceVerifier: pkce.verifier,
       });
       redirect(ctx.res, buildAuthorizeUrl(provider, state, redirectUri, pkce.challenge, detailType));
     } catch (error) {
+      logOAuth('start-failed', {
+        provider,
+        mode: bindIntent ? 'bind' : 'login',
+        error: errorMessage(error),
+      });
       if (device) failDevice(device.device_code, errorMessage(error));
       if (device) redirectDeviceError(ctx.res, errorMessage(error));
-      else redirectLoginError(ctx.res, errorMessage(error), next);
+      else redirectLoginError(ctx.res, errorMessage(error), next, { bind: bindIntent });
     }
   });
 
@@ -195,6 +261,11 @@ export default function register(router) {
         );
         profile = await fetchProfile(provider, accessToken);
       }
+      logOAuth('callback', {
+        provider,
+        device: state.device_code ? 'yes' : 'no',
+        mode: Number(state.bind_user_id) > 0 ? 'bind' : 'login',
+      });
       const { user, created, linked } = resolveOAuthUser({
         provider,
         profile,
@@ -213,7 +284,7 @@ export default function register(router) {
           )
           .run(user.id, launcherSession.token, state.device_code, now());
         if (Number(saved.changes) > 0) {
-          redirectDeviceSuccess(ctx.res, provider);
+          redirectDeviceSuccess(ctx.res, provider, Number(state.bind_user_id) > 0);
           return;
         }
         // 设备码已经过期 / 已失效：刚发的启动器会话用不上了，删掉别留垃圾
@@ -235,12 +306,19 @@ export default function register(router) {
       redirect(ctx.res, absoluteNext ? target.toString() : `${target.pathname}${target.search}${target.hash}`);
     } catch (error) {
       const message = errorMessage(error);
+      logOAuth('callback-failed', {
+        provider,
+        mode: state && Number(state.bind_user_id) > 0 ? 'bind' : 'login',
+        error: message,
+      });
       if (state && state.device_code) {
         failDevice(state.device_code, message);
         redirectDeviceError(ctx.res, message);
         return;
       }
-      redirectLoginError(ctx.res, message, next);
+      redirectLoginError(ctx.res, message, next, {
+        bind: !!state && Number(state.bind_user_id) > 0,
+      });
     }
   });
 }

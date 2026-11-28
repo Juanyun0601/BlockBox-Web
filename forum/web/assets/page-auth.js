@@ -79,6 +79,17 @@ BB.boot(async () => {
 
   let mode = BB.param('tab') === 'register' ? 'register' : 'login';
 
+  // 绑定 / 授权失败带回来的原因：先说出来再决定去向，否则「已登录」那条分支会把它一起跳掉
+  const oauthErrorParam = BB.param('oauth_error');
+  if (oauthErrorParam) {
+    BB.showError(document.getElementById('authError'), oauthErrorParam);
+    BB.toast(oauthErrorParam, 'error');
+    const url = new URL(location.href);
+    url.searchParams.delete('oauth_error');
+    url.searchParams.delete('oauth_bind');
+    history.replaceState(null, '', url.toString());
+  }
+
   if (BB.state.me) {
     document.getElementById('authNotice').innerHTML = `<div class="notice">你已经以「${BB.esc(
       BB.state.me.display_name || BB.state.me.username,
@@ -462,15 +473,6 @@ BB.boot(async () => {
     };
     if (desktopQuery.addEventListener) desktopQuery.addEventListener('change', onWideChange);
     else desktopQuery.addListener(onWideChange);
-  }
-
-  // 从授权页回来时可能带着错误（用户拒绝、链接过期等），直接显示在表单上方
-  const oauthError = BB.param('oauth_error');
-  if (oauthError) {
-    BB.showError(errorHost, oauthError);
-    const url = new URL(location.href);
-    url.searchParams.delete('oauth_error');
-    history.replaceState(null, '', url.toString());
   }
 
   form.addEventListener('submit', async (event) => {
