@@ -26,12 +26,12 @@ export const ACTIVITY_TIMEZONE = 'Asia/Shanghai';
 
 /**
  * 活动起止时间（秒）。
- * 页面写的是「11 月 22 日 — 12 月 6 日」，按论坛时区 Asia/Shanghai 的 0 点切换：
+ * 页面写的是「11 月 22 日 — 12 月 21 日」，按论坛时区 Asia/Shanghai 的 0 点切换：
  *   2026-11-22 00:00:00 +08:00  → 2026-11-21T16:00:00Z
- *   2026-12-07 00:00:00 +08:00  → 2026-12-06T16:00:00Z（结束时刻不含）
+ *   2026-12-22 00:00:00 +08:00  → 2026-12-21T16:00:00Z（结束时刻不含）
  */
 export const ACTIVITY_START = Math.floor(Date.UTC(2026, 10, 21, 16, 0, 0) / 1000);
-export const ACTIVITY_END = Math.floor(Date.UTC(2026, 11, 6, 16, 0, 0) / 1000);
+export const ACTIVITY_END = Math.floor(Date.UTC(2026, 11, 21, 16, 0, 0) / 1000);
 
 /** 发布奖励：帖子 / 问答 100，资源 / 教程 / 导航 500 */
 export const PUBLISH_REWARDS = {
@@ -388,7 +388,7 @@ export function ensureActivityAnnouncement() {
     `INSERT INTO announcements (text, link, enabled, created_by, created_at)
      VALUES (?, ?, 1, '社区活动', ?)`,
   ).run(
-    '社区创作激励季 11.22–12.06：发帖/问答得 100 方块，发资源/教程/导航得 500，浏览 +5、下载 +20，点这里看活动详情。',
+    '社区创作激励季 11.22–12.21：发帖/问答得 100 方块，发资源/教程/导航得 500，浏览 +5、下载 +20，点这里看活动详情。',
     link,
     now(),
   );

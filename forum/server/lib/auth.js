@@ -119,13 +119,25 @@ export function requireHeadAdmin(user) {
   return user;
 }
 
+/**
+ * 入站答题宽限期：2027 年 4 月 30 日 23:59（北京时间）前，
+ * 没通过答题的账号也能发帖、回复和留言（临时放宽，到期自动恢复原要求）。
+ *   2027-05-01 00:00:00 +08:00 → 2027-04-30T16:00:00Z（结束时刻不含）
+ */
+export const QUIZ_GRACE_END = Math.floor(Date.UTC(2027, 3, 30, 16, 0, 0) / 1000);
+
+/** 现在是否还在答题宽限期内 */
+export function quizGraceActive(at = now()) {
+  return Number(at) < QUIZ_GRACE_END;
+}
+
 /** 发帖 / 回复前检查账号状态 */
 export function assertCanPost(user, kind = 'thread') {
   requireUser(user);
   const mute = muteError(user, kind);
   if (mute) throw mute;
-  // 入站答题和账号绑定：没通过的账号不能发帖、不能回复
-  if (!user.quiz_passed_at) {
+  // 入站答题和账号绑定：没通过的账号不能发帖、不能回复（答题宽限期内临时放开）
+  if (!user.quiz_passed_at && !quizGraceActive()) {
     throw new HttpError(403, '发帖或回复前，需要先通过入站答题', 'quiz_required');
   }
   return user;
@@ -213,6 +225,8 @@ export function publicUser(row, { self = false } = {}) {
     quiz_passed: !!row.quiz_passed_at,
     quiz_passed_at: row.quiz_passed_at || 0,
     quiz_best_score: row.quiz_best_score ?? -1,
+    // 入站答题宽限期：没通过答题时告诉前端「现在不答题也能发」（只对本人有意义）
+    quiz_grace: !!self && !row.quiz_passed_at && quizGraceActive(),
     created_at: row.created_at,
     last_seen_at: row.last_seen_at || 0,
     // 会员身份（支持者永久 / 体验、标准按到期时间）：勋章墙、个人主页和购买页都看这个

@@ -698,6 +698,8 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/me/cover \
 `403 {"error": "发帖或回复前，需要先通过入站答题", "code": "quiz_required"}`。
 答题结果绑定账号（`users.quiz_passed_at / quiz_best_score`），`/api/me` 的 `user` 里带
 `quiz_passed / quiz_passed_at / quiz_best_score`。
+答题宽限期内（2027 年 4 月 30 日 23:59，北京时间前）例外：没通过答题也能发帖和回复，
+`/api/me` 的 `user` 里会带 `quiz_grace: true`，宽限期一过自动恢复原要求。
 
 ### GET /api/quiz/bank · 题库（需登录）
 
@@ -1134,7 +1136,7 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/upload \
 
 ## 社区活动（创作激励）
 
-活动期间（当前活动：`community-2026-11`，11 月 22 日 — 12 月 6 日），
+活动期间（当前活动：`community-2026-11`，11 月 22 日 — 12 月 21 日），
 发布内容和内容被浏览 / 下载会自动给作者加「方块」：
 
 | 动作 | 奖励 | 说明 |

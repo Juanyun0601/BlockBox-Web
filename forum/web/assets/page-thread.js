@@ -11,6 +11,12 @@ BB.boot(async () => {
   let replyTarget = null;
   const postCache = new Map();
 
+  // 答题宽限期提示：宽限期内（2027 年 4 月 30 日 23:59 前）没答题也能评论 / 回复
+  const quizGraceNotice = () =>
+    me && !me.quiz_passed && BB.quizGraceActive()
+      ? '<div class="notice">2027 年 4 月 30 日 23:59（北京时间）前，不用答题也能发帖和留言；答题通过后长期有效。</div>'
+      : '';
+
   // 插件帖 / 投影帖是资源详情页：没有楼层、没有楼中楼，只有一个平铺的评论区。
   // 判断口径与启动器一致：帖子上挂了插件或投影，或者本来就在「插件分享 / 投影分享」板块。
   const RESOURCE_BOARDS = new Set(['plugin-share', 'schematic-share']);
@@ -574,7 +580,8 @@ BB.boot(async () => {
       return;
     }
 
-    if (!me.quiz_passed) {
+    // 入站答题和账号绑定：没通过的账号先去答题（答题宽限期内可以先评论）
+    if (!me.quiz_passed && !BB.quizGraceActive()) {
       host.innerHTML = `<section class="card composer">
         <h3>先通过入站答题，再来评论</h3>
         <p class="muted small" style="margin-bottom: 12px">答题结果记在你的账号上：随机抽 50 题、80 分通过，答错会立刻给出答案和解析。</p>
@@ -600,6 +607,7 @@ BB.boot(async () => {
         <span class="composer-hint">支持 Markdown · 可直接粘贴图片</span>
       </div>
       <div id="commentComposerError"></div>
+      ${quizGraceNotice()}
       <textarea class="textarea" id="commentBox" placeholder="看过之后想说点什么…支持 Markdown：**加粗**、\`代码\`，也能直接粘贴或拖入图片" style="min-height:110px"></textarea>
       <div class="composer-foot">
         <span class="muted small">以 ${BB.esc(me.display_name || me.username)} 的身份评论 · 草稿自动保存 · Ctrl + Enter 发送</span>
@@ -1296,8 +1304,8 @@ BB.boot(async () => {
       return;
     }
 
-    // 入站答题和账号绑定：没通过的账号先去答题，通过后回来就能回复
-    if (!me.quiz_passed) {
+    // 入站答题和账号绑定：没通过的账号先去答题，通过后回来就能回复（答题宽限期内可以先回复）
+    if (!me.quiz_passed && !BB.quizGraceActive()) {
       host.innerHTML = `<section class="card composer">
         <h3>先通过入站答题，再来回复</h3>
         <p class="muted small" style="margin-bottom: 12px">答题结果记在你的账号上：随机抽 50 题、80 分通过，答错会立刻给出答案和解析。</p>
@@ -1324,6 +1332,7 @@ BB.boot(async () => {
       </div>
       <div id="composerTarget">${replyTargetHtml()}</div>
       <div id="composerError"></div>
+      ${quizGraceNotice()}
       <textarea class="textarea" id="replyBox" placeholder="${
         questionMode
           ? '写下你的答案…支持 Markdown：**加粗**、`代码`、> 引用；输入 @ 可以选人，也能直接粘贴或拖入图片'
@@ -1499,8 +1508,8 @@ BB.boot(async () => {
       button.addEventListener('click', async () => {
         try {
           if (action === 'reply') {
-            // 未通过入站答题时回复框不存在，引导去答题
-            if (me && !me.quiz_passed) {
+            // 未通过入站答题时回复框不存在，引导去答题（答题宽限期内回复框是有的）
+            if (me && !me.quiz_passed && !BB.quizGraceActive()) {
               location.href = `/quiz.html?next=${encodeURIComponent(`/thread.html?id=${threadId}`)}`;
               return;
             }

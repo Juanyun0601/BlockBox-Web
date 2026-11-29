@@ -473,6 +473,15 @@
   // 真管理员：次级管理员做不了的事（比如给人设管理权限）要挡住
   BB.isHeadAdmin = () => !!BB.state.me && BB.state.me.role === 'admin';
 
+  // 入站答题宽限期：2027 年 4 月 30 日 23:59（北京时间）前，没答题也能发帖、留言。
+  // 服务器把是否在宽限期内写进 me.quiz_grace，旧缓存里没有这个字段时按本机时间兜底
+  BB.quizGraceActive = () => {
+    const me = BB.state.me;
+    if (!me) return false;
+    if (typeof me.quiz_grace === 'boolean') return me.quiz_grace;
+    return Date.now() < Date.UTC(2027, 3, 30, 16, 0, 0);
+  };
+
   BB.loginLink = (next) =>
     `/login.html?next=${encodeURIComponent(next || location.pathname + location.search)}`;
 

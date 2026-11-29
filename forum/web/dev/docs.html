@@ -1012,7 +1012,7 @@ Content-Type: application/json
         <ul>
           <li>发帖沿用论坛规则：违禁词、禁言、入站答题、每用户每小时 6 帖的发布频控都会生效。</li>
           <li>导航板块的帖子会自动写入导航信息；如果 <code>url</code> 的域名已有审核通过的专属卡片，论坛会自动套用卡片样式。</li>
-          <li>可能遇到的错误：<code>quiz_required</code>（授权账号没过入站答题）、<code>muted</code>（被禁言）、<code>banned_word</code>（命中违禁词）、<code>rate_limited</code>、<code>bad_request</code>（字段校验不通过）。</li>
+          <li>可能遇到的错误：<code>quiz_required</code>（授权账号没过入站答题；2027 年 4 月 30 日 23:59 前的答题宽限期内不会出现）、<code>muted</code>（被禁言）、<code>banned_word</code>（命中违禁词）、<code>rate_limited</code>、<code>bad_request</code>（字段校验不通过）。</li>
         </ul>
       </section>
 
@@ -1245,7 +1245,7 @@ Authorization: Bearer bbxa_...</code></pre>
               <tr><td><code>forbidden</code></td><td>403</td><td>无权访问该资源</td></tr>
               <tr><td><code>app_suspended</code></td><td>403</td><td>应用已被下架</td></tr>
               <tr><td><code>capability_required</code></td><td>403</td><td>缺少对应能力（响应附 <code>capability</code> 字段）</td></tr>
-              <tr><td><code>quiz_required</code></td><td>403</td><td>授权账号还没通过入站答题，不能发帖</td></tr>
+              <tr><td><code>quiz_required</code></td><td>403</td><td>授权账号还没通过入站答题，不能发帖（2027 年 4 月 30 日 23:59 前的答题宽限期内除外，<code>/api/me</code> 的 <code>user.quiz_grace</code> 为 <code>true</code>）</td></tr>
               <tr><td><code>invalid_client</code></td><td>400</td><td><code>client_id</code> / <code>client_secret</code> 不对</td></tr>
               <tr><td><code>invalid_redirect_uri</code></td><td>400</td><td>回调地址不在白名单</td></tr>
               <tr><td><code>invalid_grant</code></td><td>400</td><td>授权码 / 刷新令牌无效或过期</td></tr>
@@ -1582,7 +1582,7 @@ catch {
         <details class="faq">
           <summary>为什么一直返回 403？</summary>
           <div class="faq-body">
-            <p>先看响应里的 <code>code</code>：<code>login_required</code> 是还没登录论坛；<code>capability_required</code> 是应用没有通过对应能力，响应里会带 <code>capability</code> 字段；<code>app_suspended</code> 是应用被下架，需要管理员恢复；<code>quiz_required</code> 是授权账号还没通过入站答题，不能发帖。控制台接口用会话 Cookie，v1 接口用 Bearer 令牌，别拿错凭证。</p>
+            <p>先看响应里的 <code>code</code>：<code>login_required</code> 是还没登录论坛；<code>capability_required</code> 是应用没有通过对应能力，响应里会带 <code>capability</code> 字段；<code>app_suspended</code> 是应用被下架，需要管理员恢复；<code>quiz_required</code> 是授权账号还没通过入站答题，不能发帖（2027 年 4 月 30 日 23:59 前的答题宽限期内不会出现）。控制台接口用会话 Cookie，v1 接口用 Bearer 令牌，别拿错凭证。</p>
           </div>
         </details>
 

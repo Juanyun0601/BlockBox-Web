@@ -63,12 +63,16 @@ BB.boot(async () => {
   const renderIntro = () => {
     const passed = !!me.quiz_passed;
     const best = Number(me.quiz_best_score ?? -1);
+    // 答题宽限期内（2027-04-30 23:59 前）不答题也能发帖和留言，介绍语跟着调整
+    const graceActive = BB.quizGraceActive();
     host.innerHTML = `<div class="card composer quiz-card">
       <h3>入站答题</h3>
-      <p class="muted small">发帖和回复前需要先通过入站答题。成绩记在账号上，换设备、用启动器登录都有效。</p>
+      <p class="muted small">${passed || !graceActive ? '发帖和回复前需要先通过入站答题。成绩记在账号上，换设备、用启动器登录都有效。' : '答题成绩记在账号上，换设备、用启动器登录都有效；宽限期里不答题也能发帖和留言。'}</p>
       ${passed
         ? `<div class="notice">你已经通过答题${best >= 0 ? `（最高 ${best} 分）` : ''}，发帖和回复都是解锁状态。想再刷一遍也可以。</div>`
-        : ''}
+        : graceActive
+          ? '<div class="notice">2027 年 4 月 30 日 23:59（北京时间）前，不用答题也能发帖和留言；答题通过后长期有效。</div>'
+          : ''}
       <ul class="quiz-rules">
         <li>${TF('从题库随机抽 {0} 题，每题 {1} 分', Number(rules.question_count) || 50, perQuestion)}</li>
         <li>${T('选错会立刻显示正确答案和解析，边答边学')}</li>

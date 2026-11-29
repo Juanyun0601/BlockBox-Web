@@ -13,8 +13,8 @@ BB.boot(async () => {
     return;
   }
 
-  // 入站答题和账号绑定：没通过的账号先去答题，通过后自动解锁发帖
-  if (!BB.state.me.quiz_passed) {
+  // 入站答题和账号绑定：没通过的账号先去答题，通过后自动解锁发帖（答题宽限期内可以先发）
+  if (!BB.state.me.quiz_passed && !BB.quizGraceActive()) {
     host.innerHTML = `<div class="card composer">
       <h3>先通过入站答题，再来发帖</h3>
       <p class="muted small" style="margin-bottom: 14px">答题结果记在你的账号上：随机抽 50 题、80 分通过，答错会立刻给出答案和解析。</p>
@@ -23,6 +23,14 @@ BB.boot(async () => {
       </div>
     </div>`;
     return;
+  }
+
+  // 答题宽限期提示：没答题也能发，卡片上说明一下规则
+  if (!BB.state.me.quiz_passed && BB.quizGraceActive()) {
+    errorHost.insertAdjacentHTML(
+      'beforebegin',
+      '<div class="notice">2027 年 4 月 30 日 23:59（北京时间）前，不用答题也能发帖和留言；答题通过后长期有效。</div>',
+    );
   }
 
   const TUTORIAL_BOARD = 'tutorial-share';
