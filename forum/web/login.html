@@ -41,13 +41,8 @@
             </svg>
             <span>扫码登录</span>
           </div>
-          <div class="auth-qr-switch" id="qrSwitch" hidden>
-            <button type="button" data-mode="app" class="active">通用码</button>
-            <button type="button" data-mode="wechat">微信扫码</button>
-          </div>
           <div class="auth-qr-frame">
             <canvas id="qrCanvas" width="168" height="168" role="img" aria-label="登录二维码"></canvas>
-            <img id="qrWechatImg" alt="微信登录二维码" hidden>
             <div class="auth-qr-mask" id="qrMask" role="status" aria-live="polite" hidden>
               <span class="auth-qr-mask-title" id="qrMaskText"></span>
               <span class="auth-qr-mask-note" id="qrMaskNote"></span>

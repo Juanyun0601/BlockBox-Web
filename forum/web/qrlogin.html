@@ -160,19 +160,54 @@
     }
 
     /**
-     * 这张码是给「方块盒子手机端」用的通用码。微信扫到它只能算扫错了：
-     * 通知电脑端换成微信专用码，手机上直接告诉用户去扫新的那张。
+     * 微信里扫到「通用码」时的正路：让服务端生成一张微信专用码，把码里编的地址取出来，
+     * 手机上直接跳到那个地址去授权（微信里点一下「允许」就行）。
+     *
+     * 授权完微信会带着登录态回到本页（next 就是当前地址），接着走原来的「确认登录这台电脑」，
+     * 不需要用户再去扫电脑上新换的那张码。跳不过去时下面还有手动按钮兜底。
      */
-    var wrongChannelMarked = false;
-    function markWrongChannel() {
+    function startWechatLoginForDesktop() {
       if (!inWeChat) return false;
-      if (wrongChannelMarked) return true;
-      wrongChannelMarked = true;
+      var tried = 0;
+      try {
+        tried = Number(sessionStorage.getItem('bbf-wx-code') || 0) || 0;
+      } catch (e) {
+        return false;   // 隐私模式拿不到 sessionStorage，就不自动跳
+      }
+      if (tried && Date.now() - tried < 120000) return false;   // 两分钟内只自动试一次
+
+      try {
+        sessionStorage.setItem('bbf-wx-code', String(Date.now()));
+      } catch (e) {
+        return false;
+      }
+
+      // 顺便通知电脑端换成微信专用码（跳不过去时用户还能扫那张）
       api('/api/auth/qr/wechat', { ticket: ticket }).catch(function () {});
+      setText('正在用微信登录…', '授权完成后会回到这里，让你确认这台电脑。');
+      clearActions();
+
+      var next = location.pathname + location.search;
+      api('/api/auth/qr/wechat-code?next=' + encodeURIComponent(next))
+        .then(function (result) {
+          var url = result && result.ok && result.data ? result.data.scan_url : '';
+          if (!url) {
+            showWechatFallback();
+            return;
+          }
+          location.replace(url);
+        })
+        .catch(function () {
+          showWechatFallback();
+        });
+      return true;
+    }
+
+    /** 自动跳不过去（QuickAuth 打不开 / 公众号没配好）时，退回「让用户扫电脑上新那张码」 */
+    function showWechatFallback() {
       setText('请扫描电脑上新的微信专用二维码',
               '这张是给方块盒子手机端用的通用码；电脑上已经换成微信专用码，用微信重新扫一次就好。');
       clearActions();
-      return true;
     }
 
         function renderLogin() {
@@ -238,8 +273,14 @@
     // 先看这个浏览器有没有登录态：登录了就直接确认，没登录就先引导登录。
     // /api/me 匿名访问也是 200，只是 user 为 null，所以按 user 判断而不是按状态码。
     api('/api/me').then(function (result) {
-      if (markWrongChannel()) return null;
       if (!result.ok || !result.data.user) {
+        // 微信里扫到通用码：直接走微信授权，授权完再回来确认（已登录的话下面照常确认）
+        if (startWechatLoginForDesktop()) return null;
+        // 微信里「用微信登录」要跳公众号授权，那条路走不通；让用户去扫电脑上新换的微信码
+        if (inWeChat) {
+          showWechatFallback();
+          return null;
+        }
         renderLogin();
         return null;
       }
@@ -247,7 +288,11 @@
       return verifyTicket();
     }).catch(function () {
       // 接口都连不上时仍然把登录入口给出来，总比停在「正在识别」强
-      if (markWrongChannel()) return;
+      if (startWechatLoginForDesktop()) return;
+      if (inWeChat) {
+        showWechatFallback();
+        return;
+      }
       renderLogin();
     });
   })();

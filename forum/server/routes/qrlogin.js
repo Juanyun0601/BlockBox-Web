@@ -200,9 +200,17 @@ export default function register(router) {
       throw new HttpError(502, '微信扫码页暂时打不开，请稍后再试', 'wechat_unavailable');
     }
 
+    // 二维码里编的地址就是 QuickAuth 的「扫码后打开」页面：手机上直接跳过去，
+    // 就能在微信里点一下「允许」完成授权（页面里一般写死了，保险起见先看能不能抠出来）
+    const apiBase = String(
+      (config.oauth.qauth && config.oauth.qauth.apiBase) || 'https://api.qauth.cn',
+    ).replace(/\/+$/, '');
+    const inHtml = (html.match(/https?:\/\/[^"'\s]*\/oauth\/wechat\?qid=[0-9a-f]{32}/i) || [])[0] || '';
+
     return {
       qid,
       image: `data:${image[1]};base64,${image[2].replace(/\s+/g, '')}`,
+      scan_url: inHtml || `${apiBase}/oauth/wechat?qid=${qid}`,
       expires_in: 300,
     };
   });

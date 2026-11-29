@@ -317,6 +317,43 @@ export function createDevice(provider, base = '', bindUserId = 0) {
   };
 }
 
+/**
+ * 「网页登录」的设备码：用户在论坛网页上随便用哪种方式登录（账号密码 / 扫码 / 第三方），
+ * 登录完成后网页把这张码标成已授权，启动器凭 device_code 取会话。
+ * provider 固定写成 'web'，和第三方登录的设备码区分开。
+ */
+export function createWebDevice(base = '') {
+  const timestamp = now();
+  let userCode = makeUserCode();
+  for (let i = 0; i < 20; i += 1) {
+    const used = db.prepare('SELECT 1 FROM oauth_devices WHERE user_code = ?').get(userCode);
+    if (!used) break;
+    userCode = makeUserCode();
+  }
+
+  const deviceCode = randomToken(32);
+  const expiresAt = timestamp + config.oauth.deviceTtl;
+  db.prepare(
+    `INSERT INTO oauth_devices
+       (device_code, user_code, provider, status, created_at, expires_at)
+     VALUES (?, ?, 'web', 'pending', ?, ?)`,
+  ).run(deviceCode, userCode, timestamp, expiresAt);
+
+  const root = String(base || config.oauth.publicBase || '').replace(/\/+$/, '');
+  const verificationUrl = root
+    ? `${root}/login.html?device=${encodeURIComponent(userCode)}`
+    : `/login.html?device=${encodeURIComponent(userCode)}`;
+
+  return {
+    provider: 'web',
+    device_code: deviceCode,
+    user_code: userCode,
+    verification_url: verificationUrl,
+    expires_in: config.oauth.deviceTtl,
+    interval: config.oauth.deviceInterval,
+  };
+}
+
 export function deviceByUserCode(userCode, provider) {
   const code = String(userCode || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
   if (!code) return null;

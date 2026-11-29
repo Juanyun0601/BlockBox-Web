@@ -11,6 +11,7 @@ import {
   createDevice,
   createOAuthState,
   createPkcePair,
+  createWebDevice,
   deviceByUserCode,
   deviceStatus,
   enabledProviders,
@@ -119,6 +120,45 @@ export default function register(router) {
     const bind = body.bind === true || body.bind === 1;
     if (bind && !ctx.user) throw unauthorized('登录状态已失效，请重新登录后再试');
     return createDevice(provider, requestOrigin(ctx.req), bind && ctx.user ? ctx.user.id : 0);
+  });
+
+  // 启动器「网页登录」：开一个设备码，用户去论坛网页登录（账号密码 / 扫码 / 第三方都行），
+  // 网页登录成功后把这张码标成已授权，启动器凭 device_code 取会话。
+  router.post('/api/auth/web/device', async (ctx) => {
+    enforce(`web-device:${ctx.ip}`, 20, 10 * 60 * 1000, '发起登录太频繁');
+    return createWebDevice(requestOrigin(ctx.req));
+  });
+
+  // 网页那边登录成功后调这个（带浏览器自己的登录态）：把设备码标成已授权
+  router.post('/api/auth/web/device/authorize', async (ctx) => {
+    enforce(`web-device-auth:${ctx.ip}`, 30, 10 * 60 * 1000, '操作太频繁');
+    const user = requireUser(ctx.user);
+    const body = await ctx.json();
+    const userCode = String(body.user_code || '').trim().toUpperCase();
+    if (!userCode) throw badRequest('缺少登录码', 'missing_user_code');
+
+    const device = db
+      .prepare("SELECT * FROM oauth_devices WHERE user_code = ? AND provider = 'web'")
+      .get(userCode);
+    if (!device || Number(device.expires_at) <= now()) {
+      throw badRequest('登录请求已过期，请回到启动器重新发起', 'oauth_device_expired');
+    }
+    if (device.status !== 'pending') return { ok: true, status: device.status };
+
+    const session = createSession(user.id, { ip: ctx.ip, ua: 'BlockBox Launcher (Web)' });
+    const saved = db
+      .prepare(
+        `UPDATE oauth_devices
+            SET status = 'authorized', user_id = ?, session_token = ?, message = ''
+          WHERE device_code = ? AND status = 'pending' AND expires_at > ?`,
+      )
+      .run(user.id, session.token, device.device_code, now());
+    if (Number(saved.changes) === 0) {
+      destroySession(session.token);
+      throw badRequest('登录请求已失效，请回到启动器重新发起', 'oauth_device_expired');
+    }
+    logOAuth('web-device-authorized', { userId: user.id });
+    return { ok: true, status: 'authorized' };
   });
 
   // 启动器「微信专用码」：二维码被扫、微信那边授权完成后，客户端拿 code + state 来换会话。

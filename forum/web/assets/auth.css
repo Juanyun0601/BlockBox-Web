@@ -51,29 +51,6 @@
   .auth-qr { display: none; }
 }
 
-/* 通用码 / 微信码 切换：小一号的分段按钮，安静地待在二维码上面 */
-.auth-qr-switch {
-  display: inline-flex;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--bg-tint);
-}
-.auth-qr-switch button {
-  border: 0;
-  background: transparent;
-  padding: 4px 12px;
-  border-radius: 8px;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--ink-3);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-.auth-qr-switch button:hover { color: var(--brand); }
-.auth-qr-switch button.active { background: var(--card); color: var(--brand); box-shadow: var(--shadow-sm); }
-
 /* 二维码这一组在面板里居中，底部那句提示留在最下面 */
 .auth-qr-main {
   flex: 1;
