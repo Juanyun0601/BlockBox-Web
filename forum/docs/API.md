@@ -153,7 +153,7 @@
 
 - 方块盒子手机端：走 App 内的扫码核验与确认，页面只负责提示；
 - 微信 / QQ：页面先引导登录一次（走 `wechat` / `qq` 的第三方登录），登录后再替他确认这台电脑；
-  微信里打开时也走小程序方式，点一下进授权小程序即可，出不来码时自动退回公众号网页授权；
+  微信内置浏览器里按普通浏览器处理，点「微信登录」走公众号网页授权，当场就能完成；
 - 已经登录过的浏览器：进来就能直接点「确认登录」。
 
 登录后的确认仍走下面的 `/api/auth/qr/scan` + `/api/auth/qr/confirm`，服务端按当前 Cookie 里的账号处理。
@@ -205,14 +205,15 @@
 | `bind=1` | 已登录账号主动绑定第三方账号；未登录会先要求登录 |
 | `detail` | 仅 `wechat` 有效：临时指定微信调用方式（`miniprogram` / `offiaccount` / `oplatform`），其他值忽略，留空用配置默认值（默认小程序） |
 
-会 302 到 GitHub / LittleSkin 的授权页；`wechat` / `qq` 则 302 到 QuickAuth 的授权页
-（微信默认 `detailType=miniprogram`，走小程序扫码）。小程序方式要求 QuickAuth 应用主体
-已认证，没认证时 QuickAuth 只会回一段 JSON 报错、页面出不来二维码，所以跳转前会先探一下
-这个方式能不能出码，不能就按 `miniprogram → offiaccount → oplatform → 不指定` 的顺序
-自动换一个能出码的（结果缓存 10 分钟）。
+会 302 到 GitHub / LittleSkin 的授权页；`wechat` / `qq` 则 302 到 QuickAuth 的授权页。
+微信在**微信内置浏览器**里固定走公众号网页授权（当场授权，不碰小程序）；其他浏览器里默认
+`detailType=miniprogram`，走小程序扫码。小程序方式要求 QuickAuth 应用主体已认证，没认证时
+QuickAuth 只会回一段 JSON 报错、页面出不来二维码，所以跳转前会先探一下这个方式能不能出码，
+不能就按 `miniprogram → offiaccount → oplatform → 不指定` 的顺序自动换一个能出码的（缓存 10 分钟）。
 
 电脑端 / 启动器那张「微信专用码」（`GET /api/auth/qr/wechat-code`）用同一套规则取码：
-优先小程序码（扫完直接进授权小程序，微信内置浏览器里也一样），出不来码再自动退到公众号码。
+优先小程序码（扫完直接进授权小程序），出不来码再自动退到公众号码；请求来自微信内置浏览器时
+直接用公众号码。
 
 ### GET /oauth/callback/:provider · 服务商回调
 

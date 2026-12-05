@@ -197,19 +197,14 @@ export default function register(router) {
     });
 
     // 先用探测好的方式（默认小程序），拿不到码再按公众号 → 开放平台 → 不指定 挨个试。
-    // 微信内置浏览器里也一样优先小程序，但兜底只留公众号：开放平台要再扫一次码，
-    // 在手机微信里等于死路。
+    // 微信内置浏览器里当普通浏览器处理：只用公众号网页授权，不碰小程序。
     const meta = providerMeta(provider);
     const inWeChat = /MicroMessenger/i.test(ctx.userAgent || '');
-    const preferred = await pickQauthDetailType(
-      meta,
-      '',
-      inWeChat ? { candidates: WECHAT_IN_APP_DETAILS } : {},
-    );
-    const fallbackOrder = inWeChat ? WECHAT_IN_APP_DETAILS : ['offiaccount', 'oplatform', ''];
-    const candidates = [preferred, ...fallbackOrder].filter(
-      (item, index, list) => list.indexOf(item) === index,
-    );
+    const candidates = inWeChat
+      ? WECHAT_IN_APP_DETAILS.slice()
+      : [await pickQauthDetailType(meta, ''), 'offiaccount', 'oplatform', ''].filter(
+          (item, index, list) => list.indexOf(item) === index,
+        );
 
     let html = '';
     let detailType = '';
@@ -244,9 +239,10 @@ export default function register(router) {
     if (!qid || !image[2]) {
       throw new HttpError(502, '微信扫码页暂时打不开，请稍后再试', 'wechat_unavailable');
     }
-    // 小程序 / 公众号两种码在日志里分得清，出问题好查
-    if (detailType !== preferred) {
-      console.warn(`[论坛] 微信扫码方式 ${preferred || '(默认)'} 出不来码，已改用 ${detailType || '(QuickAuth 默认)'}`);
+    // 取码方式和预期不一致时留一行日志，出问题好查（比如小程序没认证被退回公众号）
+    const expected = candidates[0];
+    if (detailType !== expected) {
+      console.warn(`[论坛] 微信扫码方式 ${expected || '(默认)'} 出不来码，已改用 ${detailType || '(QuickAuth 默认)'}`);
     }
 
     // 二维码里编的地址就是 QuickAuth 的「扫码后打开」页面：手机上直接跳过去，

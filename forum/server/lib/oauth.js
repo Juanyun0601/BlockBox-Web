@@ -166,13 +166,12 @@ function buildQauthAuthorizeUrl(meta, state, detailType = '') {
  * 拿不到就按 小程序 → 公众号 → 开放平台 → 不指定 的顺序往下试一试。
  * 探到的结果缓存 10 分钟，正常访问时最多多花一次探测的时间。
  *
- * 在微信内置浏览器里要传 candidates: WECHAT_IN_APP_DETAILS：那里只能走小程序或
- * 公众号（公众号网页授权能在微信里当场完成），开放平台模式会要用户再扫一次码，
- * 在手机微信里等于死路。
+ * 在微信内置浏览器里当普通浏览器处理：只有公众号网页授权能在微信里当场完成，
+ * 小程序在微信里要把人再拽出去一趟，体验反而更差。所以那里固定用 candidates: WECHAT_IN_APP_DETAILS。
  */
 const QAUTH_DETAIL_FALLBACK = ['miniprogram', 'offiaccount', 'oplatform', ''];
-/** 微信内置浏览器里能用的顺序：小程序优先，出不来码退回公众号网页授权 */
-export const WECHAT_IN_APP_DETAILS = ['miniprogram', 'offiaccount'];
+/** 微信内置浏览器里只用公众号网页授权（不碰小程序） */
+export const WECHAT_IN_APP_DETAILS = ['offiaccount'];
 const QAUTH_DETAIL_CACHE_TTL = 10 * 60 * 1000;
 const qauthDetailCache = new Map();
 

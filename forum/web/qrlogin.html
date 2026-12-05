@@ -155,56 +155,12 @@
     }
 
     /**
-     * 先登录再确认：照常用 QuickAuth 的微信方式（优先小程序，微信里点一下就能进小程序授权），
-     * 那边出不来码时服务端会自动退回公众号网页授权。
+     * 先登录再确认：照普通浏览器的路子走 QuickAuth 的微信授权
+     * （微信里用公众号网页授权，当场就能完成；小程序只给别的设备扫码用）。
      */
     function loginHref(provider) {
       var next = location.pathname + location.search;
       return '/oauth/start/' + encodeURIComponent(provider) + '?next=' + encodeURIComponent(next);
-    }
-
-    /**
-     * 微信里扫到「通用码」时的正路：让服务端生成一张微信专用码，把码里编的地址取出来，
-     * 手机上直接跳到那个地址去授权（微信里点一下「允许」就行）。
-     *
-     * 授权完微信会带着登录态回到本页（next 就是当前地址），接着走原来的「确认登录这台电脑」，
-     * 不需要用户再去扫电脑上新换的那张码。跳不过去时下面还有手动按钮兜底。
-     */
-    function startWechatLoginForDesktop() {
-      if (!inWeChat) return false;
-      var tried = 0;
-      try {
-        tried = Number(sessionStorage.getItem('bbf-wx-code') || 0) || 0;
-      } catch (e) {
-        return false;   // 隐私模式拿不到 sessionStorage，就不自动跳
-      }
-      if (tried && Date.now() - tried < 120000) return false;   // 两分钟内只自动试一次
-
-      try {
-        sessionStorage.setItem('bbf-wx-code', String(Date.now()));
-      } catch (e) {
-        return false;
-      }
-
-      // 顺便告诉服务端「这张码是微信扫的」，电脑端轮询时能看出有人在走微信授权
-      api('/api/auth/qr/wechat', { ticket: ticket }).catch(function () {});
-      setText('正在用微信登录…', '授权完成后会回到这里，让你确认这台电脑。');
-      clearActions();
-
-      var next = location.pathname + location.search;
-      api('/api/auth/qr/wechat-code?next=' + encodeURIComponent(next))
-        .then(function (result) {
-          var url = result && result.ok && result.data ? result.data.scan_url : '';
-          if (!url) {
-            renderLogin();
-            return;
-          }
-          location.replace(url);
-        })
-        .catch(function () {
-          renderLogin();
-        });
-      return true;
     }
 
     function renderLogin() {
@@ -286,9 +242,7 @@
                + '还不行就用方块盒子手机端扫那张通用码。');
           return null;
         }
-        // 微信里扫到通用码：直接走微信授权，授权完再回来确认（已登录的话下面照常确认）
-        if (startWechatLoginForDesktop()) return null;
-        // 自动跳不过去就把手动入口摆出来（微信里点一下就是静默授权，不用再扫码）
+        // 没登录就把登录入口摆出来（微信里点一下就是公众号网页授权，当场完成）
         renderLogin();
         return null;
       }
@@ -296,7 +250,6 @@
       return verifyTicket();
     }).catch(function () {
       // 接口都连不上时仍然把登录入口给出来，总比停在「正在识别」强
-      if (startWechatLoginForDesktop()) return;
       renderLogin();
     });
   })();

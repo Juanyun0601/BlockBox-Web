@@ -276,19 +276,15 @@ export default function register(router) {
       const meta = providerMeta(provider);
       const pkce = meta.pkce ? createPkcePair() : { verifier: '', challenge: '' };
       // 微信调用方式允许按场景覆盖：URL 上带了 detail 就用它（比如页面明确要求公众号），
-      // 没带照旧用 .env / 默认值（小程序优先）；只认 QuickAuth 支持的三种，别的值忽略
+      // 没带照旧用 .env / 默认值（小程序优先）；只认 QuickAuth 支持的三种，别的值忽略。
+      // 微信内置浏览器里当普通浏览器处理：固定公众号网页授权，不折腾小程序。
       const detailParam = String(ctx.url.searchParams.get('detail') || '').trim();
       let detailType = QAUTH_DETAIL_TYPES.includes(detailParam) ? detailParam : '';
-      // 小程序主体没认证时 QuickAuth 只回一段 JSON、二维码出不来，交给下面的探测换个能用的方式。
-      // 微信内置浏览器里也一样优先小程序，但候选只留小程序 / 公众号——开放平台要再扫一次码，
-      // 在手机微信里走不通。
       if (meta.kind === 'qauth' && (meta.authType || meta.id) === 'wechat') {
         const inWeChat = /MicroMessenger/i.test(ctx.userAgent || '');
-        detailType = await pickQauthDetailType(
-          meta,
-          detailType,
-          inWeChat ? { candidates: WECHAT_IN_APP_DETAILS } : {},
-        );
+        detailType = inWeChat
+          ? WECHAT_IN_APP_DETAILS[0]
+          : await pickQauthDetailType(meta, detailType);
       }
       const state = createOAuthState({
         provider,

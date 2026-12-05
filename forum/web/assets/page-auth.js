@@ -109,56 +109,8 @@ BB.boot(async () => {
     history.replaceState(null, '', url.toString());
   }
 
-  // 微信内置浏览器：页面一打开就自动发起一次微信登录，用户不用点任何按钮；
-  // 走的是 QuickAuth 的小程序方式（微信里点一下就能进小程序授权），
-  // 那边出不来码时服务端会自动退回公众号网页授权，失败回来时下面还会给手动入口。
-  const inWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
-  const WX_SILENT_KEY = 'bbf-wx-silent';
-
-  function silentAuthAllowed() {
-    // 90 秒内只自动试一次：授权没成不能把用户困在来回跳转里
-    let last = 0;
-    try {
-      last = Number(sessionStorage.getItem(WX_SILENT_KEY) || 0) || 0;
-    } catch {
-      return false;   // 隐私模式拿不到 sessionStorage，就不自动跳
-    }
-    return !last || Date.now() - last > 90000;
-  }
-
-  function startSilentWeChatAuth(notice) {
-    try {
-      sessionStorage.setItem(WX_SILENT_KEY, String(Date.now()));
-    } catch {
-      return false;
-    }
-    const host = document.getElementById('authNotice');
-    if (host) host.innerHTML = `<div class="notice">${BB.esc(notice)}</div>`;
-    location.replace(`/oauth/start/wechat?next=${encodeURIComponent(next)}`);
-    return true;
-  }
-
-  // 微信里刚自动试过、回来还是没登录：说明这条路没走通，给一句能看懂的说明
-  if (inWeChat && mode === 'login' && !oauthErrorParam && !silentAuthAllowed()) {
-    const host = document.getElementById('authNotice');
-    if (host) {
-      host.innerHTML =
-        '<div class="notice">微信自动登录没完成（授权还没配好），可以用下面的其他方式登录。</div>';
-    }
-  }
-
-  if (inWeChat && mode === 'login' && !oauthErrorParam && silentAuthAllowed()) {
-    let wechatReady = false;
-    try {
-      const data = await BB.api('/api/auth/oauth/providers');
-      wechatReady = (data?.providers || []).some(
-        (item) => item.id === 'wechat' && item.enabled !== false,
-      );
-    } catch {
-      wechatReady = false;
-    }
-    if (wechatReady && startSilentWeChatAuth('正在用微信静默登录…')) return;
-  }
+  // 微信内置浏览器里也当普通浏览器用：不自动跳授权，页面正常显示登录 / 注册表单，
+  // 用户自己点底栏的「微信登录」才发起（服务端在微信里固定走公众号网页授权，不碰小程序）。
 
   if (BB.state.me) {
     document.getElementById('authNotice').innerHTML = `<div class="notice">你已经以「${BB.esc(
