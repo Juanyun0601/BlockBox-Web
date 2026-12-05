@@ -413,6 +413,15 @@ export default function register(router) {
         redirectDeviceError(ctx.res, message);
         return;
       }
+      // 扫码落地页（手机扫电脑上的码）失败时回这儿，别把人丢去登录页：
+      // 那边一看没登录就会再触发一次微信授权，用户等于什么都没看到。
+      const nextPath = String((state && state.next_path) || next || '');
+      if (nextPath.startsWith('/qrlogin.html')) {
+        const target = new URL(nextPath, 'http://blockbox.local');
+        target.searchParams.set('oauth_error', message);
+        redirect(ctx.res, `${target.pathname}${target.search}`);
+        return;
+      }
       redirectLoginError(ctx.res, message, next, {
         bind: !!state && Number(state.bind_user_id) > 0,
       });

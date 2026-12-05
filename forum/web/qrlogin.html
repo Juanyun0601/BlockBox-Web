@@ -89,6 +89,12 @@
     var inWeChat = /MicroMessenger/i.test(ua);
     var inQQ = /\bQQ\//i.test(ua) || /QQBrowser/i.test(ua);
     var scanned = false;
+    // 授权失败 / 刚授权回来：用来把「为什么没出确认按钮」说清楚，
+    // 不然用户只看到页面什么都没变。
+    var authError = params ? (params.get('oauth_error') || '') : '';
+    var cameBack =
+      !!params &&
+      !!(params.get('oauth_login') || params.get('oauth_created') || params.get('oauth_linked'));
 
     function setText(title, note) {
       titleEl.textContent = title;
@@ -261,12 +267,25 @@
       });
     }
 
+    // 授权那一步已经失败（回调把原因带回来了）：直接说明白，别再自动跳一次
+    if (authError) {
+      fail('微信授权没有完成', authError + '。可以点「回论坛首页」重新在电脑上刷新二维码再扫一次。');
+      return;
+    }
+
     // 先看这个浏览器有没有登录态：登录了就直接确认，没登录就先引导登录。
     // 这里走扫码专用的接口，不用 /api/me：那个接口在人机验证门禁里，微信里扫进来的
     // 浏览器没有验证令牌，会被 403 挡掉，页面就会一直以为没登录（确认按钮永远不出现）。
     // 该接口匿名访问也是 200，只是 user 为 null，所以按 user 判断而不是按状态码。
     api('/api/auth/qr/me').then(function (result) {
       if (!result.ok || !result.data.user) {
+        // 刚授权回来却没有登录态：说明 Cookie 没存住，这时再跳一次授权也没用，直接说原因
+        if (cameBack) {
+          fail('授权成功了，但登录状态没存下来',
+               '微信没有接受本站的登录 Cookie（清理过缓存或被限制）。回电脑上刷新二维码重扫一次；'
+               + '还不行就用方块盒子手机端扫那张通用码。');
+          return null;
+        }
         // 微信里扫到通用码：直接走微信授权，授权完再回来确认（已登录的话下面照常确认）
         if (startWechatLoginForDesktop()) return null;
         // 自动跳不过去就把手动入口摆出来（微信里点一下就是静默授权，不用再扫码）
