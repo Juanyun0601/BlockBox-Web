@@ -47,7 +47,7 @@
 ```
 library/
 ├── index.html        # 图书馆首页：搜索、四卷入口、阅读路线、全部章节
-├── guide.html        # 第 1 卷 方块盒子使用教程（安装到联机、社区、统计与排查，26 章）
+├── guide.html        # 第 1 卷 方块盒子使用教程（安装到联机、版本切换、统计与排查，29 章）
 ├── plugin-dev.html   # 第 2 卷 插件开发文档（2026-11 从 docs.html 迁入，本文件即正文源稿；含 AI 工具 aiTools 一章）
 ├── open-api.html     # 第 3 卷 开放平台 API（由 tools/build-library.mjs 从论坛文档生成，别手改）
 ├── mcp.html          # 第 4 卷 MCP 接入指南（含接进 DeepSeek Harness 的一键安装）

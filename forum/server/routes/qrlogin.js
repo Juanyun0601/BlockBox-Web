@@ -97,6 +97,18 @@ export default function register(router) {
     };
   });
 
+  /**
+   * 扫码落地页（手机用微信扫开的那一页）用它判断「这个浏览器登录了没」。
+   *
+   * 不能直接用 /api/me：那个接口在人机验证门禁里面，微信里扫进来的浏览器没有验证令牌，
+   * 一进页面就被 403 human_required 挡掉。页面于是永远以为没登录 —— 微信里点了「允许」、
+   * 会话也已经种下，却一直不出现「确认登录这台电脑」，电脑上自然永远登不进去。
+   * 扫码相关接口本来就在门禁例外名单里（见 index.js 的 humanGateExempt），这里同理。
+   */
+  router.get('/api/auth/qr/me', async (ctx) => ({
+    user: ctx.user ? publicUser(ctx.user, { self: true }) : null,
+  }));
+
   // 电脑端轮询结果：票据在 body 里（见文件头注释），按状态分支回 200，不用 404
   router.post('/api/auth/qr/status', async (ctx) => {
     enforce(`qr-status:${ctx.ip}`, 120, 60 * 1000, '刷新太频繁');

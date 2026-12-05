@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>方块盒子使用教程 — 从下载安装到联机开黑 | 方块图书馆</title>
-<meta name="description" content="方块盒子（BlockBox）使用教程：下载安装、首次启动向导、账户登录、Java、实例与加载器、资源中心与整合包、任务中心与下载、搜索与收藏、地图、联机开黑、社区与好友、创作发布、皮肤站、投影编辑、基岩版、游戏统计、AI 助手、插件与故障排查，按章节一步步来。">
-<meta name="keywords" content="方块盒子教程,BlockBox使用教程,方块盒子怎么用,我的世界启动器教程,方块盒子任务中心,方块盒子下载慢,方块盒子社区,方块盒子年度报告,方块盒子种子地图,方块盒子联机,方块盒子插件,投影编辑">
+<meta name="description" content="方块盒子（BlockBox）使用教程：下载安装、首次启动向导、账户登录、Java、实例与加载器、资源中心与整合包、任务中心与下载、搜索与收藏、地图、联机开黑、服务器列表、社区与好友、创作发布、皮肤站、投影编辑、版本切换、基岩版、游戏统计、卡顿与内存优化、AI 助手、插件与故障排查，按章节一步步来。">
+<meta name="keywords" content="方块盒子教程,BlockBox使用教程,方块盒子怎么用,我的世界启动器教程,方块盒子任务中心,方块盒子下载慢,方块盒子社区,方块盒子年度报告,方块盒子种子地图,方块盒子联机,方块盒子服务器列表,方块盒子插件,投影编辑,方块盒子版本切换,方块盒子卡顿优化">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
 <meta name="theme-color" content="#2e7d32">
 <meta name="author" content="方块盒子 BlockBox">
@@ -15,7 +15,7 @@
 <meta property="og:site_name" content="方块盒子 BlockBox">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:title" content="方块盒子使用教程 — 从下载安装到联机开黑">
-<meta property="og:description" content="从下载安装、首次启动向导，到实例、模组、联机、皮肤、投影、AI 助手与故障排查，一份写给所有玩家的方块盒子教程。">
+<meta property="og:description" content="从下载安装、首次启动向导，到实例、模组、联机、服务器列表、版本切换、皮肤、投影、AI 助手与故障排查，一份写给所有玩家的方块盒子教程。">
 <meta property="og:url" content="https://mcblockbox.top/library/guide.html">
 <meta property="og:image" content="https://mcblockbox.top/assets/img/og-cover.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -31,7 +31,7 @@
   "@type": "TechArticle",
   "@id": "https://mcblockbox.top/library/guide.html#article",
   "headline": "方块盒子使用教程",
-  "description": "方块盒子（BlockBox）使用教程：下载安装、首次启动、账户、Java、实例与加载器、资源与整合包、联机、皮肤、投影、基岩版、AI 助手、插件与故障排查。",
+  "description": "方块盒子（BlockBox）使用教程：下载安装、首次启动、账户、Java、实例与加载器、资源与整合包、联机、服务器列表、皮肤、投影、版本切换、基岩版、卡顿与内存、AI 助手、插件与故障排查。",
   "url": "https://mcblockbox.top/library/guide.html",
   "inLanguage": "zh-CN",
   "isPartOf": { "@id": "https://mcblockbox.top/library/#page" },
@@ -130,12 +130,15 @@
         <div class="side-links">
           <a href="#assistant">实例助手与开服</a>
           <a href="#multiplayer">联机开黑</a>
+          <a href="#servers">服务器列表与状态</a>
           <a href="#community">社区与好友</a>
           <a href="#publish">创作与发布</a>
           <a href="#skin">皮肤与皮肤站</a>
           <a href="#projection">投影与蓝图</a>
+          <a href="#edition">版本切换：Java / 基岩版 / Rust 版</a>
           <a href="#bedrock">基岩版</a>
           <a href="#stats">游戏记录与统计</a>
+          <a href="#performance">卡顿与内存优化</a>
         </div>
       </div>
       <div class="side-group">
@@ -171,7 +174,7 @@
         <p class="lead">从下载安装到和朋友一起开黑，这一卷把所有玩家向的操作按顺序讲清楚。第一次用建议顺着读一遍，之后遇到问题按左侧目录直接跳章节。</p>
         <p class="doc-meta">
           <span class="tag-chip dot">面向所有玩家</span>
-          <span class="tag-chip">26 节</span>
+          <span class="tag-chip">29 节</span>
           <span class="tag-chip">配合启动器最新公测版</span>
         </p>
       </header>
@@ -604,6 +607,35 @@ sha256sum BlockBox-beta7-linux-x64.deb</code></pre>
           <li>双方网络环境差异太大时换个隧道节点或让房主重开一次房间。</li>
         </ul>
 
+        <!-- ============ 服务器 ============ -->
+        <h2 id="servers">服务器列表与状态</h2>
+        <p>每个实例都有自己的服务器列表：进游戏前先看谁在线、延迟多少，点一下直接进服，不用再打开游戏在多人列表里翻。</p>
+
+        <h3 id="servers-s1">从哪进，卡片上看什么</h3>
+        <ul>
+          <li><strong>入口</strong>：进入实例后，左侧「资源 → 服务器」。</li>
+          <li>每张卡片显示服务器名称和地址；探测完成后会显示<strong>在线状态、人数、版本和延迟</strong>，第三行在线时显示服务器自己的 MOTD、离线时退回你填的描述，服务端带了图标也会显示图标。</li>
+          <li>顶部可以按名称 / 地址搜索，按分类筛选，按名称或地址排序。</li>
+          <li>状态是启动器直接向服务器发「服务器列表 ping」拿到的，不会启动游戏；拒绝连接、超时或不是 MC 服务端时都按离线显示。</li>
+        </ul>
+
+        <h3 id="servers-s2">添加、编辑与删除</h3>
+        <ul>
+          <li>底部「添加服务器」填名称、地址、端口（默认 25565）和可选描述。地址填域名时，如果直连失败且端口是默认值，启动器会再查一次 SRV 记录，很多服务器靠它换端口。</li>
+          <li>卡片上的编辑按钮可以改名称、地址、端口和描述；删除既能逐条勾选，也能单击卡片多选后一次删掉。</li>
+          <li>右键卡片可以「设置分类」：新建分类、把服务器归到某一类，之后用顶部筛选只看这一类。分类按实例保存在本地。</li>
+        </ul>
+
+        <div class="note"><strong>和游戏内列表是同一份数据。</strong>启动器会读写游戏目录里的 <code>servers.dat</code>：你在游戏里「添加服务器」加的服会出现在这里，在这里加的也会写进游戏的多人列表；两边都有同一条时以游戏里的名称为准。描述这类扩展信息只存在启动器自己的 <code>servers.json</code> 里。</div>
+
+        <h3 id="servers-s3">一键进服</h3>
+        <ul>
+          <li><strong>连接服务器</strong>：用当前实例启动游戏，并直接连到这台服。</li>
+          <li><strong>快捷启动并连接</strong>：跳过实例管理页，从首页链路直接启动并进服，适合常玩的服。</li>
+          <li><strong>发送快捷启动到桌面</strong>（右键菜单）：电脑端生成一个快捷方式，手机端发到桌面，点它就是「启动 + 进服」。</li>
+          <li>地址旁的复制按钮只复制地址；端口不是默认的 25565 时会带上端口，默认端口则省掉，发给朋友或粘到游戏里都行。</li>
+        </ul>
+
         <!-- ============ 社区 ============ -->
         <h2 id="community">社区与好友</h2>
         <p>侧边栏的「社区」就是方块盒子论坛的软件内版本：板块、帖子、联机大厅、好友私信和站内通知都在这一页和顶栏入口里，不用再开浏览器。</p>
@@ -720,6 +752,40 @@ sha256sum BlockBox-beta7-linux-x64.deb</code></pre>
 
         <div class="note"><strong>投影不是建筑本身。</strong>它只是一张蓝图，需要在装有 Litematica 的实例里加载出来，再照着搭。想直接生成结构，得用创世神 / WorldEdit 这类工具。</div>
 
+        <!-- ============ 版本切换 ============ -->
+        <h2 id="edition">版本切换：Java / 基岩版 / Rust 版</h2>
+        <p>方块盒子把三种《我的世界》放进同一个启动器。它们各自管理自己的实例、资源和设置，切过去再切回来，原来的东西都还在。</p>
+
+        <h3 id="edition-s1">怎么切</h3>
+        <ul>
+          <li>顶栏显示当前版本的卡片，点卡片任意位置弹出「选择游戏版本」。</li>
+          <li>快捷键 <code>Ctrl+Shift+E</code> 也能打开；这个键位可以在「设置 → 按键绑定」里改。</li>
+          <li>窗口里纵向排着 Java 版、基岩版、Rust 版三张卡片，当前版本标「当前」，实验版本标「实验性」；点一下就切过去，点卡片外或按 Esc 取消。</li>
+          <li>切换后顶栏、侧边栏、资源页和设置页会换成对应版本；Java 版的实例、存档和模组不会被改动。</li>
+        </ul>
+
+        <h3 id="edition-s2">三个版本分别是什么</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>版本</th><th>是什么</th><th>现在能做什么</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Java 版</strong></td><td>原版与模组生态的默认版本，实例、整合包与账户都在这里。</td><td>安装与启动、模组 / 整合包 / 光影、联机、地图、皮肤等完整功能。</td></tr>
+              <tr><td><strong>基岩版</strong></td><td>微软商店的基岩版游戏，资源包、附加包与联机都在这里。</td><td>版本下载与启动、资源浏览、命令助手；仍是实验性功能，部分页面还在补。</td></tr>
+              <tr><td><strong>Rust 版</strong></td><td>社区用 Rust 重写的 Horizon，对应 Java 版 26.3。</td><td>目前只有预览说明页：运行时尚未接入，不能安装或启动，也读不到实例。</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="edition-s3">实验开关与切回 Java 版</h3>
+        <p>基岩版和 Rust 版属于实验性功能。第一次从版本窗口选中它们时，启动器会自动把「设置 → 高级设置 → 实验性内容」里对应的开关打开；也可以自己去设置里提前开。</p>
+        <ul>
+          <li>在设置里关掉某个实验开关时，如果当前正停在这个版本，会立刻切回 Java 版，不会留在实验版本里。</li>
+          <li>Rust 版需要你自有的正版 26.3 和 Java 25，官方运行时只提供 Windows x64、macOS 与 Linux x86_64；安卓和鸿蒙暂不支持，移动端切过去只能看到说明页。</li>
+          <li>Rust 版不加载 Fabric / Forge 模组；现在切过去主要是提前看看它是什么，等运行时接入后才能安装和启动。</li>
+        </ul>
+
+        <div class="warn"><strong>实验版本可能不完整。</strong>基岩版与 Rust 版的页面、功能和数据格式都可能随版本变化；遇到问题时切回 Java 版即可，不影响原有实例和存档。</div>
+
         <!-- ============ 基岩版 ============ -->
         <h2 id="bedrock">基岩版</h2>
         <p>方块盒子在 Java 版之外，也把基岩版（Bedrock）纳入了启动器：版本下载、启动和资源浏览都能在同一个界面里完成。</p>
@@ -764,6 +830,55 @@ sha256sum BlockBox-beta7-linux-x64.deb</code></pre>
           <li>支持按名称搜索，按来源 / 时间 / 大小筛选，排序有名称、大小、时间三种（正序倒序都能选）。</li>
           <li>每条录像能看所属服务器 / 世界、时长、文件大小和修改时间，可以打开文件位置或删除；还没有录像时，页面上有「快速安装 Replay Mod / Flashback」的入口。</li>
           <li>顶部会显示共多少个录像、一共占了多少空间，清理硬盘前先看这个数字。</li>
+        </ul>
+
+        <!-- ============ 性能 ============ -->
+        <h2 id="performance">卡顿与内存优化</h2>
+        <p>「卡」有很多种：启动器自己点着卡、游戏启动慢、进游戏掉帧、玩久了越来越卡。先分清是哪一种再动手调，比一上来就把内存拉满更有效。</p>
+
+        <h3 id="performance-s1">先分清是哪一种卡</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>现象</th><th>先看哪里</th></tr></thead>
+            <tbody>
+              <tr><td>启动器界面卡、切页慢</td><td>「更多 → 内存优化」看系统可用内存和启动器自身占用；启动器开了一整天时尤其明显。</td></tr>
+              <tr><td>游戏启动慢、卡在加载</td><td>实例助手的概览看 CPU / 内存曲线；整合包首次启动要解压和建缓存，慢一次属正常。</td></tr>
+              <tr><td>进游戏后掉帧、走两步一顿</td><td>先降渲染距离和光影，再看模组数量；显卡驱动和 Java 版本也可能有关。</td></tr>
+              <tr><td>玩一段时间后越来越卡</td><td>内存分配过大导致频繁 GC，或后台程序占满内存；看实例内存上限和系统占用。</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="performance-s2">给实例分配合适的内存</h3>
+        <p>实例设置里的「内存上限」不是越大越好：分得太多，系统自己不够用，Java 的垃圾回收也会变慢；分得太少，进游戏就报内存不足。按机器总内存给一个区间通常最稳：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>机器总内存</th><th>建议分给实例</th></tr></thead>
+            <tbody>
+              <tr><td>4 GB</td><td>1.5–2 GB</td></tr>
+              <tr><td>8 GB</td><td>3–4 GB</td></tr>
+              <tr><td>16 GB</td><td>6–8 GB</td></tr>
+              <tr><td>32 GB 及以上</td><td>8–12 GB，通常已经够用</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>装了大量模组或光影时，可以在上面的区间里再加 1–2 GB，但别把系统内存全占满。</p>
+
+        <h3 id="performance-s3">内存优化器</h3>
+        <ul>
+          <li><strong>入口</strong>：「更多 → 内存优化」。</li>
+          <li>页面会列出系统内存已用 / 总量、当前可用、启动器自身占用和采集时间；点「立即优化内存」会在后台把闲置内存还给系统，完成后显示这次释放了多少。</li>
+          <li>可以勾选「启动游戏前先优化内存」，之后每次启动前自动清理一次。</li>
+          <li>优化过程不结束其它程序、也不改系统设置，游戏运行中随手点一下是安全的；它主要缓解「启动器开久了变卡」，不是提升游戏帧数的手段。</li>
+        </ul>
+
+        <h3 id="performance-s4">游戏内掉帧先调这几项</h3>
+        <ul>
+          <li><strong>渲染距离</strong>：从 12–16 降到 8–10，帧数提升最明显，对画面影响也最直接。</li>
+          <li><strong>光影</strong>：先关光影或换轻量光影包；光影对显卡的要求远高于原版。</li>
+          <li><strong>模组</strong>：大型整合包里先看是不是装了重复功能或已知冲突的模组；实例助手的日志和崩溃分析能帮忙定位。</li>
+          <li><strong>Java 版本</strong>：新版本游戏优先用对应的新 Java（如 1.20.1 用 Java 17），版本不对不只会卡，还可能直接启动失败。</li>
+          <li><strong>显卡驱动</strong>：长期没更新驱动时，先更新再判断是不是启动器的问题。</li>
         </ul>
 
         <!-- ============ AI ============ -->

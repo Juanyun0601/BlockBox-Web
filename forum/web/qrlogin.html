@@ -182,7 +182,7 @@
         return false;
       }
 
-      // 顺便通知电脑端换成微信专用码（跳不过去时用户还能扫那张）
+      // 顺便告诉服务端「这张码是微信扫的」，电脑端轮询时能看出有人在走微信授权
       api('/api/auth/qr/wechat', { ticket: ticket }).catch(function () {});
       setText('正在用微信登录…', '授权完成后会回到这里，让你确认这台电脑。');
       clearActions();
@@ -192,25 +192,18 @@
         .then(function (result) {
           var url = result && result.ok && result.data ? result.data.scan_url : '';
           if (!url) {
-            showWechatFallback();
+            renderLogin();
             return;
           }
           location.replace(url);
         })
         .catch(function () {
-          showWechatFallback();
+          renderLogin();
         });
       return true;
     }
 
-    /** 自动跳不过去（QuickAuth 打不开 / 公众号没配好）时，退回「让用户扫电脑上新那张码」 */
-    function showWechatFallback() {
-      setText('请扫描电脑上新的微信专用二维码',
-              '这张是给方块盒子手机端用的通用码；电脑上已经换成微信专用码，用微信重新扫一次就好。');
-      clearActions();
-    }
-
-        function renderLogin() {
+    function renderLogin() {
       cardEl.classList.remove('qr-invalid');
       if (inWeChat) {
         setText('在微信里登录一次，就能确认这台电脑',
@@ -271,16 +264,14 @@
     }
 
     // 先看这个浏览器有没有登录态：登录了就直接确认，没登录就先引导登录。
-    // /api/me 匿名访问也是 200，只是 user 为 null，所以按 user 判断而不是按状态码。
-    api('/api/me').then(function (result) {
+    // 这里走扫码专用的接口，不用 /api/me：那个接口在人机验证门禁里，微信里扫进来的
+    // 浏览器没有验证令牌，会被 403 挡掉，页面就会一直以为没登录（确认按钮永远不出现）。
+    // 该接口匿名访问也是 200，只是 user 为 null，所以按 user 判断而不是按状态码。
+    api('/api/auth/qr/me').then(function (result) {
       if (!result.ok || !result.data.user) {
         // 微信里扫到通用码：直接走微信授权，授权完再回来确认（已登录的话下面照常确认）
         if (startWechatLoginForDesktop()) return null;
-        // 微信里「用微信登录」要跳公众号授权，那条路走不通；让用户去扫电脑上新换的微信码
-        if (inWeChat) {
-          showWechatFallback();
-          return null;
-        }
+        // 自动跳不过去就把手动入口摆出来（微信里点一下就是静默授权，不用再扫码）
         renderLogin();
         return null;
       }
@@ -289,10 +280,6 @@
     }).catch(function () {
       // 接口都连不上时仍然把登录入口给出来，总比停在「正在识别」强
       if (startWechatLoginForDesktop()) return;
-      if (inWeChat) {
-        showWechatFallback();
-        return;
-      }
       renderLogin();
     });
   })();
