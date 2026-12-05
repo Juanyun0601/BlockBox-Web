@@ -109,8 +109,9 @@ BB.boot(async () => {
     history.replaceState(null, '', url.toString());
   }
 
-  // 微信内置浏览器：QuickAuth 的公众号方式在微信里不用扫码，直接静默授权。
-  // 页面一打开就自己发起一次，用户不用点任何按钮；失败回来时下面还会给手动入口。
+  // 微信内置浏览器：页面一打开就自动发起一次微信登录，用户不用点任何按钮；
+  // 走的是 QuickAuth 的小程序方式（微信里点一下就能进小程序授权），
+  // 那边出不来码时服务端会自动退回公众号网页授权，失败回来时下面还会给手动入口。
   const inWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
   const WX_SILENT_KEY = 'bbf-wx-silent';
 
@@ -133,18 +134,16 @@ BB.boot(async () => {
     }
     const host = document.getElementById('authNotice');
     if (host) host.innerHTML = `<div class="notice">${BB.esc(notice)}</div>`;
-    location.replace(
-      `/oauth/start/wechat?detail=offiaccount&next=${encodeURIComponent(next)}`,
-    );
+    location.replace(`/oauth/start/wechat?next=${encodeURIComponent(next)}`);
     return true;
   }
 
-  // 微信里刚自动试过、回来还是没登录：说明公众号那条路没走通，给一句能看懂的说明
+  // 微信里刚自动试过、回来还是没登录：说明这条路没走通，给一句能看懂的说明
   if (inWeChat && mode === 'login' && !oauthErrorParam && !silentAuthAllowed()) {
     const host = document.getElementById('authNotice');
     if (host) {
       host.innerHTML =
-        '<div class="notice">微信自动登录没完成（公众号授权还没配好），可以用下面的其他方式登录。</div>';
+        '<div class="notice">微信自动登录没完成（授权还没配好），可以用下面的其他方式登录。</div>';
     }
   }
 
@@ -334,9 +333,8 @@ BB.boot(async () => {
       .map((item) => {
         const id = String(item.id || '');
         const name = QUICK_LABELS[id] || item.name || id;
-        let href = `/oauth/start/${encodeURIComponent(id)}?next=${encodeURIComponent(next)}`;
-        // 在微信里打开登录页时，「微信登录」直接用公众号静默授权，不用再让用户扫一次码
-        if (id === 'wechat' && inWeChat) href += '&detail=offiaccount';
+        // 微信里点「微信登录」也走小程序方式，出不来码时服务端会自动退回公众号授权
+        const href = `/oauth/start/${encodeURIComponent(id)}?next=${encodeURIComponent(next)}`;
         const mobileOnly = MOBILE_ONLY.includes(id) ? ' is-mobile-only' : '';
         return `<a class="quick-btn quick-${BB.esc(id)}${mobileOnly}" href="${href}" rel="nofollow"
                    title="用 ${BB.esc(name)} 登录" aria-label="用 ${BB.esc(name)} 登录"><span class="quick-ico">${

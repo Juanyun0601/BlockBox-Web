@@ -27,10 +27,11 @@ import {
   resolveOAuthUser,
   safeNext,
   unlinkOAuthProvider,
+  WECHAT_IN_APP_DETAILS,
 } from '../lib/oauth.js';
 import { createSession, destroySession, publicUser, requireUser, sessionCookie } from '../lib/auth.js';
 
-/** QuickAuth 微信支持的三种调用方式（扫码页在微信里打开时会用 offiaccount 静默授权） */
+/** QuickAuth 微信支持的三种调用方式 */
 const QAUTH_DETAIL_TYPES = ['miniprogram', 'offiaccount', 'oplatform'];
 
 /**
@@ -274,13 +275,20 @@ export default function register(router) {
       // challenge 送进授权页，回来换令牌时再拿 verifier 对账
       const meta = providerMeta(provider);
       const pkce = meta.pkce ? createPkcePair() : { verifier: '', challenge: '' };
-      // 微信调用方式允许按场景覆盖：扫码页在微信里打开时用 offiaccount 走静默授权，
-      // 其他地方照旧用 .env 里的默认值；只认 QuickAuth 支持的三种，别的值忽略
+      // 微信调用方式允许按场景覆盖：URL 上带了 detail 就用它（比如页面明确要求公众号），
+      // 没带照旧用 .env / 默认值（小程序优先）；只认 QuickAuth 支持的三种，别的值忽略
       const detailParam = String(ctx.url.searchParams.get('detail') || '').trim();
       let detailType = QAUTH_DETAIL_TYPES.includes(detailParam) ? detailParam : '';
-      // 小程序主体没认证时 QuickAuth 只回一段 JSON、二维码出不来，交给下面的探测换个能用的方式
+      // 小程序主体没认证时 QuickAuth 只回一段 JSON、二维码出不来，交给下面的探测换个能用的方式。
+      // 微信内置浏览器里也一样优先小程序，但候选只留小程序 / 公众号——开放平台要再扫一次码，
+      // 在手机微信里走不通。
       if (meta.kind === 'qauth' && (meta.authType || meta.id) === 'wechat') {
-        detailType = await pickQauthDetailType(meta, detailType);
+        const inWeChat = /MicroMessenger/i.test(ctx.userAgent || '');
+        detailType = await pickQauthDetailType(
+          meta,
+          detailType,
+          inWeChat ? { candidates: WECHAT_IN_APP_DETAILS } : {},
+        );
       }
       const state = createOAuthState({
         provider,

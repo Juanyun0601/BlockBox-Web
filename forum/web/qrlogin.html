@@ -149,14 +149,12 @@
     }
 
     /**
-     * 先登录再确认：微信里用公众号静默授权（一点就走），
-     * 其他浏览器里照常用配置里的微信扫码方式。
+     * 先登录再确认：照常用 QuickAuth 的微信方式（优先小程序，微信里点一下就能进小程序授权），
+     * 那边出不来码时服务端会自动退回公众号网页授权。
      */
     function loginHref(provider) {
       var next = location.pathname + location.search;
-      var href = '/oauth/start/' + encodeURIComponent(provider) + '?next=' + encodeURIComponent(next);
-      if (provider === 'wechat' && inWeChat) href += '&detail=offiaccount';
-      return href;
+      return '/oauth/start/' + encodeURIComponent(provider) + '?next=' + encodeURIComponent(next);
     }
 
     /**

@@ -8,8 +8,11 @@ import {
   buildAuthorizeUrl,
   createOAuthState,
   isProviderEnabled,
+  pickQauthDetailType,
+  providerMeta,
   requestOrigin,
   safeNext,
+  WECHAT_IN_APP_DETAILS,
 } from '../lib/oauth.js';
 import { config } from '../config.js';
 
@@ -166,8 +169,13 @@ export default function register(router) {
     return { ok: true, status: 'wechat' };
   });
 
-  // 电脑端要一张「微信专用码」：向 QuickAuth 要一张公众号扫码页，把二维码和 qid 带回去。
+  // 电脑端要一张「微信专用码」：向 QuickAuth 要一张扫码页，把二维码和 qid 带回去。
   // 扫码授权完成后，桌面端拿 qid 问下面的 wechat-status，拿到回调地址再跳过去登录。
+  //
+  // 扫码页优先要「小程序方式」：微信扫完直接进 QuickAuth 的授权小程序，点一下「允许」就完事，
+  // 不用在浏览器里再点网页按钮。小程序方式要求 QuickAuth 应用主体已认证，没认证时微信会
+  // 回 errcode 85412（personal entity not verified）、页面里根本没有码，这时自动退到公众号 /
+  // 开放平台那张网页码，登录照常——认证一过就自动改走小程序，不用再动配置。
   router.get('/api/auth/qr/wechat-code', async (ctx) => {
     enforce(`qr-wx-code:${ctx.ip}`, 30, 10 * 60 * 1000, '操作太频繁');
 
@@ -188,28 +196,57 @@ export default function register(router) {
       pkceVerifier: '',
     });
 
-    const authorizeUrl = buildAuthorizeUrl(provider, state, redirectUri, '', 'offiaccount');
+    // 先用探测好的方式（默认小程序），拿不到码再按公众号 → 开放平台 → 不指定 挨个试。
+    // 微信内置浏览器里也一样优先小程序，但兜底只留公众号：开放平台要再扫一次码，
+    // 在手机微信里等于死路。
+    const meta = providerMeta(provider);
+    const inWeChat = /MicroMessenger/i.test(ctx.userAgent || '');
+    const preferred = await pickQauthDetailType(
+      meta,
+      '',
+      inWeChat ? { candidates: WECHAT_IN_APP_DETAILS } : {},
+    );
+    const fallbackOrder = inWeChat ? WECHAT_IN_APP_DETAILS : ['offiaccount', 'oplatform', ''];
+    const candidates = [preferred, ...fallbackOrder].filter(
+      (item, index, list) => list.indexOf(item) === index,
+    );
+
     let html = '';
-    try {
-      const res = await fetch(authorizeUrl, {
-        headers: {
-          // 桌面 UA 才会拿到带二维码的扫码页（微信 UA 拿到的是静默授权壳）
-          'user-agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36',
-          accept: 'text/html,application/xhtml+xml',
-        },
-        signal: AbortSignal.timeout(8000),
-      });
-      html = await res.text();
-    } catch {
-      throw new HttpError(502, '微信扫码页暂时打不开，请稍后再试', 'wechat_unavailable');
+    let detailType = '';
+    for (const candidate of candidates) {
+      const authorizeUrl = buildAuthorizeUrl(provider, state, redirectUri, '', candidate);
+      try {
+        const res = await fetch(authorizeUrl, {
+          headers: {
+            // 桌面 UA 才会拿到带二维码的扫码页（微信 UA 拿到的是静默授权壳）
+            'user-agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36',
+            accept: 'text/html,application/xhtml+xml',
+          },
+          signal: AbortSignal.timeout(8000),
+          redirect: 'follow',
+        });
+        const body = await res.text();
+        if (/id="qid"/i.test(body) && /src="data:image\//i.test(body)) {
+          html = body;
+          detailType = candidate;
+          break;
+        }
+      } catch {
+        /* 这一种方式连不上，换下一个 */
+      }
     }
+    if (!html) throw new HttpError(502, '微信扫码页暂时打不开，请稍后再试', 'wechat_unavailable');
 
     // 页面里是 <input id="qid" value="…">，二维码是 src="data:image/jpg; base64,…"
     const qid = (html.match(/id="qid"[^>]*value="([0-9a-f]{32})"/i) || [])[1] || '';
     const image = html.match(/src="data:(image\/[a-z]+);\s*base64,([A-Za-z0-9+/=\s]+)"/i) || [];
     if (!qid || !image[2]) {
       throw new HttpError(502, '微信扫码页暂时打不开，请稍后再试', 'wechat_unavailable');
+    }
+    // 小程序 / 公众号两种码在日志里分得清，出问题好查
+    if (detailType !== preferred) {
+      console.warn(`[论坛] 微信扫码方式 ${preferred || '(默认)'} 出不来码，已改用 ${detailType || '(QuickAuth 默认)'}`);
     }
 
     // 二维码里编的地址就是 QuickAuth 的「扫码后打开」页面：手机上直接跳过去，
@@ -224,6 +261,8 @@ export default function register(router) {
       image: `data:${image[1]};base64,${image[2].replace(/\s+/g, '')}`,
       scan_url: inHtml || `${apiBase}/oauth/wechat?qid=${qid}`,
       expires_in: 300,
+      // 'miniprogram' 表示这张码扫完会进小程序；客户端不用它也能登，只是方便排查
+      detail: detailType || 'offiaccount',
     };
   });
 

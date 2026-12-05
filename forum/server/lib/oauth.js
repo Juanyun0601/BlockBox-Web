@@ -141,8 +141,8 @@ export function buildAuthorizeUrl(provider, state, redirectUri, codeChallenge = 
  * 和标准 OAuth 不同，它不用 client_id / redirect_uri：用 QuickAuth 后台登记的
  * AppKey 认应用、后台登记的回调地址收结果，type 决定这次用微信还是 QQ。
  *
- * @param detailType 本次指定的微信调用方式（扫码页在微信里打开时用 offiaccount
- *                   走静默授权），留空就用配置里的默认值。
+ * @param detailType 本次指定的微信调用方式（小程序 / 公众号 / 开放平台），
+ *                   留空就用配置里的默认值。
  */
 function buildQauthAuthorizeUrl(meta, state, detailType = '') {
   const qauth = qauthCredentials(meta);
@@ -165,23 +165,34 @@ function buildQauthAuthorizeUrl(meta, state, detailType = '') {
  * 所以跳转前先按同样的参数探一下：能拿到带二维码的页面就用这种方式，
  * 拿不到就按 小程序 → 公众号 → 开放平台 → 不指定 的顺序往下试一试。
  * 探到的结果缓存 10 分钟，正常访问时最多多花一次探测的时间。
+ *
+ * 在微信内置浏览器里要传 candidates: WECHAT_IN_APP_DETAILS：那里只能走小程序或
+ * 公众号（公众号网页授权能在微信里当场完成），开放平台模式会要用户再扫一次码，
+ * 在手机微信里等于死路。
  */
 const QAUTH_DETAIL_FALLBACK = ['miniprogram', 'offiaccount', 'oplatform', ''];
+/** 微信内置浏览器里能用的顺序：小程序优先，出不来码退回公众号网页授权 */
+export const WECHAT_IN_APP_DETAILS = ['miniprogram', 'offiaccount'];
 const QAUTH_DETAIL_CACHE_TTL = 10 * 60 * 1000;
 const qauthDetailCache = new Map();
 
-export async function pickQauthDetailType(meta, preferred = '') {
-  // preferred 是这次页面明确要求的方式（比如在微信里打开扫码页时指定 offiaccount），
-  // 没要求就用 .env / 默认配置里的那个
+export async function pickQauthDetailType(meta, preferred = '', options = {}) {
+  // preferred 是这次页面明确要求的方式（比如 URL 上带了 detail=offiaccount），
+  // 没要求就用 .env / 默认配置里的那个（默认小程序）
   const explicit = String(preferred || '').trim();
-  const cacheKey = `${qauthCredentials(meta).appKey}|${meta.authType || meta.id}`;
+  const fallback =
+    Array.isArray(options.candidates) && options.candidates.length
+      ? options.candidates
+      : QAUTH_DETAIL_FALLBACK;
+  // 候选顺序不同（微信内 / 微信外）要分开缓存，不然会把开放平台的结果带回微信里
+  const cacheKey = `${qauthCredentials(meta).appKey}|${meta.authType || meta.id}|${fallback.join(',')}`;
   const cached = qauthDetailCache.get(cacheKey);
   // 缓存命中的前提是这次没指定别的，或指定的正是上次能用的那个
   if (cached && Date.now() - cached.at < QAUTH_DETAIL_CACHE_TTL && (!explicit || explicit === cached.detailType)) {
     return cached.detailType;
   }
   const first = explicit || String(meta.detailType || '').trim();
-  const order = [first, ...QAUTH_DETAIL_FALLBACK].filter(
+  const order = [first, ...fallback].filter(
     (item, index, list) => list.indexOf(item) === index,
   );
   for (const detailType of order) {
