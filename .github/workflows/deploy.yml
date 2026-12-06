@@ -44,7 +44,11 @@ jobs:
           # rsync 的「临时文件+改名」会把它们改成 deploy 属主，服务就写不了公告和版本文件了
           # .well-known 必须排除：证书验证目录属于 root，仓库里没有它，
           # --delete 删不掉就会让整个 rsync 以退出码 23（部分传输失败）收场，后面的步骤全部不执行
-          rsync -az --delete --exclude '.git' --exclude '.github' --exclude 'forum' --exclude 'skinsite' --exclude 'announcement.json' --exclude 'latest.json' --exclude '.well-known' ./ deploy@202.181.26.188:/var/www/blockbox/ -e "ssh -p 3220 -o StrictHostKeyChecking=accept-new"
+          # horizon 必须排除：Rust 版（Horizon）的运行时与版本镜像由服务器上 root 单独上传（约 214 MB），
+          # 不在仓库里。不排除的话 --delete 会去删这个 root 属主目录，删不动就同样以退出码 23
+          # 把整条流水线掐断（2026-12-06 的两次部署失败就是这个原因，静态站同步完就中断，
+          # 后面的论坛代码 / 皮肤站代码同步和重启全被跳过）。
+          rsync -az --delete --exclude '.git' --exclude '.github' --exclude 'forum' --exclude 'skinsite' --exclude 'announcement.json' --exclude 'latest.json' --exclude '.well-known' --exclude 'horizon' ./ deploy@202.181.26.188:/var/www/blockbox/ -e "ssh -p 3220 -o StrictHostKeyChecking=accept-new"
 
       - name: 让论坛服务能写公告与版本文件
         run: |
