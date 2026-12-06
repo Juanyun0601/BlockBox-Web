@@ -17,14 +17,14 @@
 <meta property="og:title" content="方块盒子开放平台 API 文档">
 <meta property="og:description" content="方块盒子开放平台接入文档：创建应用与凭证、OAuth 2.0 授权码 + PKCE 登录、发布作品与联机大厅、读取投影与大厅列表、网站链接专属卡片、错误码与限流。">
 <meta property="og:url" content="https://mcblockbox.top/library/open-api.html">
-<meta property="og:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<meta property="og:image" content="https://mcblockbox.top/assets/img/og-cover.png?v=20261205a">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="方块盒子开放平台 API 文档">
 <meta name="twitter:description" content="方块盒子开放平台接入文档：创建应用与凭证、OAuth 2.0 授权码 + PKCE 登录、发布作品与联机大厅、读取投影与大厅列表、网站链接专属卡片、错误码与限流。">
-<meta name="twitter:image" content="https://mcblockbox.top/assets/img/og-cover.png">
-<link rel="stylesheet" href="assets/library.css?v=20261126c">
+<meta name="twitter:image" content="https://mcblockbox.top/assets/img/og-cover.png?v=20261205a">
+<link rel="stylesheet" href="assets/library.css?v=20261205a">
 <script src="../assets/theme.js?v=20261030"></script>
-<script src="../assets/i18n.js?v=20261126b" data-i18n-extra="library"></script>
+<script src="../assets/i18n.js?v=20261205a" data-i18n-extra="library"></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -98,7 +98,7 @@
       </button>
       <a class="btn btn-ghost btn-sm" href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛</a>
       <a class="btn btn-ghost btn-sm" href="../changelog.html">更新日志</a>
-      <a class="btn btn-primary btn-sm" href="../download.html">免费下载</a>
+      <a class="btn btn-primary btn-sm" href="../download.html">下载</a>
       <button class="nav-burger nav-toggle" type="button" aria-label="打开文档目录" aria-expanded="false" aria-controls="navDrawer">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
@@ -732,9 +732,9 @@ Content-Type: application/json
         </div>
 
         <ul>
-          <li>发帖沿用论坛规则：违禁词、禁言、入站答题、每用户每小时 6 帖的发布频控都会生效。</li>
+          <li>发帖沿用论坛规则：违禁词、禁言、每用户每小时 6 帖的发布频控都会生效。</li>
           <li>导航板块的帖子会自动写入导航信息；如果 <code>url</code> 的域名已有审核通过的专属卡片，论坛会自动套用卡片样式。</li>
-          <li>可能遇到的错误：<code>quiz_required</code>（授权账号没过入站答题；2027 年 4 月 30 日 23:59 前的答题宽限期内不会出现）、<code>muted</code>（被禁言）、<code>banned_word</code>（命中违禁词）、<code>rate_limited</code>、<code>bad_request</code>（字段校验不通过）。</li>
+          <li>可能遇到的错误：<code>muted</code>（被禁言）、<code>banned_word</code>（命中违禁词）、<code>rate_limited</code>、<code>bad_request</code>（字段校验不通过）。</li>
         </ul>
       </section>
 
@@ -967,7 +967,6 @@ Authorization: Bearer bbxa_...</code></pre>
               <tr><td><code>forbidden</code></td><td>403</td><td>无权访问该资源</td></tr>
               <tr><td><code>app_suspended</code></td><td>403</td><td>应用已被下架</td></tr>
               <tr><td><code>capability_required</code></td><td>403</td><td>缺少对应能力（响应附 <code>capability</code> 字段）</td></tr>
-              <tr><td><code>quiz_required</code></td><td>403</td><td>授权账号还没通过入站答题，不能发帖（2027 年 4 月 30 日 23:59 前的答题宽限期内除外，<code>/api/me</code> 的 <code>user.quiz_grace</code> 为 <code>true</code>）</td></tr>
               <tr><td><code>invalid_client</code></td><td>400</td><td><code>client_id</code> / <code>client_secret</code> 不对</td></tr>
               <tr><td><code>invalid_redirect_uri</code></td><td>400</td><td>回调地址不在白名单</td></tr>
               <tr><td><code>invalid_grant</code></td><td>400</td><td>授权码 / 刷新令牌无效或过期</td></tr>
@@ -1026,7 +1025,7 @@ Authorization: Bearer bbxa_...</code></pre>
         <details class="faq">
           <summary>为什么一直返回 403？</summary>
           <div class="faq-body">
-            <p>先看响应里的 <code>code</code>：<code>login_required</code> 是还没登录论坛；<code>capability_required</code> 是应用没有通过对应能力，响应里会带 <code>capability</code> 字段；<code>app_suspended</code> 是应用被下架，需要管理员恢复；<code>quiz_required</code> 是授权账号还没通过入站答题，不能发帖（2027 年 4 月 30 日 23:59 前的答题宽限期内不会出现）。控制台接口用会话 Cookie，v1 接口用 Bearer 令牌，别拿错凭证。</p>
+            <p>先看响应里的 <code>code</code>：<code>login_required</code> 是还没登录论坛；<code>capability_required</code> 是应用没有通过对应能力，响应里会带 <code>capability</code> 字段；<code>app_suspended</code> 是应用被下架，需要管理员恢复。控制台接口用会话 Cookie，v1 接口用 Bearer 令牌，别拿错凭证。</p>
           </div>
         </details>
 
@@ -1118,6 +1117,6 @@ Authorization: Bearer bbxa_...</code></pre>
   <p class="foot-copy">© 2026 方块盒子 BlockBox · 官网代码以 GPL-3.0 开源 · <a href="../sitemap.html">网站地图</a></p>
 </footer>
 
-<script src="assets/library.js?v=20261126c"></script>
+<script src="assets/library.js?v=20261205a"></script>
 </body>
 </html>

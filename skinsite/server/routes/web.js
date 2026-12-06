@@ -557,7 +557,8 @@ export default function register(router) {
     if (ctx.token) forumTokens.add(ctx.token);
     for (const token of forumTokens) {
       try {
-        db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+        // 论坛 sessions 表按令牌哈希存，老会话可能还是明文，两种形态一起删
+        db.prepare('DELETE FROM sessions WHERE token IN (?, ?)').run(sha256Hex(token), token);
       } catch (error) {
         console.error('[皮肤站] 删除论坛会话失败：', error.message);
       }

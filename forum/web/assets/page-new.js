@@ -13,36 +13,18 @@ BB.boot(async () => {
     return;
   }
 
-  // 入站答题和账号绑定：没通过的账号先去答题，通过后自动解锁发帖（答题宽限期内可以先发）
-  if (!BB.state.me.quiz_passed && !BB.quizGraceActive()) {
-    host.innerHTML = `<div class="card composer">
-      <h3>先通过入站答题，再来发帖</h3>
-      <p class="muted small" style="margin-bottom: 14px">答题结果记在你的账号上：随机抽 50 题、80 分通过，答错会立刻给出答案和解析。</p>
-      <div class="composer-foot">
-        <a class="btn btn-primary" href="/quiz.html?next=%2Fnew.html">去答题</a>
-      </div>
-    </div>`;
-    return;
-  }
-
-  // 答题宽限期提示：没答题也能发，卡片上说明一下规则
-  if (!BB.state.me.quiz_passed && BB.quizGraceActive()) {
-    errorHost.insertAdjacentHTML(
-      'beforebegin',
-      '<div class="notice">2027 年 4 月 30 日 23:59（北京时间）前，不用答题也能发帖和留言；答题通过后长期有效。</div>',
-    );
-  }
-
+  // 入站答题不再拦发帖：没通过的账号直接进入发帖表单
   const TUTORIAL_BOARD = 'tutorial-share';
   const ATTACHMENT_EXTS = ['pdf', 'zip', 'rar', '7z', 'txt', 'md', 'json', 'csv', 'log', 'mp3', 'wav', 'ogg'];
   const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
 
   const boardData = await BB.api('/api/boards');
-  // 插件分享 / 投影分享是资源板块：必须带文件，只能从启动器「发布 → 资源」发；
+  // 插件分享 / 投影分享 / 资源分享是资源板块：必须带文件，只能从启动器「发布 → 资源」发；
   // 教程分享只能从上面的「教程」模式发（固定板块 + 附件 + 目录）；有奖问答同理走「问答」模式。
   // 都从普通发帖下拉里隐藏。
   const boards = (boardData.boards || []).filter(
-    (board) => !['plugin-share', 'schematic-share', 'tutorial-share', 'qa'].includes(board.slug),
+    (board) =>
+      !['plugin-share', 'schematic-share', 'resource-share', 'tutorial-share', 'qa'].includes(board.slug),
   );
   const wanted = BB.param('board');
   const select = document.getElementById('boardSelect');

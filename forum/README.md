@@ -205,7 +205,7 @@ npm run smtp:smoke
 | `SESSION_DAYS` | `30` | 登录保持天数 |
 | `REGISTER_OPEN` | `1` | `0` 表示关闭注册，只能管理员开号 |
 | `REGISTER_EMAIL_REQUIRED` | `1` | 注册必须填邮箱并过验证码；要先把 `SMTP_*` / `MAIL_FROM` 配好。设成 `0` 退回「邮箱选填、不验证」 |
-| `TRUST_PROXY` | `0` | 在 Nginx / Caddy 后面时设为 `1`，按 `X-Forwarded-For` 取真实 IP |
+| `TRUST_PROXY` | `0` | 在 Nginx / Caddy 后面时设为 `1`。按反代写进来的 `X-Real-IP` 取真实 IP，取不到才用 `X-Forwarded-For` 的最后一跳（不再取最左那段——那段谁都能伪造，会让按 IP 的限流失效） |
 | `SECURE_COOKIE` | `0` | 全站 HTTPS 后设为 `1` |
 | `LOG_REQUESTS` | `1` | 是否打印访问日志 |
 | `ANNOUNCEMENT_FILE` | 服务器 `/var/www/blockbox/announcement.json`，本地 `../announcement.json` | 启动器首页公告文件：管理后台发布后写到这里 |

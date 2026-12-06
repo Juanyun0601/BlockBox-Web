@@ -229,8 +229,14 @@ BB.boot(async () => {
   });
 
   applyMode();
-  // applyMode() 会清掉表单上方的错误，授权失败的原因要在这之后补回来
-  if (pendingOauthError) BB.showError(errorHost, pendingOauthError);
+  // applyMode() 会清掉表单上方的错误，授权失败的原因要在这之后补回来。
+  // 第三方（尤其微信）走不通时，顺手告诉用户还有下面这些登录方式。
+  if (pendingOauthError) {
+    const hint = /微信|QuickAuth|小程序/i.test(pendingOauthError)
+      ? '（也可以改用 QQ、GitHub 或账号密码登录）'
+      : '';
+    BB.showError(errorHost, pendingOauthError + hint);
+  }
 
   /* ---------------- 底栏：第三方快捷登录 ---------------- */
 
@@ -350,11 +356,17 @@ BB.boot(async () => {
     if (qrRefresh) qrRefresh.hidden = true;
   }
 
-  /** 二维码这块用不了（接口限流 / 脚本没加载）时整栏收掉，表单改成单栏居中 */
+  /** 二维码这块用不了（接口限流 / 脚本没加载 / 取票失败）时整栏收掉，表单改成单栏居中 */
   function qrDisable() {
     qrStop();
     if (qrPanel) qrPanel.hidden = true;
     authShell?.classList.add('auth-shell-solo');
+    // 扫码用不了时给一句能照着做的话，别让用户只看到一块空白
+    const host = document.getElementById('authNotice');
+    if (host && !host.innerHTML.trim()) {
+      host.innerHTML =
+        '<div class="notice">扫码登录暂时不可用，可以直接用账号密码，或用下方的第三方登录。</div>';
+    }
   }
 
   function qrSetNote(html) {

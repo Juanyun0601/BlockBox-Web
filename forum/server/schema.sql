@@ -529,6 +529,48 @@ CREATE TABLE IF NOT EXISTS thread_attachments (
 );
 
 CREATE INDEX IF NOT EXISTS idx_thread_attachments_thread ON thread_attachments(thread_id);
+
+-- 方块盒子资源帖（模组 / 资源包 / 光影包 / 数据包）------------------------
+-- 和插件帖、投影帖一样，一个主题挂一个作品；作品信息按 Modrinth 的项目字段存，
+-- 版本单独一张表，方便作者后续补版本、启动器按版本下载。
+CREATE TABLE IF NOT EXISTS thread_resources (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread_id   INTEGER NOT NULL UNIQUE REFERENCES threads(id) ON DELETE CASCADE,
+  kind        TEXT    NOT NULL,              -- mod / resourcepack / shader / datapack
+  name        TEXT    NOT NULL DEFAULT '',   -- 展示名（一般同帖子标题）
+  summary     TEXT    NOT NULL DEFAULT '',   -- 一句话简介
+  categories  TEXT    NOT NULL DEFAULT '[]', -- 分类标签 JSON：[string]
+  license     TEXT    NOT NULL DEFAULT '',   -- 许可证（SPDX 或自定义）
+  links       TEXT    NOT NULL DEFAULT '[]', -- 作者绑定的相关链接 JSON：[{label,url}]
+  icon        TEXT    NOT NULL DEFAULT '',   -- 图标站内路径（/uploads/…）
+  gallery     TEXT    NOT NULL DEFAULT '[]', -- 展示图 JSON：[站内路径]
+  downloads   INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_thread_resources_thread ON thread_resources(thread_id);
+CREATE INDEX IF NOT EXISTS idx_thread_resources_kind ON thread_resources(kind);
+
+-- 资源版本（一个作品可发多个版本，每个版本对应一个上传文件）----------------
+CREATE TABLE IF NOT EXISTS resource_versions (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  resource_id  INTEGER NOT NULL REFERENCES thread_resources(id) ON DELETE CASCADE,
+  upload_id    INTEGER NOT NULL REFERENCES uploads(id) ON DELETE CASCADE,
+  name         TEXT    NOT NULL DEFAULT '',  -- 版本名（可空，展示时退回版本号）
+  version      TEXT    NOT NULL DEFAULT '',  -- 版本号（如 1.2.0）
+  game_versions TEXT   NOT NULL DEFAULT '[]',-- 支持的游戏版本 JSON：[string]
+  loaders      TEXT    NOT NULL DEFAULT '[]',-- 支持的加载器 JSON：[string]（仅模组）
+  release_type TEXT    NOT NULL DEFAULT 'release', -- release / beta / alpha
+  changelog    TEXT    NOT NULL DEFAULT '',  -- 更新日志（Markdown）
+  file_name    TEXT    NOT NULL DEFAULT '',
+  file_size    INTEGER NOT NULL DEFAULT 0,
+  file_hash    TEXT    NOT NULL DEFAULT '',
+  downloads    INTEGER NOT NULL DEFAULT 0,
+  created_at   INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_resource_versions_resource ON resource_versions(resource_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_resource_versions_upload ON resource_versions(upload_id);
 CREATE INDEX IF NOT EXISTS idx_thread_attachments_upload ON thread_attachments(upload_id);
 
 -- 有奖问答（与帖子 / 资源 / 教程并列的第四个大类）--------------------------
@@ -1048,6 +1090,7 @@ INSERT OR IGNORE INTO boards (slug, name, description, icon, sort_order, created
   ('plugin-share', '插件分享', '发布和分享方块盒子插件包，下载后可在软件里一键安装', '🔌', 45, unixepoch()),
   ('schematic-share', '投影分享', '发布和分享 Litematica / WorldEdit 投影文件，下载后放进实例的 schematics 文件夹就能加载', '📐', 46, unixepoch()),
   ('tutorial-share', '教程分享', '图文 / 视频教程与攻略，支持目录、资料附件、折叠块和思维导图', '📚', 47, unixepoch()),
+  ('resource-share', '资源分享', '发布和分享 Java 版模组、资源包、光影包与数据包，下载后一键装进实例', '📦', 48, unixepoch()),
   ('website-nav', '网站导航', '分享好玩的 Minecraft 网站与工具网址，点开就能直达', '🌐', 49, unixepoch()),
   ('server-nav',  '服务器导航', '分享值得一起玩的服务器地址，复制地址或一键打开就能加入', '🖥️', 51, unixepoch()),
   ('feedback', '意见建议',   '功能建议、缺陷反馈、对官网和论坛的想法',     '💡', 50, unixepoch()),

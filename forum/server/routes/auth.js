@@ -14,6 +14,7 @@ import {
   createSession,
   destroySession,
   hashPassword,
+  hashSessionToken,
   publicUser,
   requireUser,
   sessionCookie,
@@ -274,7 +275,7 @@ export default function register(router) {
     }
     db.prepare('UPDATE users SET pass_hash = ?, password_set = 1 WHERE id = ?').run(hashPassword(next), user.id);
     // 改完密码把其他设备踢下线
-    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(user.id, ctx.token || '');
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(user.id, hashSessionToken(ctx.token || ''));
     return { ok: true };
   });
 

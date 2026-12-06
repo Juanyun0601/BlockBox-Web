@@ -473,15 +473,6 @@
   // 真管理员：次级管理员做不了的事（比如给人设管理权限）要挡住
   BB.isHeadAdmin = () => !!BB.state.me && BB.state.me.role === 'admin';
 
-  // 入站答题宽限期：2027 年 4 月 30 日 23:59（北京时间）前，没答题也能发帖、留言。
-  // 服务器把是否在宽限期内写进 me.quiz_grace，旧缓存里没有这个字段时按本机时间兜底
-  BB.quizGraceActive = () => {
-    const me = BB.state.me;
-    if (!me) return false;
-    if (typeof me.quiz_grace === 'boolean') return me.quiz_grace;
-    return Date.now() < Date.UTC(2027, 3, 30, 16, 0, 0);
-  };
-
   BB.loginLink = (next) =>
     `/login.html?next=${encodeURIComponent(next || location.pathname + location.search)}`;
 
@@ -518,6 +509,8 @@
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
   const SEARCH_SVG =
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+  const QUIZ_SVG =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="m8 12 2.6 2.6L16 9"/></svg>';
   const CARET_SVG =
     '<svg class="nav-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
@@ -606,6 +599,7 @@
             ${CUBE_SVG}<span>我的方块</span><span class="menu-extra" id="navPointsValue">${BB.num(me.points || 0)}</span>
           </a>
           <a class="nav-menu-row${rowActive('member')}" href="/member.html" role="menuitem" title="会员：支持者 / 体验会员 / 标准会员">${MEMBER_SVG}<span>会员</span>${memberBadge()}</a>
+          <a class="nav-menu-row${rowActive('quiz')}" href="/quiz.html" role="menuitem" title="入站答题">${QUIZ_SVG}<span>入站答题</span></a>
           <a class="nav-menu-row${rowActive('wallet')}" href="/wallet.html" role="menuitem" title="余额：充值、账单">${WALLET_SVG}<span>余额</span></a>
           <a class="nav-menu-row${rowActive('bills')}" href="/bills.html" role="menuitem" title="账单：充值、消费、创作分成">${BILLS_SVG}<span>账单</span></a>
           <a class="nav-menu-row${rowActive('friends')}" href="/friends.html" id="navFriendLink" role="menuitem">${FRIENDS_SVG}<span>好友</span>${friendBadge()}</a>
@@ -927,12 +921,12 @@
       .map((tag) => `<a class="tag" href="/search.html?q=${encodeURIComponent('#' + tag)}">#${BB.esc(tag)}</a>`)
       .join('');
 
-    // 插件帖 / 投影帖 / 教程帖 / 导航帖的讨论是评论，列表上别拿楼层回复数显示成 0
+    // 插件帖 / 投影帖 / 资源帖 / 教程帖 / 导航帖的讨论是评论，列表上别拿楼层回复数显示成 0
     const resourceThread =
-      !!(thread.plugin || thread.schematic) ||
+      !!(thread.plugin || thread.schematic || thread.resource) ||
       !!thread.tutorial ||
       !!thread.navigation ||
-      ['plugin-share', 'schematic-share', 'website-nav', 'server-nav'].includes(
+      ['plugin-share', 'schematic-share', 'resource-share', 'website-nav', 'server-nav'].includes(
         (thread.board || {}).slug || '',
       );
     const countValue = resourceThread ? thread.comment_count || 0 : thread.reply_count || 0;
@@ -954,8 +948,15 @@
 
   // ------------------------------------------------------------ 瀑布流封面卡（教程 / 资源 / 导航）
 
-  // 这五个板块的内容按「封面卡」排成瀑布流；其它板块仍用一行一条的列表。
-  const COVER_BOARD_SLUGS = ['tutorial-share', 'plugin-share', 'schematic-share', 'website-nav', 'server-nav'];
+  // 这六个板块的内容按「封面卡」排成瀑布流；其它板块仍用一行一条的列表。
+  const COVER_BOARD_SLUGS = [
+    'tutorial-share',
+    'plugin-share',
+    'schematic-share',
+    'resource-share',
+    'website-nav',
+    'server-nav',
+  ];
 
   /** 板块 slug / 帖子类型 → 封面卡的类型（决定占位渐变色和角标文案） */
   BB.coverKindOf = (thread) => {
@@ -963,6 +964,7 @@
     if (slug === 'tutorial-share' || thread.tutorial) return 'tutorial';
     if (slug === 'plugin-share' || thread.plugin) return 'plugin';
     if (slug === 'schematic-share' || thread.schematic) return 'schematic';
+    if (slug === 'resource-share' || thread.resource) return 'resource';
     if (slug === 'server-nav' || (thread.navigation && thread.navigation.kind === 'server')) return 'server';
     if (slug === 'website-nav' || thread.navigation) return 'website';
     return 'post';
@@ -972,6 +974,7 @@
     tutorial: { label: '教程', glyph: '📘' },
     plugin: { label: '插件', glyph: '🔌' },
     schematic: { label: '投影', glyph: '📐' },
+    resource: { label: '资源', glyph: '📦' },
     website: { label: '网站', glyph: '🌐' },
     server: { label: '服务器', glyph: '🖥️' },
     post: { label: '帖子', glyph: '💬' },
@@ -995,7 +998,7 @@
 
     const resourceThread =
       kind !== 'post' ||
-      ['plugin-share', 'schematic-share', 'website-nav', 'server-nav'].includes(
+      ['plugin-share', 'schematic-share', 'resource-share', 'website-nav', 'server-nav'].includes(
         (thread.board || {}).slug || '',
       );
     const countValue = resourceThread ? thread.comment_count || 0 : thread.reply_count || 0;

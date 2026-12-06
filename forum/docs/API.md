@@ -698,12 +698,12 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/me/cover \
 
 ## 入站答题
 
-发主题和回复都要求账号先通过入站答题（`assertCanPost` 统一拦截），未通过时返回
-`403 {"error": "发帖或回复前，需要先通过入站答题", "code": "quiz_required"}`。
+入站答题是自愿参加的社区小测，不再作为发帖 / 回复的前置条件：发帖、回复、评论、留言都只校验
+登录状态与禁言，答不答题都能发。
+
 答题结果绑定账号（`users.quiz_passed_at / quiz_best_score`），`/api/me` 的 `user` 里带
-`quiz_passed / quiz_passed_at / quiz_best_score`。
-答题宽限期内（2027 年 4 月 30 日 23:59，北京时间前）例外：没通过答题也能发帖和回复，
-`/api/me` 的 `user` 里会带 `quiz_grace: true`，宽限期一过自动恢复原要求。
+`quiz_passed / quiz_passed_at / quiz_best_score`。通过答题点亮「入站学士」勋章，满分再点亮
+「满腹经纶」勋章。
 
 ### GET /api/quiz/bank · 题库（需登录）
 
@@ -874,6 +874,96 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/upload \
 ```
 
 `thread_id` 用于跳回原帖；`plugin_id` 可与本地已装插件对账。
+
+---
+
+## 资源分享（模组 / 资源包 / 光影包 / 数据包）
+
+和插件帖、投影帖并列的第三类资源帖：发帖时带 `resource_kind` 与 `resource_upload_id`，
+主题固定发到「资源分享」（`resource-share`）板块。作品信息按 Modrinth 的项目字段存，
+版本单独一张表，启动器「资源」页的「方块盒子」下载源直接读这套接口。
+
+### POST /api/upload/resource · 上传资源文件
+
+请求体是 **资源文件的原始字节**，`?kind=mod|resourcepack|shader|datapack` 指定类型，
+原始文件名放在 `X-File-Name` 头里（URL 编码）。上限 300 MB（`MAX_RESOURCE_BYTES`），
+限流每账号 10 个/小时。
+
+校验：模组只收 `.jar`，资源包 / 光影包只收 `.zip`，数据包收 `.zip` / `.jar`；
+文件头必须是 zip（`PK\x03\x04`）——挡住改后缀的其它文件。
+
+```json
+{
+  "upload_id": 31,
+  "kind": "mod",
+  "name": "示例模组",
+  "file_name": "示例模组-1.0.jar",
+  "file_size": 204800,
+  "file_hash": "…（sha256）",
+  "url": "/uploads/res-2-….jar"
+}
+```
+
+### POST /api/threads 的资源字段
+
+```json
+{
+  "board": "general",
+  "title": "示例模组",
+  "content": "详细介绍（Markdown）",
+  "resource_kind": "mod",
+  "resource_upload_id": 31,
+  "resource_summary": "一句话简介",
+  "resource_categories": ["冒险", "装饰"],
+  "resource_license": "MIT",
+  "resource_icon_upload_id": 12,
+  "links": [{ "label": "官网", "url": "https://example.com" }],
+  "resource_version": {
+    "name": "首个版本",
+    "version": "1.0.0",
+    "game_versions": ["1.20.1", "1.21"],
+    "loaders": ["fabric"],
+    "release_type": "release",
+    "changelog": "- 第一个版本"
+  }
+}
+```
+
+- 板块由服务端固定成 `resource-share`；和插件帖、投影帖、教程、问答、导航互斥（400 `resource_conflict`）
+- 版本号必填；`game_versions` / `loaders` 只做声明，服务端不解析 jar
+- 一个文件只能绑一个版本（400 `resource_upload_taken`）
+- 详情接口的 `thread.resource` 带全部版本；列表接口只带 `latest_version` 与 `version_count`
+
+### GET /api/forum-resources · 资源列表（启动器在线资源源）
+
+| 参数 | 说明 |
+|---|---|
+| `kind` | `mod` / `resourcepack` / `shader` / `datapack`，省略 = 不限 |
+| `q` | 按资源名 / 简介 / 帖子标题模糊搜 |
+| `game_version` / `loader` | 只保留存在兼容版本的资源 |
+| `sort` | `latest`（默认）/ `updated` / `downloads` / `name` |
+| `page` / `per_page` | 默认 24 条/页，最大 60 |
+
+返回 `{ "resources": [{ id, thread_id, kind, name, summary, categories, license,
+links, icon, gallery, downloads, version_count, latest_version, author, thread }],
+"pagination": {…} }`。
+
+### GET /api/forum-resources/:id · 资源详情
+
+返回单个资源，附带 `description`（主题 1 楼正文）与 `versions`（新的在前），
+版本里的 `download_url` 是公开直下地址。
+
+### POST /api/forum-resources/:id/versions · 作者补版本
+
+作者 / 管理员调用，body `{ "upload_id": 32, "version": { "version": "1.1.0", … } }`；
+文件类型必须与作品类型一致，单个作品最多 100 个版本。
+
+### GET /api/forum-resources/versions/:vid/file · 下载文件
+
+同一 IP 10 分钟内只计一次下载，然后 **302** 到 CDN / 站内文件。
+这个口子免人机验证（下载线程不带令牌），文件本身在 `/uploads/` 下也是公开的。
+
+> 启动器收藏方块盒子资源时 `POST /api/me/content-favorites` 的 `source` 传 `blockbox`。
 
 ---
 
@@ -1245,7 +1335,7 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 }
 ```
 
-### POST /api/threads/:id/comments · 发表评论（需登录 + 入站答题）
+### POST /api/threads/:id/comments · 发表评论（需登录）
 
 ```json
 { "content": "说点什么，支持 Markdown（≤ 2000 字）" }
@@ -1351,7 +1441,7 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 - `mine`：我自己最近一次认领（被拒绝 / 已撤回也会带上一次结果），没有就是 `null`
 - `incoming`：我是本帖作者时，等待我处理的认领数量
 
-### POST /api/threads/:id/claim · 提交认领（需登录 + 入站答题）
+### POST /api/threads/:id/claim · 提交认领（需登录）
 
 ```json
 { "message": "我是这个作品的原创作者，原帖在 https://…" }
@@ -1796,13 +1886,13 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 
 `is_host` 表示这条评论是房主自己留的；`mine` 是当前登录用户发的（未登录时恒为 `false`）。
 
-### POST /api/lobby/rooms/:id/comments · 发表评论（需登录 + 入站答题）
+### POST /api/lobby/rooms/:id/comments · 发表评论（需登录）
 
 ```json
 { "content": "还缺哪个模组？" }
 ```
 
-`content` 1–300 字，会过违禁词检查；账号被禁言、没通过入站答题都会被拦下。
+`content` 1–300 字，会过违禁词检查；账号被禁言会被拦下。
 成功返回 `{ "comment": { … } }`，结构同上面的评论项。
 限流：同一账号每分钟 8 条（`429 rate_limited`）。
 

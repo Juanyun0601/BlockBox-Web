@@ -254,6 +254,8 @@ export const config = {
   maxSchematicBytes: num(env.MAX_SCHEMATIC_BYTES, 50 * 1024 * 1024),
   // 教程帖的资料附件（pdf / zip 等）单个上限，与投影一致给 50MB
   maxFileBytes: num(env.MAX_FILE_BYTES, 50 * 1024 * 1024),
+  // 资源分享（模组 / 资源包 / 光影包 / 数据包）单个文件上限：模组与光影包常见上百 MB
+  maxResourceBytes: num(env.MAX_RESOURCE_BYTES, 300 * 1024 * 1024),
   // 教程帖资料附件的扩展名白名单（小写、不带点；压缩包 + 常用文档）
   attachmentExts: (env.ATTACHMENT_EXTS || 'pdf,zip,rar,7z,txt,md,json,csv,log,mp3,wav,ogg')
     .split(',')

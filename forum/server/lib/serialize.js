@@ -96,6 +96,8 @@ export function threadOut(row, { withSnippet = true } = {}) {
     ...(row.tp_id ? { plugin: pluginOut(row) } : {}),
     // 投影帖：thread 上挂了投影文件才有
     ...(row.ts_id ? { schematic: schematicOut(row) } : {}),
+    // 资源帖：thread 上挂了模组 / 资源包 / 光影包 / 数据包才有
+    ...(row.res_id ? { resource: resourceOut(row) } : {}),
     // 教程帖：thread_tutorials 里有行就是；资料附件只在详情接口里给全
     ...(row.tut_id ? { tutorial: true } : {}),
     // 有奖问答：托管中的赏金与结算状态（中奖人 / 能否采纳由详情接口补齐）
@@ -139,6 +141,61 @@ export function linksOut(raw) {
   } catch {
     return [];
   }
+}
+
+/** JSON 数组列 → 字符串数组（脏数据一律折返成空数组） */
+function stringArrayOut(raw) {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(String(raw));
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => typeof item === 'string' && item).map((item) => item.slice(0, 40));
+  } catch {
+    return [];
+  }
+}
+
+/** 资源版本 → 对外 JSON（res 字段来自 resource_versions 的 rv_* 列） */
+function resourceVersionOut(row) {
+  return {
+    id: row.rv_id,
+    upload_id: row.rv_upload_id,
+    name: row.rv_name || '',
+    version: row.rv_version || '',
+    game_versions: stringArrayOut(row.rv_game_versions),
+    loaders: stringArrayOut(row.rv_loaders),
+    release_type: row.rv_release_type || 'release',
+    changelog: row.rv_changelog || '',
+    file_name: row.rv_file_name || '',
+    file_size: row.rv_file_size || 0,
+    file_hash: row.rv_file_hash || '',
+    downloads: row.rv_downloads || 0,
+    created_at: row.rv_created_at || 0,
+    download_url: `/api/forum-resources/versions/${row.rv_id}/file`,
+  };
+}
+
+/**
+ * thread_resources 行 → 资源帖详情里的 resource 对象。
+ * 版本清单只在详情接口补全；列表接口带 version_count 与 latest_version，够画卡片。
+ */
+export function resourceOut(row) {
+  const resource = {
+    id: row.res_id,
+    thread_id: row.id,
+    kind: row.res_kind || '',
+    name: row.res_name || row.title || '',
+    summary: row.res_summary || '',
+    categories: stringArrayOut(row.res_categories),
+    license: row.res_license || '',
+    links: linksOut(row.res_links),
+    icon: row.res_icon || '',
+    gallery: stringArrayOut(row.res_gallery),
+    downloads: row.res_downloads || 0,
+    version_count: row.res_version_count || 0,
+  };
+  if (row.rv_id) resource.latest_version = resourceVersionOut(row);
+  return resource;
 }
 
 /** thread_plugins 行 → 卡片展示用的插件 JSON */

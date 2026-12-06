@@ -34,7 +34,7 @@ export const MEDAL_DEFINITIONS = [
   {
     id: 'quiz',
     name: '入站学士',
-    description: '通过入站答题，拿到发帖和回复的资格。',
+    description: '通过入站答题，证明你熟悉社区规则和玩法。',
     condition: '通过入站答题',
     rarity: 'common',
     target: 1,

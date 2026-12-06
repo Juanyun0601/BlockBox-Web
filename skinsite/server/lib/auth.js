@@ -29,9 +29,13 @@ const SKIN_SESSION_USER_SQL = `
 
 export function userFromToken(token) {
   if (!token || typeof token !== 'string' || token.length > 200) return null;
-  // 先论坛 sessions（旧 Cookie / 启动器 Bearer），再皮肤站自己的 OAuth 会话
-  let row = db.prepare(SESSION_USER_SQL).get(token, now());
-  if (!row) row = db.prepare(SKIN_SESSION_USER_SQL).get(sha256Hex(token), now());
+  const hashed = sha256Hex(token);
+  // 论坛 sessions 表里存的是令牌的 sha256（2026-12 起）；先按哈希查，
+  // 查不到再按明文查一次，兼容论坛升级前签发、还没被就地改写的老会话。
+  let row = db.prepare(SESSION_USER_SQL).get(hashed, now());
+  if (!row) row = db.prepare(SESSION_USER_SQL).get(token, now());
+  // 再皮肤站自己的 OAuth 会话（库里同样只存 token 的 sha256）
+  if (!row) row = db.prepare(SKIN_SESSION_USER_SQL).get(hashed, now());
   if (!row) return null;
   if (row.status === 'banned') return null;
   return row;

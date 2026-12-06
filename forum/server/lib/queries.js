@@ -21,6 +21,16 @@ const THREAD_SELECT = `
          ts.links AS ts_links, ts.downloads AS ts_downloads,
          (SELECT COUNT(*) FROM thread_schematic_files sf WHERE sf.thread_id = t.id) AS ts_file_count,
          tt.thread_id AS tut_id,
+         tr.id AS res_id, tr.kind AS res_kind, tr.name AS res_name, tr.summary AS res_summary,
+         tr.categories AS res_categories, tr.license AS res_license, tr.links AS res_links,
+         tr.icon AS res_icon, tr.gallery AS res_gallery, tr.downloads AS res_downloads,
+         (SELECT COUNT(*) FROM resource_versions rvc WHERE rvc.resource_id = tr.id) AS res_version_count,
+         rv.id AS rv_id, rv.upload_id AS rv_upload_id, rv.name AS rv_name,
+         rv.version AS rv_version, rv.game_versions AS rv_game_versions, rv.loaders AS rv_loaders,
+         rv.release_type AS rv_release_type, rv.changelog AS rv_changelog,
+         rv.file_name AS rv_file_name, rv.file_size AS rv_file_size,
+         rv.file_hash AS rv_file_hash, rv.downloads AS rv_downloads,
+         rv.created_at AS rv_created_at,
          tq.thread_id AS tq_id, tq.bounty AS tq_bounty, tq.status AS tq_status,
          tq.deadline AS tq_deadline, tq.winner_post_id AS tq_winner_post_id,
          tq.winner_user_id AS tq_winner_user_id, tq.settle_source AS tq_settle_source,
@@ -36,6 +46,12 @@ const THREAD_SELECT = `
     LEFT JOIN users lu ON lu.id = t.last_post_user_id
     LEFT JOIN thread_plugins tp ON tp.thread_id = t.id
     LEFT JOIN thread_schematics ts ON ts.thread_id = t.id
+    LEFT JOIN thread_resources tr ON tr.thread_id = t.id
+    LEFT JOIN resource_versions rv ON rv.id = (
+      SELECT rv2.id FROM resource_versions rv2
+       WHERE rv2.resource_id = tr.id
+       ORDER BY rv2.created_at DESC, rv2.id DESC LIMIT 1
+    )
     LEFT JOIN thread_tutorials tt ON tt.thread_id = t.id
     LEFT JOIN thread_questions tq ON tq.thread_id = t.id
     LEFT JOIN thread_navigations tn ON tn.thread_id = t.id`;

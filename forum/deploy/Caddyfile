@@ -5,19 +5,26 @@ forum.blockbox.cc.cd {
 
 	# 反向代理到论坛进程
 	reverse_proxy 127.0.0.1:3210 {
+		# 应用按 X-Real-IP 取真实 IP（拿不到才退到 XFF 最后一跳），这里两个都给上
+		header_up X-Real-IP {remote_host}
 		header_up X-Forwarded-For {remote_host}
 		header_up X-Forwarded-Proto {scheme}
 	}
 
 	# 请求体上限按最大的那一类上传给：图片 4 MB、插件包 20 MB，
-	# 最大的是后台上传的安装包（.env 的 MAX_RELEASE_FILE_BYTES，默认 300 MB），
-	# 所以这里给 320MB 留余量；只按图片的 5 MB 配会让传安装包报 413。
+	# 最大的是后台上传的安装包（.env 的 MAX_RELEASE_FILE_BYTES，默认 300 MB）和
+	# 资源包（MAX_RESOURCE_BYTES，默认 300 MB），所以这里给 320MB 留余量；
+	# 只按图片的 5 MB 配会让传安装包报 413。
+	# 注意：这是全站上限。能按路径收紧就收紧（Nginx 那份配置就是这么做的），
+	# 否则任何人都能往任意接口灌 320MB。
 	request_body {
 		max_size 320MB
 	}
 
 	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
 		Referrer-Policy strict-origin-when-cross-origin
 	}
 }

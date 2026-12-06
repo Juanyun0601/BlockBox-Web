@@ -186,7 +186,7 @@ ${ld}
 <div class="wrap">
 <header class="site"><a href="${SITE_ORIGIN}/">方块盒子论坛</a><span>方块盒子官方玩家社区</span></header>
 ${body}
-<footer class="site">方块盒子 —— 现代开源免费的 Minecraft（我的世界）启动器。官网：<a href="https://mcblockbox.top/">mcblockbox.top</a></footer>
+<footer class="site">方块盒子 —— 现代开源的 Minecraft（我的世界）启动器。官网：<a href="https://mcblockbox.top/">mcblockbox.top</a></footer>
 </div>
 </body>
 </html>`;

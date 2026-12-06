@@ -28,10 +28,35 @@ export function sendJson(res, status, payload, headers = {}) {
   res.end(body);
 }
 
+/**
+ * CSP 先只报告、不拦截。
+ *
+ * 页面里还有内联样式/脚本和站外 iframe（B 站播放器），直接强制会把页面打残，
+ * 所以先用 Report-Only 跑：浏览器控制台里报出来的违规，一条条修掉（脚本外链化或加 nonce、
+ * 图床域名补进 img-src），确认干净了再把下面这个头换成强制版
+ * `content-security-policy`。下面这份就是目标策略，不是宽松占位。
+ */
+const CSP_TARGET = [
+  "default-src 'self'",
+  "img-src 'self' data: blob: https://skin.mcblockbox.top https://mcblockbox.top",
+  "style-src 'self' 'unsafe-inline'",
+  "script-src 'self'",
+  "connect-src 'self'",
+  "frame-src 'self' https://player.bilibili.com",
+  "font-src 'self' data:",
+  "media-src 'self' https:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
+
 export function applySecurityHeaders(res) {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
   res.setHeader('x-frame-options', 'SAMEORIGIN');
+  res.setHeader('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  res.setHeader('content-security-policy-report-only', CSP_TARGET);
 }
 
 /** 解析 Cookie 头 */
@@ -228,16 +253,37 @@ export async function serveFile(
   return true;
 }
 
+/** 把连接地址规整成裸 IP：剥掉 IPv6 方括号/端口，::ffff:1.2.3.4 还原成 1.2.3.4 */
+function cleanIp(value) {
+  const ip = String(value || '').trim();
+  if (!ip) return '';
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const v4WithPort = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/.exec(ip);
+  if (v4WithPort) return v4WithPort[1];
+  const bracketed = /^\[([0-9a-fA-F:.]+)\](?::\d+)?$/.exec(ip); // [::1] 或 [::1]:8080
+  if (bracketed) return bracketed[1];
+  return ip;
+}
+
 export function clientIp(req) {
   if (config.trustProxy) {
+    // 只信我们这层反代写进来的 X-Real-IP（nginx 里是 $remote_addr，且已按 real_ip 还原成真实客户端）。
+    // X-Forwarded-For 是「客户端, 代理1, 代理2…」拼起来的字符串，最左边那段完全由请求方决定，
+    // 拿它当限流键等于把限流开关交给攻击者（伪造一个头就能刷新额度）。
+    // 真要退化到 XFF，也只取最右一段——那是离我们最近的那一跳，加不了伪造。
+    const real = cleanIp(req.headers['x-real-ip']);
+    if (real) return real;
     const forwarded = req.headers['x-forwarded-for'];
     if (typeof forwarded === 'string' && forwarded.length > 0) {
-      return forwarded.split(',')[0].trim();
+      const parts = forwarded
+        .split(',')
+        .map((item) => cleanIp(item))
+        .filter(Boolean);
+      if (parts.length > 0) return parts[parts.length - 1];
     }
-    const real = req.headers['x-real-ip'];
-    if (typeof real === 'string' && real.length > 0) return real.trim();
   }
-  return req.socket.remoteAddress || 'unknown';
+  return cleanIp(req.socket.remoteAddress) || 'unknown';
 }
 
 /** 是否为安全方法 */

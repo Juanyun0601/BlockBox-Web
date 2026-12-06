@@ -543,7 +543,7 @@ window.BB_I18N_DICT = Object.assign(window.BB_I18N_DICT || {}, {
   "方块<em>Library</em>": "方塊<em>Library</em>",
   "方块盒子 → 设置 → <strong>AI 助手</strong> → <strong>本地 MCP 服务器</strong> → 勾选「启用本地 MCP 服务器」（端口默认 <code>17890</code>，一般不用改）。": "方塊盒子 → 設定 → <strong>AI 助手</strong> → <strong>本地 MCP 伺服器</strong> → 勾選「啟用本地 MCP 伺服器」（連接埠預設 <code>17890</code>，一般不用改）。",
   "方块盒子 → 设置 → <strong>AI Assistant</strong> → <strong>本地 MCP 服务器</strong> → 勾选「启用本地 MCP 服务器」（端口默认 <code>17890</code>，一般不用改）。": "方塊盒子 → 設定 → <strong>AI Assistant</strong> → <strong>本地 MCP 伺服器</strong> → 勾選「啟用本地 MCP 伺服器」（連接埠預設 <code>17890</code>，一般不用改）。",
-  "方块盒子（BlockBox）是一款社区开发的 Minecraft 启动器：完全免费、以 GPL-3.0 开源，支持 Windows、Linux、鸿蒙 HarmonyOS 与 Android 四大平台，macOS 版本还在计划中。除了下载和启动游戏，它还内置了实例助手、AI 助手、3D 皮肤编辑器、联机、投影编辑和插件生态。": "方塊盒子（BlockBox）是一款社群開發的 Minecraft 啟動器：完全免費、以 GPL-3.0 開源，支援 Windows、Linux、鴻蒙 HarmonyOS 與 Android 四大平台，macOS 版本還在計劃中。除了下載和啟動遊戲，它還內建了實例助手、AI 助手、3D 皮膚編輯器、多人遊戲、投影編輯和插件生態。",
+  "方块盒子（BlockBox）是一款社区开发的 Minecraft 启动器：以 GPL-3.0 开源，支持 Windows、Linux、鸿蒙 HarmonyOS 与 Android 四大平台，macOS 版本还在计划中。除了下载和启动游戏，它还内置了实例助手、AI 助手、3D 皮肤编辑器、联机、投影编辑和插件生态。": "方塊盒子（BlockBox）是一款社群開發的 Minecraft 啟動器：以 GPL-3.0 開源，支援 Windows、Linux、鴻蒙 HarmonyOS 與 Android 四大平台，macOS 版本還在計劃中。除了下載和啟動遊戲，它還內建了實例助手、AI 助手、3D 皮膚編輯器、多人遊戲、投影編輯和插件生態。",
   "方块盒子的全部文档都放在这里：从第一次下载安装，到写出自己的插件、把站点接进开放平台。想查什么，直接搜。": "方塊盒子的全部文件都放在這裡：從第一次下載安裝，到寫出自己的插件、把網站接進開放平台。想查什麼，直接搜。",
   "方块盒子官网首页": "方塊盒子官網首頁",
   "方块盒子会记录「游戏真正跑起来」的时长，选版本、下载、等进度的时间不算在内。这些数字在账户管理的「游玩」页和年度报告里都能看到。": "方塊盒子會記錄「遊戲真正跑起來」的時長，選版本、下載、等進度的時間不算在內。這些數字在帳戶管理的「遊玩」頁和年度報告裡都能看到。",

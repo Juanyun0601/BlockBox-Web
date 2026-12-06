@@ -683,7 +683,7 @@ export default function register(router) {
 
   // ---------------- 房间评论：详情页留言 ----------------
   //
-  // 读评论公开；发评论要求登录且通过入站答题（和发帖 / 回复同一套资格），
+  // 读评论公开；发评论要求登录（和发帖 / 回复同一套资格），
   // 删除允许评论者本人、房主和管理员。
 
   router.get('/api/lobby/rooms/:id/comments', async (ctx) => {
@@ -710,7 +710,7 @@ export default function register(router) {
   });
 
   router.post('/api/lobby/rooms/:id/comments', async (ctx) => {
-    // 和发帖 / 回复一致：没登录、被禁言、没通过入站答题都不让发
+    // 和发帖 / 回复一致：没登录、被禁言都不让发
     const user = assertCanPost(ctx.user, 'reply');
     const room = liveRoom(Number(ctx.params.id));
     if (!room) {

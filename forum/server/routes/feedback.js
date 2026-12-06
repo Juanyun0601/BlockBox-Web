@@ -179,7 +179,7 @@ export default function register(router) {
 
   // ---------------- 反馈详情页评论：对着某条反馈留言讨论 ----------------
   //
-  // 与房间评论同一套规矩：看评论公开；发评论要求登录且通过入站答题；
+  // 与房间评论同一套规矩：看评论公开；发评论要求登录；
   // 删除允许评论者本人、反馈提交者（清理自己反馈下的留言）和管理员。
 
   /** 一条评论最多 300 字，和房间评论 / 帖子评论一致 */
@@ -237,7 +237,7 @@ export default function register(router) {
   });
 
   router.post('/api/feedbacks/:id/comments', async (ctx) => {
-    // 和发帖 / 回复一致：没登录、被禁言、没通过入站答题都不让发
+    // 和发帖 / 回复一致：没登录、被禁言都不让发
     const user = assertCanPost(ctx.user, 'reply');
     const feedback = db
       .prepare('SELECT id, user_id FROM feedbacks WHERE id = ?')

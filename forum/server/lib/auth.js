@@ -31,13 +31,30 @@ export function verifyPassword(password, stored) {
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
 
+/**
+ * 会话令牌在库里只存这个哈希。
+ *
+ * 令牌本身是随机 256 位，不需要慢哈希，sha256 足够；这样数据库文件或备份外泄时，
+ * 拿到的是哈希而不是能直接塞进 Cookie 的登录态。
+ */
+export function hashSessionToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
 export function createSession(userId, { ip = '', ua = '' } = {}) {
   const token = crypto.randomBytes(32).toString('base64url');
   const createdAt = now();
   const expiresAt = createdAt + config.sessionDays * 86400;
   db.prepare(
     'INSERT INTO sessions (token, user_id, created_at, expires_at, ip, ua) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(token, userId, createdAt, expiresAt, String(ip).slice(0, 64), String(ua).slice(0, 200));
+  ).run(
+    hashSessionToken(token),
+    userId,
+    createdAt,
+    expiresAt,
+    String(ip).slice(0, 64),
+    String(ua).slice(0, 200),
+  );
   return { token, expiresAt };
 }
 
@@ -55,8 +72,22 @@ const SESSION_USER_SQL = `
 /** 用 token 换用户，顺手刷新最近活跃时间（5 分钟一次） */
 export function userFromToken(token) {
   if (!token) return null;
-  const row = db.prepare(SESSION_USER_SQL).get(token, now());
+  const hashed = hashSessionToken(token);
+  let row = db.prepare(SESSION_USER_SQL).get(hashed, now());
+  let legacyToken = '';
+  if (!row) {
+    // 升级前签发的会话在库里还是明文令牌：认一次，并就地改写成哈希，老用户不用重新登录
+    row = db.prepare(SESSION_USER_SQL).get(token, now());
+    if (row) legacyToken = token;
+  }
   if (!row) return null;
+  if (legacyToken) {
+    try {
+      db.prepare('UPDATE sessions SET token = ? WHERE token = ?').run(hashed, legacyToken);
+    } catch {
+      // 并发的另一个请求已经改写过了，忽略即可
+    }
+  }
   const current = now();
   if (current - row.last_seen_at > 300) {
     db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(current, row.id);
@@ -67,7 +98,8 @@ export function userFromToken(token) {
 
 export function destroySession(token) {
   if (!token) return;
-  db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  // 老会话可能是明文存的，两种形态一起删，避免留下还能用的登录态
+  db.prepare('DELETE FROM sessions WHERE token IN (?, ?)').run(hashSessionToken(token), String(token));
 }
 
 export function sessionCookie(res, token, expiresAt) {
@@ -119,27 +151,11 @@ export function requireHeadAdmin(user) {
   return user;
 }
 
-/**
- * 入站答题宽限期：2027 年 4 月 30 日 23:59（北京时间）前，
- * 没通过答题的账号也能发帖、回复和留言（临时放宽，到期自动恢复原要求）。
- *   2027-05-01 00:00:00 +08:00 → 2027-04-30T16:00:00Z（结束时刻不含）
- */
-export const QUIZ_GRACE_END = Math.floor(Date.UTC(2027, 3, 30, 16, 0, 0) / 1000);
-
-/** 现在是否还在答题宽限期内 */
-export function quizGraceActive(at = now()) {
-  return Number(at) < QUIZ_GRACE_END;
-}
-
-/** 发帖 / 回复前检查账号状态 */
+/** 发帖 / 回复前检查账号状态（只看登录与禁言，不再要求先过入站答题） */
 export function assertCanPost(user, kind = 'thread') {
   requireUser(user);
   const mute = muteError(user, kind);
   if (mute) throw mute;
-  // 入站答题和账号绑定：没通过的账号不能发帖、不能回复（答题宽限期内临时放开）
-  if (!user.quiz_passed_at && !quizGraceActive()) {
-    throw new HttpError(403, '发帖或回复前，需要先通过入站答题', 'quiz_required');
-  }
   return user;
 }
 
@@ -225,8 +241,6 @@ export function publicUser(row, { self = false } = {}) {
     quiz_passed: !!row.quiz_passed_at,
     quiz_passed_at: row.quiz_passed_at || 0,
     quiz_best_score: row.quiz_best_score ?? -1,
-    // 入站答题宽限期：没通过答题时告诉前端「现在不答题也能发」（只对本人有意义）
-    quiz_grace: !!self && !row.quiz_passed_at && quizGraceActive(),
     created_at: row.created_at,
     last_seen_at: row.last_seen_at || 0,
     // 会员身份（支持者永久 / 体验、标准按到期时间）：勋章墙、个人主页和购买页都看这个

@@ -26,7 +26,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SITE = resolve(HERE, '..');
 const LIB = join(SITE, 'library');
 const CHECK_ONLY = process.argv.includes('--check');
-const V = '20261126c';
+const V = '20261205a';
 
 const read = (p) => readFileSync(p, 'utf8');
 const write = (p, s) => {
@@ -199,14 +199,14 @@ function page(p) {
 <meta property="og:title" content="${esc(p.ogTitle || p.title)}">
 <meta property="og:description" content="${esc(p.desc)}">
 <meta property="og:url" content="${p.canonical}">
-<meta property="og:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<meta property="og:image" content="https://mcblockbox.top/assets/img/og-cover.png?v=20261205a">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(p.ogTitle || p.title)}">
 <meta name="twitter:description" content="${esc(p.desc)}">
-<meta name="twitter:image" content="https://mcblockbox.top/assets/img/og-cover.png">
+<meta name="twitter:image" content="https://mcblockbox.top/assets/img/og-cover.png?v=20261205a">
 <link rel="stylesheet" href="assets/library.css?v=${V}">
 <script src="../assets/theme.js?v=20261030"></script>
-<script src="../assets/i18n.js?v=20261126b" data-i18n-extra="library"></script>
+<script src="../assets/i18n.js?v=20261205a" data-i18n-extra="library"></script>
 <script type="application/ld+json">
 ${JSON.stringify(p.jsonld, null, 2)}
 </script>
@@ -236,7 +236,7 @@ ${TABS(p.key)}
       </button>
       <a class="btn btn-ghost btn-sm" href="https://forum.mcblockbox.top/" target="_blank" rel="noopener">论坛</a>
       <a class="btn btn-ghost btn-sm" href="../changelog.html">更新日志</a>
-      <a class="btn btn-primary btn-sm" href="../download.html">免费下载</a>
+      <a class="btn btn-primary btn-sm" href="../download.html">下载</a>
       <button class="nav-burger nav-toggle" type="button" aria-label="打开文档目录" aria-expanded="false" aria-controls="navDrawer">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>

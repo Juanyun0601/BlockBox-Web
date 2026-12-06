@@ -8,6 +8,7 @@ import { saveLogFile } from '../lib/log-files.js';
 import { savePluginPackage } from '../lib/plugins.js';
 import { saveSchematicFile } from '../lib/schematics.js';
 import { saveAttachmentFile } from '../lib/attachments.js';
+import { saveResourceFile, isResourceKind } from '../lib/resources.js';
 import { config } from '../config.js';
 import { markAllRead, markRead, notifyAdminMessage, unreadNotifications } from '../lib/notify.js';
 import { friendshipBetween } from '../lib/social.js';
@@ -61,6 +62,21 @@ export default function register(router) {
     const fileName = decodeURIComponent((ctx.req.headers['x-file-name'] || '').toString());
     const buffer = await readRawBody(ctx.req, config.maxSchematicBytes);
     return saveSchematicFile(buffer, { userId: user.id, fileName });
+  });
+
+  // ---------------- 资源帖：上传模组 / 资源包 / 光影包 / 数据包 ----------------
+  // 资源类型从 query 带过来（?kind=mod），原文件名沿用 X-File-Name 约定。
+  // 校验口径见 lib/resources.js：扩展名按类型、文件头必须是 zip / jar、大小有上限。
+
+  router.post('/api/upload/resource', async (ctx) => {
+    const user = requireUser(ctx.user);
+    enforce(`upload-resource:${user.id}`, 10, 60 * 60 * 1000, '资源上传太频繁');
+
+    const kind = String(ctx.url.searchParams.get('kind') || '').toLowerCase();
+    if (!isResourceKind(kind)) throw badRequest('资源类型不正确', 'resource_kind_invalid');
+    const fileName = decodeURIComponent((ctx.req.headers['x-file-name'] || '').toString());
+    const buffer = await readRawBody(ctx.req, config.maxResourceBytes);
+    return saveResourceFile(buffer, { userId: user.id, fileName, kind });
   });
 
   // ---------------- 教程帖：上传资料附件 ----------------

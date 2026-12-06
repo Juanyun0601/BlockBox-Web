@@ -169,7 +169,6 @@ CREATE TABLE IF NOT EXISTS dev_link_cards (
 | `forbidden` | 403 | 无权访问该资源 |
 | `app_suspended` | 403 | 应用已被下架 |
 | `capability_required` | 403 | 缺少对应能力（附 `capability` 字段） |
-| `quiz_required` | 403 | 授权账号还没通过入站答题，不能发帖 |
 | `invalid_client` | 400 | client_id / client_secret 不对 |
 | `invalid_redirect_uri` | 400 | 回调地址不在白名单 |
 | `invalid_grant` | 400 | 授权码/刷新令牌无效或过期 |
@@ -428,7 +427,7 @@ client 认证支持 body 里的 `client_id` + `client_secret`，也支持 HTTP B
 }
 ```
 
-- 以授权用户身份发帖；沿用违禁词、禁言、入站答题、发帖频控（每用户 6 帖 / 小时）。
+- 以授权用户身份发帖；沿用违禁词、禁言、发帖频控（每用户 6 帖 / 小时）。
 - 导航板块写入 `thread_navigations`（`kind` 由 board 决定），其余为普通帖子。
 - 响应：
 
@@ -437,7 +436,7 @@ client 认证支持 body 里的 `client_id` + `client_secret`，也支持 HTTP B
   "url": "https://forum.mcblockbox.top/thread.html?id=128", "created_at": 1763800000 } }
 ```
 
-- 错误：`quiz_required` / `muted` / `banned_word` / `rate_limited` / `bad_request`。
+- 错误：`muted` / `banned_word` / `rate_limited` / `bad_request`。
 
 ### 8.3 `POST /api/dev/v1/lobby/rooms`（`lobby:write`）
 

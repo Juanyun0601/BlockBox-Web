@@ -3,8 +3,14 @@ import { badRequest, forbidden, notFound } from '../lib/http.js';
 import { assertCanPost, isAdminRole, requireAdmin, requireUser } from '../lib/auth.js';
 import { enforce } from '../lib/rate-limit.js';
 import { bool, text } from '../lib/validate.js';
-import { boardOut, postOut, threadOut, snippetOf, attachmentOut } from '../lib/serialize.js';
+import { boardOut, postOut, threadOut, snippetOf, attachmentOut, resourceOut } from '../lib/serialize.js';
 import { notifyThreadActivity } from '../lib/notify.js';
+import {
+  isResourceKind,
+  parseResourceVersion,
+  parseStringList,
+  MAX_RESOURCE_VERSIONS,
+} from '../lib/resources.js';
 import {
   baseNameOf,
   cleanFileName,
@@ -52,6 +58,8 @@ const viewSeen = new Map();
 // 普通发帖的板块下拉里不提供（与插件分享 / 投影分享 / 教程分享同一口径）
 const WEBSITE_NAV_BOARD_SLUG = 'website-nav';
 const SERVER_NAV_BOARD_SLUG = 'server-nav';
+// 资源发布（模组 / 资源包 / 光影包 / 数据包）固定发到「资源分享」板块
+const RESOURCE_BOARD_SLUG = 'resource-share';
 
 /** 标签：数组或逗号/空格分隔的字符串，最多 4 个，每个最多 12 字 */
 function parseTags(input) {
@@ -93,6 +101,47 @@ function schematicFilesOf(threadId) {
       file_name: row.file_name || '',
       file_size: row.file_size || 0,
       downloads: row.downloads || 0,
+    }));
+}
+
+/**
+ * 一条资源帖的全部版本（按发布时间倒序，最新的排最前）。
+ * 列表 / 详情 / 启动器下载都用同一份字段；download_url 是公开可直下的文件地址，
+ * 走 /api/forum-resources/versions/:vid/file（服务端计数后 302 到 CDN / 站内文件）。
+ */
+function resourceVersionsOf(resourceId) {
+  const parseList = (raw) => {
+    try {
+      const parsed = JSON.parse(raw || '[]');
+      return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
+    } catch {
+      return [];
+    }
+  };
+  return db
+    .prepare(
+      `SELECT id, upload_id, name, version, game_versions, loaders, release_type, changelog,
+              file_name, file_size, file_hash, downloads, created_at
+         FROM resource_versions
+        WHERE resource_id = ?
+        ORDER BY created_at DESC, id DESC`,
+    )
+    .all(resourceId)
+    .map((row) => ({
+      id: row.id,
+      upload_id: row.upload_id,
+      name: row.name || '',
+      version: row.version || '',
+      game_versions: parseList(row.game_versions),
+      loaders: parseList(row.loaders),
+      release_type: row.release_type || 'release',
+      changelog: row.changelog || '',
+      file_name: row.file_name || '',
+      file_size: row.file_size || 0,
+      file_hash: row.file_hash || '',
+      downloads: row.downloads || 0,
+      created_at: row.created_at || 0,
+      download_url: `/api/forum-resources/versions/${row.id}/file`,
     }));
 }
 
@@ -542,7 +591,7 @@ export default function register(router) {
 
   // ---------------- 资源收藏（启动器在线资源） ----------------
 
-  const VALID_CONTENT_SOURCES = new Set(['curseforge', 'modrinth']);
+  const VALID_CONTENT_SOURCES = new Set(['curseforge', 'modrinth', 'blockbox']);
   const CONTENT_META_MAX = 8 * 1024;
 
   /** 校验并规整一条资源收藏（单个上报 / 批量补传共用） */
@@ -816,6 +865,11 @@ export default function register(router) {
       detail.schematic.files = schematicFilesOf(threadId);
     }
 
+    // 资源帖：把全部版本一起带上（启动器资源详情页按这份清单画版本卡）
+    if (detail.resource) {
+      detail.resource.versions = resourceVersionsOf(detail.resource.id);
+    }
+
     // 轮播图：资源帖 / 导航帖的展示图（图片 + B 站视频），只在详情给全，列表不带
     detail.carousel = carouselOf(threadId);
 
@@ -935,8 +989,76 @@ export default function register(router) {
     }
     const schematicUpload = schematicFiles[0] || null;
 
+    // 资源帖：带 resource_kind + resource_upload_id 就把上传绑到这条主题，
+    // 并登记第一个版本。作品信息按 Modrinth 的项目字段存：简介、分类、许可证、相关链接、
+    // 图标与展示图；版本信息单独一张表，作者之后还能继续补版本。
+    const rawResourceKind = String(body.resource_kind || '').toLowerCase();
+    const hasResource = rawResourceKind !== '';
+    let resourceUpload = null;
+    let resourceMeta = null;
+    let resourceVersion = null;
+    if (hasResource) {
+      if (!isResourceKind(rawResourceKind)) {
+        throw badRequest('资源类型不正确', 'resource_kind_invalid');
+      }
+      const uploadId = Number(body.resource_upload_id);
+      if (!Number.isInteger(uploadId) || uploadId <= 0) {
+        throw badRequest('请先上传资源文件', 'resource_upload_missing');
+      }
+      const upload = db.prepare('SELECT * FROM uploads WHERE id = ? AND user_id = ?').get(uploadId, user.id);
+      if (!upload || upload.deleted) throw notFound('资源上传不存在，请重新上传');
+      if (upload.kind !== 'resource') throw badRequest('该上传不是资源文件', 'not_resource_upload');
+      let uploadMeta = {};
+      try {
+        uploadMeta = JSON.parse(upload.meta || '{}');
+      } catch {
+        uploadMeta = {};
+      }
+      if (uploadMeta.resource_kind && uploadMeta.resource_kind !== rawResourceKind) {
+        throw badRequest('资源类型和上传的文件不一致', 'resource_kind_mismatch');
+      }
+      if (db.prepare('SELECT resource_id FROM resource_versions WHERE upload_id = ?').get(uploadId)) {
+        throw badRequest('这个资源文件已经绑定过版本了', 'resource_upload_taken');
+      }
+
+      const summary = text(body.resource_summary, { field: '资源简介', max: 200, optional: true });
+      const categories = parseStringList(body.resource_categories, { maxItems: 8, maxLength: 20 });
+      const license = text(body.resource_license, { field: '许可证', max: 40, optional: true });
+      // 图标：和图床同一口径，必须是本人上传的图片
+      let icon = '';
+      const rawIconId = Number(body.resource_icon_upload_id);
+      if (Number.isInteger(rawIconId) && rawIconId > 0) {
+        const iconUpload = db
+          .prepare('SELECT * FROM uploads WHERE id = ? AND user_id = ?')
+          .get(rawIconId, user.id);
+        if (!iconUpload || iconUpload.deleted) throw notFound('图标上传不存在，请重新上传');
+        if (iconUpload.kind !== 'img') throw badRequest('图标只能用图片上传接口传的图片', 'icon_not_image');
+        icon = iconUpload.url;
+      }
+
+      resourceVersion = parseResourceVersion(body.resource_version, rawResourceKind);
+      resourceUpload = {
+        id: upload.id,
+        size: upload.size,
+        fileName: uploadMeta.file_name || '',
+        fileHash: uploadMeta.file_hash || '',
+      };
+      resourceMeta = {
+        kind: rawResourceKind,
+        name: title,
+        summary,
+        categories,
+        license,
+        icon,
+        links,
+      };
+    }
+
     if (pluginUpload && schematicUpload) {
       throw badRequest('一条帖子只能挂一个资源：插件和投影请分开发布', 'resource_conflict');
+    }
+    if (resourceUpload && (pluginUpload || schematicUpload)) {
+      throw badRequest('一条帖子只能挂一个资源：资源文件请和插件 / 投影分开发布', 'resource_conflict');
     }
 
     // 教程帖：body.tutorial 为真按教程帖处理，正文可带资料附件（先 POST /api/upload/file
@@ -945,8 +1067,8 @@ export default function register(router) {
     const isTutorial = body.tutorial === true || body.tutorial === 1;
     let tutorialAttachments = [];
     if (isTutorial) {
-      if (pluginUpload || schematicUpload) {
-        throw badRequest('教程帖不能同时挂插件或投影附件', 'resource_conflict');
+      if (pluginUpload || schematicUpload || resourceUpload) {
+        throw badRequest('教程帖不能同时挂插件、投影或资源附件', 'resource_conflict');
       }
       const rawIds = Array.isArray(body.attachment_ids) ? body.attachment_ids : [];
       const uniqueIds = [...new Set(rawIds.map((item) => Number(item)).filter((item) => Number.isInteger(item) && item > 0))];
@@ -982,8 +1104,8 @@ export default function register(router) {
     const isQuestion = body.question === true || body.question === 1;
     let bounty = 0;
     if (isQuestion) {
-      if (pluginUpload || schematicUpload) {
-        throw badRequest('有奖问答不能同时挂插件或投影附件', 'resource_conflict');
+      if (pluginUpload || schematicUpload || resourceUpload) {
+        throw badRequest('有奖问答不能同时挂插件、投影或资源附件', 'resource_conflict');
       }
       if (isTutorial) throw badRequest('有奖问答和教程只能选一种发布', 'resource_conflict');
       bounty = normalizeBounty(body.bounty);
@@ -998,8 +1120,8 @@ export default function register(router) {
     let navigationKind = '';
     let navigationUrl = '';
     if (isNavigation) {
-      if (pluginUpload || schematicUpload) {
-        throw badRequest('导航帖不能同时挂插件或投影附件', 'resource_conflict');
+      if (pluginUpload || schematicUpload || resourceUpload) {
+        throw badRequest('导航帖不能同时挂插件、投影或资源附件', 'resource_conflict');
       }
       if (isTutorial) throw badRequest('导航帖和教程只能选一种发布', 'resource_conflict');
       if (isQuestion) throw badRequest('导航帖和有奖问答只能选一种发布', 'resource_conflict');
@@ -1019,17 +1141,29 @@ export default function register(router) {
       board = navBoard;
     }
 
+    // 资源帖：固定发到「资源分享」板块，和插件 / 投影一样不跟发帖人选的板块走
+    if (hasResource) {
+      const resourceBoard = boardBySlug(RESOURCE_BOARD_SLUG);
+      if (!resourceBoard) throw badRequest('资源分享板块暂未开放', 'resource_board_missing');
+      board = resourceBoard;
+    }
+
     // 轮播图：资源帖 / 导航帖可带的展示图（图片 + B 站视频），随帖子一起绑定
     const carouselItems = parseCarouselItems(body.carousel, user.id);
+    // 资源作品的展示图沿用轮播里的图片（Modrinth 的 gallery 语义），视频不进画廊
+    const resourceGallery = carouselItems
+      .filter((item) => item.kind === 'image' && item.url)
+      .map((item) => item.url)
+      .slice(0, 8);
 
     // 封面：教程 / 资源 / 导航三个大分类才带封面（帖子 / 问答忽略这个字段），
     // 列表瀑布流只加载它的小图，作者不传就显示类型渐变占位
-    const allowsCover = Boolean(pluginUpload || schematicUpload || isTutorial || isNavigation);
+    const allowsCover = Boolean(pluginUpload || schematicUpload || resourceUpload || isTutorial || isNavigation);
     const cover = allowsCover ? coverFromUploadId(body.cover_upload_id, user.id) : null;
 
     // 社区活动：按发布的大类算奖励（资源 / 教程 / 导航 500，帖子 / 问答 100）
     const activityKind =
-      pluginUpload || schematicUpload
+      pluginUpload || schematicUpload || resourceUpload
         ? 'resource'
         : isTutorial
           ? 'tutorial'
@@ -1129,8 +1263,7 @@ export default function register(router) {
           schematicUpload.file_hash || '',
           stringifyResourceLinks(links),
           timestamp,
-        );
-        // 完整清单：第一份也在里面，顺序就是用户上传的顺序
+        );        // 完整清单：第一份也在里面，顺序就是用户上传的顺序
         for (let index = 0; index < schematicFiles.length; index += 1) {
           const file = schematicFiles[index];
           db.prepare(
@@ -1149,6 +1282,46 @@ export default function register(router) {
           );
         }
       }
+      if (resourceUpload) {
+        const insertedResource = db
+          .prepare(
+            `INSERT INTO thread_resources
+               (thread_id, kind, name, summary, categories, license, links, icon, gallery, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            id,
+            resourceMeta.kind,
+            resourceMeta.name || title,
+            resourceMeta.summary || '',
+            JSON.stringify(resourceMeta.categories || []),
+            resourceMeta.license || '',
+            stringifyResourceLinks(resourceMeta.links),
+            resourceMeta.icon || '',
+            JSON.stringify(resourceGallery),
+            timestamp,
+          );
+        const resourceId = Number(insertedResource.lastInsertRowid);
+        db.prepare(
+          `INSERT INTO resource_versions
+             (resource_id, upload_id, name, version, game_versions, loaders, release_type,
+              changelog, file_name, file_size, file_hash, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          resourceId,
+          resourceUpload.id,
+          resourceVersion.name || '',
+          resourceVersion.version || '',
+          JSON.stringify(resourceVersion.gameVersions || []),
+          JSON.stringify(resourceVersion.loaders || []),
+          resourceVersion.releaseType || 'release',
+          resourceVersion.changelog || '',
+          resourceUpload.fileName || '',
+          resourceUpload.size || 0,
+          resourceUpload.fileHash || '',
+          timestamp,
+        );
+      }
       db.prepare('UPDATE users SET thread_count = thread_count + 1, post_count = post_count + 1 WHERE id = ?').run(
         user.id,
       );
@@ -1157,6 +1330,13 @@ export default function register(router) {
     });
 
     indexThread(created.threadId);
+    // 资源作品的简介 / 分类也进搜索索引，搜分类词也能找到作品
+    if (resourceUpload) {
+      addSearchEntry(
+        created.threadId,
+        `${resourceMeta.summary || ''} ${(resourceMeta.categories || []).join(' ')}`.trim(),
+      );
+    }
     safeNotify({
       thread: { id: created.threadId, author_id: user.id, title },
       post: { id: created.postId, content },
@@ -1238,6 +1418,275 @@ export default function register(router) {
           : null,
       })),
       pagination: { page, per_page: perPage, total, pages: Math.max(1, Math.ceil(total / perPage)) },
+    };
+  });
+
+  // ---------------- 资源分享：启动器在线资源列表 / 详情 / 版本 ----------------
+  // 资源帖挂在「资源分享」板块，作品信息按 Modrinth 的项目字段存：
+  // 名称、简介、分类、许可证、相关链接、图标、展示图，版本单独一张表。
+  // 列表 / 详情接口给启动器「在线资源 → 方块盒子源」与资源详情页使用。
+
+  /** 列表接口的行（列名对齐 serialize.resourceOut） */
+  const FORUM_RESOURCE_SELECT = `
+    SELECT tr.id AS res_id, tr.thread_id, tr.kind AS res_kind, tr.name AS res_name,
+           tr.summary AS res_summary, tr.categories AS res_categories, tr.license AS res_license,
+           tr.links AS res_links, tr.icon AS res_icon, tr.gallery AS res_gallery,
+           tr.downloads AS res_downloads,
+           (SELECT COUNT(*) FROM resource_versions rvc WHERE rvc.resource_id = tr.id) AS res_version_count,
+           t.id, t.title, t.created_at, t.last_post_at, t.views, t.reply_count,
+           u.id AS author_id, u.username AS author_username,
+           u.display_name AS author_display_name, u.avatar AS author_avatar,
+           rv.id AS rv_id, rv.upload_id AS rv_upload_id, rv.name AS rv_name,
+           rv.version AS rv_version, rv.game_versions AS rv_game_versions,
+           rv.loaders AS rv_loaders, rv.release_type AS rv_release_type,
+           rv.changelog AS rv_changelog, rv.file_name AS rv_file_name,
+           rv.file_size AS rv_file_size, rv.file_hash AS rv_file_hash,
+           rv.downloads AS rv_downloads, rv.created_at AS rv_created_at
+      FROM thread_resources tr
+      JOIN threads t ON t.id = tr.thread_id
+      JOIN users u ON u.id = t.author_id
+      LEFT JOIN resource_versions rv ON rv.id = (
+        SELECT rv2.id FROM resource_versions rv2
+         WHERE rv2.resource_id = tr.id
+         ORDER BY rv2.created_at DESC, rv2.id DESC LIMIT 1
+      )`;
+
+  /** 列表行 → 卡片 JSON：resourceOut 的字段 + 帖子 / 作者 / 统计信息 */
+  function forumResourceCard(row) {
+    return {
+      ...resourceOut(row),
+      title: row.title || row.res_name || '',
+      author: row.author_id
+        ? {
+            id: row.author_id,
+            username: row.author_username,
+            display_name: row.author_display_name || row.author_username,
+            avatar: row.author_avatar || '',
+          }
+        : null,
+      thread: {
+        id: row.id,
+        title: row.title || '',
+        views: row.views || 0,
+        reply_count: row.reply_count || 0,
+        created_at: row.created_at || 0,
+        last_post_at: row.last_post_at || 0,
+      },
+    };
+  }
+
+  router.get('/api/forum-resources', async (ctx) => {
+    const { page, perPage, offset } = paginate(ctx.url.searchParams, 24, 60);
+    const kind = String(ctx.url.searchParams.get('kind') || '').toLowerCase();
+    if (kind && !isResourceKind(kind)) throw badRequest('资源类型不正确', 'resource_kind_invalid');
+    const keyword = String(ctx.url.searchParams.get('q') || '').trim().slice(0, 60);
+    const gameVersion = String(ctx.url.searchParams.get('game_version') || '').trim().slice(0, 20);
+    const loader = String(ctx.url.searchParams.get('loader') || '').trim().slice(0, 20);
+    const sort = ['latest', 'updated', 'downloads', 'name'].includes(
+      String(ctx.url.searchParams.get('sort') || ''),
+    )
+      ? ctx.url.searchParams.get('sort')
+      : 'latest';
+
+    const where = ['t.deleted = 0'];
+    const params = [];
+    if (kind) {
+      where.push('tr.kind = ?');
+      params.push(kind);
+    }
+    if (keyword) {
+      where.push('(tr.name LIKE ? OR tr.summary LIKE ? OR t.title LIKE ?)');
+      const like = `%${keyword}%`;
+      params.push(like, like, like);
+    }
+    if (gameVersion) {
+      where.push(
+        `EXISTS (SELECT 1 FROM resource_versions rvg, json_each(rvg.game_versions) jg
+                  WHERE rvg.resource_id = tr.id AND jg.value = ?)`,
+      );
+      params.push(gameVersion);
+    }
+    if (loader) {
+      where.push(
+        `EXISTS (SELECT 1 FROM resource_versions rvl, json_each(rvl.loaders) jl
+                  WHERE rvl.resource_id = tr.id AND jl.value = ?)`,
+      );
+      params.push(loader);
+    }
+
+    const orderBy = {
+      latest: 't.created_at DESC, tr.id DESC',
+      updated: 't.last_post_at DESC, tr.id DESC',
+      downloads: 'tr.downloads DESC, t.created_at DESC',
+      name: 'tr.name COLLATE NOCASE ASC, tr.id DESC',
+    }[sort];
+
+    const total = db
+      .prepare(
+        `SELECT COUNT(*) AS n
+           FROM thread_resources tr
+           JOIN threads t ON t.id = tr.thread_id
+          WHERE ${where.join(' AND ')}`,
+      )
+      .get(...params).n;
+
+    const rows = db
+      .prepare(
+        `${FORUM_RESOURCE_SELECT}
+          WHERE ${where.join(' AND ')}
+          ORDER BY ${orderBy}
+          LIMIT ? OFFSET ?`,
+      )
+      .all(...params, perPage, offset);
+
+    return {
+      resources: rows.map(forumResourceCard),
+      pagination: { page, per_page: perPage, total, pages: Math.max(1, Math.ceil(total / perPage)) },
+    };
+  });
+
+  // 资源文件直下：服务端计数后 302 到 CDN / 站内文件。
+  // 启动器下载线程不带头（没有登录 Cookie / 人机令牌），所以这个口子免人机门禁
+  // （见 index.js humanGateExempt）；文件本身在 /uploads 下也是公开的。
+  const resourceDownloadSeen = new Map();
+  router.get('/api/forum-resources/versions/:vid/file', async (ctx) => {
+    const versionId = Number(ctx.params.vid);
+    if (!Number.isInteger(versionId) || versionId <= 0) throw notFound('资源版本不存在');
+    const row = db
+      .prepare(
+        `SELECT rv.id, rv.upload_id, rv.downloads, tr.id AS resource_id, tr.thread_id,
+                tr.downloads AS resource_downloads, t.deleted, u.url
+           FROM resource_versions rv
+           JOIN thread_resources tr ON tr.id = rv.resource_id
+           JOIN threads t ON t.id = tr.thread_id
+           JOIN uploads u ON u.id = rv.upload_id AND u.deleted = 0
+          WHERE rv.id = ?`,
+      )
+      .get(versionId);
+    if (!row || row.deleted) throw notFound('资源版本不存在或已被删除');
+
+    // 同一 IP 同一版本 10 分钟内只计一次，和插件 / 投影下载同一口径
+    const key = `${ctx.ip}:${versionId}`;
+    const lastSeen = resourceDownloadSeen.get(key) || 0;
+    if (Date.now() - lastSeen > 10 * 60 * 1000) {
+      resourceDownloadSeen.set(key, Date.now());
+      db.prepare('UPDATE resource_versions SET downloads = downloads + 1 WHERE id = ?').run(versionId);
+      db.prepare('UPDATE thread_resources SET downloads = downloads + 1 WHERE id = ?').run(row.resource_id);
+      if (resourceDownloadSeen.size > 5000) resourceDownloadSeen.clear();
+      try {
+        awardThreadDownload({ threadId: row.thread_id, viewerId: ctx.user?.id || 0 });
+      } catch (error) {
+        console.error('[论坛] 活动下载奖励发放失败（不影响下载）：', error.message);
+      }
+    }
+
+    const [, pathname] = row.url.match(/^\/uploads\/(.+)$/) || [];
+    const url = pathname ? `${cdnBase || config.publicOrigin || ''}/uploads/${pathname}` : row.url;
+    ctx.res.writeHead(302, { location: url, 'cache-control': 'no-store' });
+    ctx.res.end();
+  });
+
+  router.get('/api/forum-resources/:id', async (ctx) => {
+    const resourceId = Number(ctx.params.id);
+    if (!Number.isInteger(resourceId) || resourceId <= 0) throw notFound('资源不存在');
+    const row = db
+      .prepare(`${FORUM_RESOURCE_SELECT} WHERE tr.id = ? AND t.deleted = 0`)
+      .get(resourceId);
+    if (!row) throw notFound('资源不存在或已被删除');
+    const resource = forumResourceCard(row);
+    // 详细介绍就是主题 1 楼的正文（与资源页正文一致），单独取一次，列表接口不带。
+    const firstPost = db
+      .prepare('SELECT content FROM posts WHERE thread_id = ? AND deleted = 0 ORDER BY floor LIMIT 1')
+      .get(row.id);
+    resource.description = firstPost?.content || row.res_summary || '';
+    resource.versions = resourceVersionsOf(resourceId);
+    return { resource };
+  });
+
+  // 作者（或管理员）给已发布的资源补一个新版本
+  router.post('/api/forum-resources/:id/versions', async (ctx) => {
+    const user = requireUser(ctx.user);
+    const resourceId = Number(ctx.params.id);
+    if (!Number.isInteger(resourceId) || resourceId <= 0) throw notFound('资源不存在');
+    const resource = db
+      .prepare(
+        `SELECT tr.id, tr.kind, tr.name, t.author_id, t.deleted
+           FROM thread_resources tr
+           JOIN threads t ON t.id = tr.thread_id
+          WHERE tr.id = ?`,
+      )
+      .get(resourceId);
+    if (!resource || resource.deleted) throw notFound('资源不存在或已被删除');
+    if (resource.author_id !== user.id && !isAdminRole(user.role)) {
+      throw forbidden('只有作者可以更新资源版本');
+    }
+
+    const count = db
+      .prepare('SELECT COUNT(*) AS n FROM resource_versions WHERE resource_id = ?')
+      .get(resourceId).n;
+    if (count >= MAX_RESOURCE_VERSIONS) {
+      throw badRequest(`最多保留 ${MAX_RESOURCE_VERSIONS} 个版本，请先整理旧版本`, 'resource_version_limit');
+    }
+
+    const body = await ctx.json();
+    const uploadId = Number(body.upload_id);
+    if (!Number.isInteger(uploadId) || uploadId <= 0) throw badRequest('请先上传资源文件', 'resource_upload_missing');
+    const upload = db.prepare('SELECT * FROM uploads WHERE id = ? AND user_id = ?').get(uploadId, user.id);
+    if (!upload || upload.deleted) throw notFound('资源上传不存在，请重新上传');
+    if (upload.kind !== 'resource') throw badRequest('该上传不是资源文件', 'not_resource_upload');
+    let meta = {};
+    try {
+      meta = JSON.parse(upload.meta || '{}');
+    } catch {
+      meta = {};
+    }
+    if (meta.resource_kind && meta.resource_kind !== resource.kind) {
+      throw badRequest('资源类型和上传的文件不一致', 'resource_kind_mismatch');
+    }
+    if (db.prepare('SELECT resource_id FROM resource_versions WHERE upload_id = ?').get(uploadId)) {
+      throw badRequest('这个资源文件已经绑定过版本了', 'resource_upload_taken');
+    }
+
+    const version = parseResourceVersion(body.version, resource.kind);
+    const inserted = db
+      .prepare(
+        `INSERT INTO resource_versions
+           (resource_id, upload_id, name, version, game_versions, loaders, release_type,
+            changelog, file_name, file_size, file_hash, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        resourceId,
+        uploadId,
+        version.name || '',
+        version.version || '',
+        JSON.stringify(version.gameVersions || []),
+        JSON.stringify(version.loaders || []),
+        version.releaseType || 'release',
+        version.changelog || '',
+        meta.file_name || '',
+        upload.size || 0,
+        meta.file_hash || '',
+        now(),
+      );
+
+    return {
+      ok: true,
+      version: {
+        id: Number(inserted.lastInsertRowid),
+        upload_id: uploadId,
+        name: version.name || '',
+        version: version.version || '',
+        game_versions: version.gameVersions || [],
+        loaders: version.loaders || [],
+        release_type: version.releaseType || 'release',
+        changelog: version.changelog || '',
+        file_name: meta.file_name || '',
+        file_size: upload.size || 0,
+        downloads: 0,
+        created_at: now(),
+        download_url: `/api/forum-resources/versions/${Number(inserted.lastInsertRowid)}/file`,
+      },
     };
   });
 
@@ -1772,6 +2221,8 @@ export default function register(router) {
     // 改标题也要过违禁词；只改标签、标题没动时不再查一遍
     if (title !== thread.title) guardBannedWords(user, title, { action: '修改标题' });
     db.prepare('UPDATE threads SET title = ? WHERE id = ?').run(title, thread.id);
+    // 资源帖的展示名默认跟标题走，改标题后资源列表也跟着变
+    db.prepare('UPDATE thread_resources SET name = ? WHERE thread_id = ?').run(title, thread.id);
     if (body.tags !== undefined) saveTags(thread.id, parseTags(body.tags));
     // 作品来源：作者（或管理员）改原创 / 转载设置；url、说明没带就用帖子上已有的
     if (body.source_type !== undefined) {
@@ -1793,6 +2244,7 @@ export default function register(router) {
       const resourceLinks = stringifyResourceLinks(links);
       db.prepare('UPDATE thread_plugins SET links = ? WHERE thread_id = ?').run(resourceLinks, thread.id);
       db.prepare('UPDATE thread_schematics SET links = ? WHERE thread_id = ?').run(resourceLinks, thread.id);
+      db.prepare('UPDATE thread_resources SET links = ? WHERE thread_id = ?').run(resourceLinks, thread.id);
     }
     // 轮播图：作者（或管理员）整体替换轮播（增删调序一次到位）；空数组 = 全部清掉，不带就不动
     if (body.carousel !== undefined) {

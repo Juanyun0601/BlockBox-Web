@@ -1639,6 +1639,20 @@ async function main() {
   });
   check('找回账号：测试账号注册成功', recoveryUser.status === 200, recoveryUser.text);
 
+  // ---------- 入站答题不再是发帖门槛 ----------
+  const noQuizMe = await request('GET', '/api/me');
+  check('新账号还没答过入站答题', noQuizMe.json?.user?.quiz_passed === false, noQuizMe.text);
+  const noQuizThread = await request('POST', '/api/threads', {
+    board: 'general',
+    title: '没答题也能发帖',
+    content: '入站答题不再作为发帖门槛。',
+  });
+  check('没通过入站答题也能发帖', noQuizThread.status === 200 && noQuizThread.json?.id > 0, noQuizThread.text);
+  const noQuizReply = noQuizThread.json?.id
+    ? await request('POST', `/api/threads/${noQuizThread.json.id}/posts`, { content: '没通过入站答题也能回复' })
+    : { status: 0, text: '' };
+  check('没通过入站答题也能回复', noQuizReply.status === 200, noQuizReply.text);
+
   const recoverUnknown = await request('POST', '/api/auth/recover/code', {
     email: 'nobody@smoke.test',
   });

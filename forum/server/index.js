@@ -159,7 +159,9 @@ function humanGateExempt(pathname) {
     pathname === '/api/dev/oauth/revoke' ||
     pathname.startsWith('/api/dev/v1/') ||
     // 注册页要先知道「要不要邮箱验证」才能画表单，这个接口只读、没有副作用
-    pathname === '/api/auth/register/policy'
+    pathname === '/api/auth/register/policy' ||
+    // 资源文件直下：下载线程不带登录态 / 人机令牌，服务端计数后 302 到公开文件
+    (pathname.startsWith('/api/forum-resources/versions/') && pathname.endsWith('/file'))
   );
 }
 

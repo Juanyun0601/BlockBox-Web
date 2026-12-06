@@ -42,6 +42,12 @@ fi
 say "4/6 写 nginx 配置（80 直接回源 + 443 回源）"
 cat > "$NGINX_SITE" <<EOF
 # 公开资源 CDN 域名：$CDN_DOMAIN（由 deploy/开启CDN.sh 生成）
+
+# 限流闸门（http 上下文）。zone 名不能和论坛主域的配置重名，重复定义 nginx -t 会报错。
+limit_req_zone \$binary_remote_addr zone=cdn_bbf_global:10m rate=20r/s;
+limit_req_zone \$binary_remote_addr zone=cdn_bbf_auth:10m rate=1r/s;
+limit_conn_zone \$binary_remote_addr zone=cdn_bbf_conn:10m;
+
 server {
     listen 80;
     listen [::]:80;
@@ -83,28 +89,70 @@ server {
     ssl_certificate     /etc/letsencrypt/live/$CDN_DOMAIN/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/$CDN_DOMAIN/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:cdn_bbf_ssl:10m;
+    ssl_session_timeout 1d;
+    server_tokens off;
+
+    # 真实 IP：这个域名本来就是给 CDN 回源用的，不还原的话应用里按 IP 的限流、
+    # 封禁会把所有用户算成同一个 CDN 节点。只信任 CDN 网段，别写 0.0.0.0/0。
+    # 段从 CDN 控制台查，示例（Cloudflare）：
+    # set_real_ip_from 173.245.48.0/20;
+    # real_ip_header CF-Connecting-IP;
+    # real_ip_recursive on;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    client_max_body_size 2m;
+    client_header_timeout 15s;
+    client_body_timeout 15s;
+    send_timeout 30s;
+    limit_conn cdn_bbf_conn 30;
+    limit_req zone=cdn_bbf_global burst=60 nodelay;
+
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+    proxy_set_header X-Real-IP \$remote_addr;
+    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto \$scheme;
+    proxy_read_timeout 60s;
 
     # 官网静态图片（启动器首页轮播封面 / 旋转全景图）：直接由本机官网目录发，
     # 让客户端下载这些图也走 CDN（面板的缓存规则按 jpg 扩展名命中）
     location ^~ /assets/home-covers/ {
         root /var/www/blockbox;
         add_header Cache-Control "public, max-age=2592000, immutable";
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options "nosniff" always;
     }
     location ^~ /assets/panorama/ {
         root /var/www/blockbox;
         add_header Cache-Control "public, max-age=2592000, immutable";
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # 这个域名也可能被直接拿来调接口（回源协议选 https 时），登录/注册同样收紧
+    location ^~ /api/auth/ {
+        limit_req zone=cdn_bbf_auth burst=20 nodelay;
+        proxy_pass http://blockbox_forum;
+    }
+
+    # 上传类接口放宽体积上限，其余保持 2 MB
+    location ^~ /api/upload/ {
+        client_max_body_size 320m;
+        proxy_pass http://blockbox_forum;
+    }
+    location ^~ /api/admin/releases {
+        client_max_body_size 320m;
+        proxy_pass http://blockbox_forum;
     }
 
     # 与论坛主域同一套回源逻辑：/assets、/uploads 由论坛进程直接发，
     # 它已经带上 30 天 immutable 缓存和 Access-Control-Allow-Origin: *
     location / {
         proxy_pass http://blockbox_forum;
-        proxy_http_version 1.1;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_read_timeout 60s;
     }
 
     gzip on;

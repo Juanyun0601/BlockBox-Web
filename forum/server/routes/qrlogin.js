@@ -3,7 +3,7 @@ import { db, now } from '../db.js';
 import { HttpError, badRequest, forbidden } from '../lib/http.js';
 import { enforce } from '../lib/rate-limit.js';
 import { bool, text } from '../lib/validate.js';
-import { createSession, destroySession, publicUser, requireUser, sessionCookie } from '../lib/auth.js';
+import { createSession, destroySession, hashSessionToken, publicUser, requireUser, sessionCookie } from '../lib/auth.js';
 import {
   buildAuthorizeUrl,
   createOAuthState,
@@ -33,6 +33,35 @@ const QR_TICKET_KEEP = 3600;
 const POLL_EXPIRED = '二维码已过期，请刷新后重新扫码';
 /** 手机端看到的提示（这时人就在电脑旁边，直接说回电脑上刷新） */
 const PHONE_EXPIRED = '二维码已过期，请在电脑上刷新后重新扫码';
+
+/** 从 QuickAuth / 微信的报错正文里抠出 errcode、errmsg；抠不到就给截断后的原话 */
+function describeQauthFailure(body) {
+  const text = String(body || '').trim();
+  if (!text) return '';
+  const errcode = (text.match(/"errcode"\s*:\s*(-?\d+)/i) || [])[1] || '';
+  const errmsg = (text.match(/"errmsg"\s*:\s*"([^"]{0,160})"/i) || [])[1] || '';
+  const code = (text.match(/"code"\s*:\s*(-?\d+)/i) || [])[1] || '';
+  const msg = (text.match(/"msg"\s*:\s*"([^"]{0,160})"/i) || [])[1] || '';
+  const parts = [];
+  if (errcode) parts.push(`errcode=${errcode}`);
+  if (errmsg) parts.push(errmsg);
+  if (!errcode && code) parts.push(`code=${code}`);
+  if (!errmsg && msg) parts.push(msg);
+  if (parts.length) return parts.join(' ');
+  // 不是 JSON：网关/服务商回的一句话，别把整页 HTML 塞进日志
+  return text.length <= 120 && !text.includes('<') ? text : '';
+}
+
+/** 把常见失败翻译成人话，给用户一句能照着做的提示 */
+function friendlyWechatUnavailable(raw) {
+  const value = String(raw || '');
+  if (/85412|personal entity not verified/i.test(value)) return 'QuickAuth 的小程序还没完成主体认证';
+  if (/85411/.test(value)) return 'QuickAuth 的小程序未认证，微信不给生成二维码';
+  if (/订阅|会员|subscri/i.test(value)) return 'QuickAuth 订阅已到期';
+  const code = (value.match(/errcode=(-?\d+)/) || [])[1] || '';
+  if (code) return `QuickAuth 返回错误 ${code}`;
+  return raw || 'QuickAuth 暂时不可用';
+}
 
 /** 32 字节随机串转 base64url，只会出现 [A-Za-z0-9_-]，原样拼进 URL 不用再转义 */
 function newTicket() {
@@ -208,6 +237,7 @@ export default function register(router) {
 
     let html = '';
     let detailType = '';
+    let quickAuthError = '';
     for (const candidate of candidates) {
       const authorizeUrl = buildAuthorizeUrl(provider, state, redirectUri, '', candidate);
       try {
@@ -227,11 +257,23 @@ export default function register(router) {
           detailType = candidate;
           break;
         }
+        // 没出码：把 QuickAuth / 微信的原话记下来（errcode、errmsg），失败时能说清原因
+        if (!quickAuthError) quickAuthError = describeQauthFailure(body);
       } catch {
         /* 这一种方式连不上，换下一个 */
       }
     }
-    if (!html) throw new HttpError(502, '微信扫码页暂时打不开，请稍后再试', 'wechat_unavailable');
+    if (!html) {
+      if (quickAuthError) {
+        console.warn(`[论坛] 微信取码失败：${quickAuthError}（已试 ${candidates.join(' → ')}）`);
+      }
+      const hint = friendlyWechatUnavailable(quickAuthError);
+      throw new HttpError(
+        502,
+        `微信扫码暂时用不了（${hint}），请用 QQ、GitHub 或账号密码登录`,
+        'wechat_unavailable',
+      );
+    }
 
     // 页面里是 <input id="qid" value="…">，二维码是 src="data:image/jpg; base64,…"
     const qid = (html.match(/id="qid"[^>]*value="([0-9a-f]{32})"/i) || [])[1] || '';
@@ -399,7 +441,9 @@ export default function register(router) {
       throw badRequest('这个账号现在不能登录', 'banned');
     }
 
-    const session = db.prepare('SELECT expires_at FROM sessions WHERE token = ?').get(row.session_token);
+    const session = db
+      .prepare('SELECT expires_at FROM sessions WHERE token = ?')
+      .get(hashSessionToken(row.session_token));
     if (!session || Number(session.expires_at) <= now()) {
       throw badRequest(POLL_EXPIRED, 'qr_expired');
     }
