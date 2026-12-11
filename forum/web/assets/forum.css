@@ -3172,3 +3172,22 @@ body.modal-open { overflow: hidden; }
   .nav-search input { width: 170px; }
   .nav-search input:focus { width: 210px; }
 }
+
+/* ---------------- 作品合集 ---------------- */
+/* 发布页：下拉里选「新建合集…」时才露出的标题框，跟在下拉下面，沿用字段块的样子 */
+.collection-new { margin-top: 10px; }
+
+/* 帖子页：正文上方的「所属合集」卡；展开后是同合集作品列表（行样式复用 rail-thread） */
+.collection-card { margin-top: 14px; }
+.collection-summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.collection-name { font-size: 15px; font-weight: 800; color: var(--ink); }
+.collection-author { font-size: 12.5px; color: var(--ink-3); }
+.collection-author a { color: var(--ink-2); font-weight: 700; }
+.collection-author a:hover { color: var(--brand); }
+.collection-toggle { margin-left: auto; }
+.collection-list { margin-top: 10px; }
+.collection-list .rail-thread .m .chip { height: 18px; padding: 0 7px; margin-right: 2px; font-size: 11px; vertical-align: middle; }
+
+@media (max-width: 560px) {
+  .collection-toggle { margin-left: 0; }
+}

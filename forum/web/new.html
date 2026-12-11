@@ -6,8 +6,8 @@
 <title>发帖 · 方块盒子论坛</title>
 <meta name="description" content="在方块盒子论坛发表新主题">
 <link rel="icon" href="/assets/img/icon.ico">
-<script src="/assets/i18n.js?v=20261205b"></script>
-<link rel="stylesheet" href="/assets/forum.css?v=20261125b">
+<script src="/assets/i18n.js?v=20261206a"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261206a">
 <script>
   (function () {
     try {
@@ -84,6 +84,17 @@
           </div>
           <div class="input-hint">标签会显示在帖子上，点标签能看到同类主题。</div>
         </div>
+        <div class="field" id="collectionField">
+          <label for="collectionSelect">作品合集（可选）</label>
+          <select class="select" id="collectionSelect">
+            <option value="">不加入合集</option>
+          </select>
+          <div class="hidden collection-new" id="collectionNewField">
+            <label for="collectionTitleInput">新合集标题 <span class="req">*</span></label>
+            <input class="input" id="collectionTitleInput" maxlength="30" placeholder="2–30 个字，比如：红石教程系列">
+          </div>
+          <div class="input-hint">同一系列的作品放进一个合集，读者在帖子页能顺着合集翻到其他作品；不选就不进合集。</div>
+        </div>
         <div class="field">
           <label for="contentInput">正文 <span class="req">*</span></label>
           <textarea class="textarea textarea-lg" id="contentInput" placeholder="详细描述一下…&#10;&#10;支持 Markdown：**加粗**、`代码`、> 引用、- 列表、[链接](https://…)；输入 @ 可以选人，也能直接粘贴或拖入图片"></textarea>
@@ -105,6 +116,6 @@
 
 <footer class="footer" id="siteFooter"></footer>
 <script src="/assets/core.js?v=20261205a"></script>
-<script src="/assets/page-new.js?v=20261205a"></script>
+<script src="/assets/page-new.js?v=20261206a"></script>
 </body>
 </html>

@@ -44,6 +44,23 @@ export function authorOut(row, prefix = '') {
   };
 }
 
+/**
+ * 作品合集 → 对外 JSON。
+ * thread_count 由查询里现算（只数未删除的作品），封面没有时给 null，
+ * 形状和 threadOut 的 cover 完全一致，网页和启动器能复用同一段渲染。
+ */
+export function collectionOut(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    summary: row.summary || '',
+    thread_count: row.thread_count || 0,
+    cover: coverOut(row),
+    created_at: row.created_at,
+    updated_at: row.updated_at || row.created_at || 0,
+  };
+}
+
 /** 列表里的摘要：去掉 Markdown 记号，压成一行 */
 export function snippetOf(text, limit = 110) {
   if (!text) return '';
@@ -117,6 +134,11 @@ export function threadOut(row, { withSnippet = true } = {}) {
     // 导航帖：thread_navigations 里有行才有（kind：website 网站 / server 服务器）。
     // 域名命中开发者平台「已通过」的链接卡片时附带 card（品牌色 / 图标 / 徽章），没有就保持原样。
     ...(row.nav_id ? { navigation: navigationOut(row) } : {}),
+    // 所属合集：只在合集还在（未软删）时给。合集删掉后作品自动退回「不属于任何合集」，
+    // 这里靠 collection_title 有没有值判断（LEFT JOIN 带 c.deleted = 0）
+    ...(row.collection_id > 0 && row.collection_title
+      ? { collection: { id: row.collection_id, title: row.collection_title } }
+      : {}),
     // 封面：教程 / 资源 / 导航帖的作者上传的展示图，列表瀑布流拿 thumb
     ...(row.cover ? { cover: coverOut(row) } : {}),
     // 资源帖 / 教程帖的评论数（楼层回复数仍在 reply_count 里，两者互不混算）

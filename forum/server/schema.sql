@@ -247,6 +247,24 @@ CREATE TABLE IF NOT EXISTS boards (
   created_at   INTEGER NOT NULL
 );
 
+-- 作品合集（作者把同一系列的作品归到一起）------------------------------
+-- 一个作品最多属于一个合集，合集属于创建者本人；软删（deleted=1）后不再出现在任何
+-- 列表里，合集下的作品只是被移出（threads.collection_id 清 0），作品本身不受影响。
+-- cover / cover_thumb 和图床同一口径：只存站内路径，缩略图给列表用。
+CREATE TABLE IF NOT EXISTS collections (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title       TEXT    NOT NULL,
+  summary     TEXT    NOT NULL DEFAULT '',
+  cover       TEXT    NOT NULL DEFAULT '',
+  cover_thumb TEXT    NOT NULL DEFAULT '',
+  deleted     INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_collections_user ON collections(user_id, updated_at DESC);
+
 -- 主题 ---------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS threads (
   id                INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -268,12 +286,16 @@ CREATE TABLE IF NOT EXISTS threads (
   -- 封面：教程 / 资源 / 导航帖的作者上传的展示图（原图 + 缩略图），
   -- 列表瀑布流只用 cover_thumb，封面统一走 CDN 通道
   cover             TEXT    NOT NULL DEFAULT '',
-  cover_thumb       TEXT    NOT NULL DEFAULT ''
+  cover_thumb       TEXT    NOT NULL DEFAULT '',
+  -- 所属合集：0 = 不属于任何合集；合集被删时作品退回 0，作品本身不动
+  collection_id     INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_threads_board ON threads(board_id, pinned DESC, last_post_at DESC);
 CREATE INDEX IF NOT EXISTS idx_threads_latest ON threads(deleted, last_post_at DESC);
 CREATE INDEX IF NOT EXISTS idx_threads_author ON threads(author_id, created_at DESC);
+-- 注意：collection_id 的索引 idx_threads_collection 在 db.js 的 migrate() 里建，
+-- 原因和下面的 posts.parent_post_id 一样：老库要先 ALTER TABLE 补列才能建索引。
 
 -- 楼层 ---------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS posts (

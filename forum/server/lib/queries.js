@@ -4,6 +4,7 @@ const THREAD_SELECT = `
   SELECT t.id, t.title, t.pinned, t.locked, t.views, t.reply_count, t.created_at, t.last_post_at,
          t.deleted AS deleted, t.source_type, t.source_url, t.source_note,
          t.cover, t.cover_thumb,
+         t.collection_id, c.title AS collection_title,
          b.id AS board_id, b.slug AS board_slug, b.name AS board_name, b.icon AS board_icon,
          u.id AS author_id, u.username AS author_username,
          u.display_name AS author_display_name, u.avatar AS author_avatar,
@@ -54,7 +55,9 @@ const THREAD_SELECT = `
     )
     LEFT JOIN thread_tutorials tt ON tt.thread_id = t.id
     LEFT JOIN thread_questions tq ON tq.thread_id = t.id
-    LEFT JOIN thread_navigations tn ON tn.thread_id = t.id`;
+    LEFT JOIN thread_navigations tn ON tn.thread_id = t.id
+    -- 合集：只认未软删的，软删后 threadOut 就不再带 collection 字段
+    LEFT JOIN collections c ON c.id = t.collection_id AND c.deleted = 0`;
 
 const THREAD_ORDER = {
   latest: 't.pinned DESC, t.last_post_at DESC',
@@ -418,6 +421,21 @@ export function countThreads({ boardId = null, authorId = null, tag = '', sort =
 
 export function getThread(id) {
   return db.prepare(`${THREAD_SELECT} WHERE t.id = ?`).get(id);
+}
+
+/**
+ * 合集详情页的作品清单：按发布顺序（created_at 正序）给，作者先发的在前，
+ * 读者从头往后看就是一个系列的自然顺序；一次最多 300 条，不翻页。
+ */
+export function listCollectionThreads(collectionId, limit = 300) {
+  return db
+    .prepare(
+      `${THREAD_SELECT}
+        WHERE t.collection_id = ? AND t.deleted = 0
+        ORDER BY t.created_at ASC, t.id ASC
+        LIMIT ?`,
+    )
+    .all(collectionId, limit);
 }
 
 const POST_SELECT = `

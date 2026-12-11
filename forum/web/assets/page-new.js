@@ -41,6 +41,44 @@ BB.boot(async () => {
   const contentInput = document.getElementById('contentInput');
   const submit = document.getElementById('submitBtn');
 
+  // ---------------- 作品合集 ----------------
+  // 登录后拉自己的合集填下拉：不加入合集 / 已有合集 / 新建合集…。
+  // 选「新建合集…」才露出标题框，发布时把 collection_title 交给服务端顺手建一个；
+  // 合集栏对所有发布类型都生效（帖子 / 教程 / 问答都带），不挂在某一种模式上。
+  const NEW_COLLECTION = '__new__';
+  const collectionField = document.getElementById('collectionField');
+  const collectionSelect = document.getElementById('collectionSelect');
+  const collectionNewField = document.getElementById('collectionNewField');
+  const collectionTitleInput = document.getElementById('collectionTitleInput');
+  let myCollections = [];
+
+  const syncCollectionNew = () => {
+    const isNew = collectionSelect.value === NEW_COLLECTION;
+    collectionNewField.classList.toggle('hidden', !isNew);
+    if (isNew) collectionTitleInput.focus();
+  };
+
+  const renderCollections = () => {
+    collectionSelect.innerHTML = [
+      '<option value="">不加入合集</option>',
+      ...myCollections.map(
+        (item) => `<option value="${Number(item.id) || 0}">${BB.esc(item.title || '未命名合集')}</option>`,
+      ),
+      `<option value="${NEW_COLLECTION}">新建合集…</option>`,
+    ].join('');
+    syncCollectionNew();
+  };
+
+  // 合集列表不是发帖必需品：拿到就填下拉，拿不到（接口未上线 / 暂时读不到）就把整栏藏起来，
+  // 放到后台跑，不挡着编辑器和其它字段的初始化。
+  BB.api('/api/collections/mine')
+    .then((data) => {
+      myCollections = Array.isArray(data.collections) ? data.collections : [];
+      renderCollections();
+      collectionSelect.addEventListener('change', syncCollectionNew);
+    })
+    .catch(() => collectionField.classList.add('hidden'));
+
   const insertImageFiles = BB.attachImagePaste(contentInput);
   BB.attachMentions(contentInput);
   BB.bindDraft(contentInput, 'new-thread');
@@ -359,6 +397,22 @@ BB.boot(async () => {
       }
     }
 
+    // 合集：选已有的带 collection_id，选「新建合集…」带 collection_title（2–30 字），
+    // 不加入则两个都不带；两个都给时服务端以 collection_id 为准。
+    const collectionBody = {};
+    if (collectionSelect.value === NEW_COLLECTION) {
+      const collectionTitle = collectionTitleInput.value.trim();
+      const collectionLength = [...collectionTitle].length;
+      if (collectionLength < 2 || collectionLength > 30) {
+        BB.showError(errorHost, '合集标题要 2–30 个字');
+        collectionTitleInput.focus();
+        return;
+      }
+      collectionBody.collection_title = collectionTitle;
+    } else if (collectionSelect.value) {
+      collectionBody.collection_id = Number(collectionSelect.value);
+    }
+
     submit.disabled = true;
     submit.textContent = '发布中…';
     BB.showError(errorHost, '');
@@ -384,7 +438,7 @@ BB.boot(async () => {
           : mode === 'question'
             ? { title, content, tags, question: true, bounty }
             : { board: select.value, title, content, tags };
-      const data = await BB.api('/api/threads', { method: 'POST', body });
+      const data = await BB.api('/api/threads', { method: 'POST', body: { ...body, ...collectionBody } });
       BB.draft.clear('new-thread');
       location.href = `/thread.html?id=${data.id}`;
     } catch (error) {

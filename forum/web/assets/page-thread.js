@@ -946,6 +946,109 @@ BB.boot(async () => {
     refresh();
   }
 
+  // ---------------------------------------------------------------- 作品合集
+
+  /** 合集列表里的类型标识：和封面卡用的同一套口径（BB.coverKindOf），问答单独算一类 */
+  function collectionKindChip(thread) {
+    if (thread && thread.question) return '<span class="chip chip-question">问答</span>';
+    const kinds = {
+      tutorial: ['教程', 'chip-tutorial'],
+      plugin: ['插件', 'chip-grey'],
+      schematic: ['投影', 'chip-grey'],
+      resource: ['资源', 'chip-grey'],
+      website: ['网站', 'chip-nav'],
+      server: ['服务器', 'chip-nav'],
+      post: ['帖子', 'chip-grey'],
+    };
+    const meta = kinds[BB.coverKindOf(thread || {})] || kinds.post;
+    return `<span class="chip ${meta[1]}">${meta[0]}</span>`;
+  }
+
+  /**
+   * 「所属合集」卡片：帖子 JSON 带 thread.collection 时挂在正文上方。
+   * 先只画合集标题和作者，点「查看同合集作品」再拉 GET /api/collections/:id，
+   * 列出除当前帖以外的作品；合集为空、接口 404 或拉取失败都只留标题卡（静默降级），不影响正文。
+   */
+  function renderCollectionCard(thread) {
+    const card = document.getElementById('collectionCard');
+    if (!card) return;
+    const collection = thread && thread.collection;
+    if (!collection || !collection.id) {
+      card.classList.add('hidden');
+      card.innerHTML = '';
+      return;
+    }
+
+    const author = thread.author || {};
+    const authorName = author.display_name || author.username || '匿名';
+    card.classList.remove('hidden');
+    card.innerHTML = `
+      <h3 class="rail-title">所属合集</h3>
+      <div class="collection-summary">
+        <span class="collection-name">${BB.esc(collection.title || '未命名合集')}</span>
+        <span class="collection-author">作者
+          <a href="/user.html?id=${Number(author.id) || 0}">${BB.esc(authorName)}</a>
+        </span>
+        <button type="button" class="btn btn-ghost btn-sm collection-toggle" data-collection-toggle aria-expanded="false">查看同合集作品</button>
+      </div>
+      <div class="rail-list collection-list hidden" id="collectionThreadList"></div>`;
+
+    const toggle = card.querySelector('[data-collection-toggle]');
+    const list = card.querySelector('#collectionThreadList');
+    const authorLink = card.querySelector('.collection-author a');
+    let loaded = false;
+    let loading = false;
+
+    const collapse = () => {
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.textContent = '查看同合集作品';
+      list.classList.add('hidden');
+    };
+
+    const expand = async () => {
+      toggle.setAttribute('aria-expanded', 'true');
+      toggle.textContent = '收起同合集作品';
+      list.classList.remove('hidden');
+      if (loaded || loading) return;
+      loading = true;
+      list.innerHTML = '<div class="rail-empty">加载中…</div>';
+      try {
+        const data = await BB.api(`/api/collections/${encodeURIComponent(collection.id)}`);
+        const detail = data.collection || {};
+        // 合集接口给了作者就用它（帖子作者口径可能受转载影响），没给就沿用帖子作者
+        if (detail.author) {
+          const name = detail.author.display_name || detail.author.username || authorName;
+          if (authorLink) {
+            authorLink.textContent = name;
+            if (detail.author.id) authorLink.href = `/user.html?id=${Number(detail.author.id)}`;
+          }
+        }
+        const items = (data.threads || []).filter((item) => Number(item.id) !== Number(thread.id));
+        list.innerHTML = items.length
+          ? items
+              .map(
+                (item) => `<a class="rail-thread" href="/thread.html?id=${Number(item.id) || 0}">
+                  <span class="t">${BB.esc(item.title || '')}</span>
+                  <span class="m">${collectionKindChip(item)} ${BB.time(item.created_at) || ''}</span>
+                </a>`,
+              )
+              .join('')
+          : '<div class="rail-empty">这个合集里还没有其他作品</div>';
+        loaded = true;
+      } catch {
+        // 合集接口没上线 / 暂时读不到：只提示这一小块，帖子正文照常
+        list.innerHTML = '<div class="rail-empty">暂时读不到同合集作品</div>';
+      } finally {
+        loading = false;
+      }
+    };
+
+    toggle.addEventListener('click', () => {
+      if (toggle.getAttribute('aria-expanded') === 'true') collapse();
+      else expand();
+    });
+  }
+
   function renderHead(thread) {
     // 有奖问答不再额外挂一个同名徽章：板块胶囊已经写着「有奖问答」，多一个反而重复
     const flags = `${thread.pinned ? '<span class="chip chip-warn">置顶</span>' : ''}${
@@ -1636,6 +1739,8 @@ BB.boot(async () => {
     });
 
     renderHead(thread);
+    // 合集卡片只吃帖子 JSON 里的 thread.collection，不额外占正文渲染的时间
+    renderCollectionCard(thread);
 
     // 插件帖 / 投影帖 / 教程帖：没有楼层与楼中楼，正文（1 楼）单独一张卡，下面是平铺的评论区
     if (isCommentThread(thread)) {

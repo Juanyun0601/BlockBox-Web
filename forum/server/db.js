@@ -313,6 +313,15 @@ export function migrate() {
     console.log('[论坛] 数据库已升级：threads 增加 cover / cover_thumb（内容封面）');
   }
 
+  // 作品合集：作品可以归到一个合集里，0 表示不属于任何合集。
+  // collections 表由 schema.sql 建好（老库启动时自动补表），这里只补列；
+  // 索引必须放在补列之后——老库没这一列时先建索引会直接报 no such column。
+  const addedCollectionId = ensureColumn('threads', 'collection_id', 'INTEGER NOT NULL DEFAULT 0');
+  if (addedCollectionId) {
+    console.log('[论坛] 数据库已升级：threads 增加 collection_id（所属合集）');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_threads_collection ON threads(collection_id, created_at)');
+
   // 扫码登录：微信扫了「通用码」时标记一下，电脑端据此换成微信专用码
   const addedQrChannel = ensureColumn('qr_login_tickets', 'scan_channel', "TEXT NOT NULL DEFAULT ''");
   if (addedQrChannel) {

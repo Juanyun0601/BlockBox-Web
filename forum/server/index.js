@@ -45,6 +45,7 @@ import registerActivity from './routes/activity.js';
 import registerPay from './routes/pay.js';
 import registerComments from './routes/comments.js';
 import registerClaims from './routes/claims.js';
+import registerCollections from './routes/collections.js';
 import registerOAuth from './routes/oauth.js';
 import registerQrLogin from './routes/qrlogin.js';
 import registerDev from './routes/dev.js';
@@ -103,7 +104,7 @@ function createRouter() {
 }
 
 const router = createRouter();
-for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerMail, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerClaims, registerOAuth, registerQrLogin, registerDev, registerAppDiagnostics]) {
+for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerMail, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerClaims, registerCollections, registerOAuth, registerQrLogin, registerDev, registerAppDiagnostics]) {
   register(router);
 }
 

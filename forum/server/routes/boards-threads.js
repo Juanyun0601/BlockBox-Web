@@ -19,6 +19,7 @@ import {
   MAX_SCHEMATIC_LABEL,
 } from '../lib/schematics.js';
 import { guardBannedWords } from '../lib/banned-words.js';
+import { resolveThreadCollection, touchCollection } from '../lib/collections.js';
 import { cdnBase } from '../lib/cdn.js';
 import { config } from '../config.js';
 import { awardPublish, awardThreadDownload, awardThreadView } from '../lib/activity.js';
@@ -1174,11 +1175,14 @@ export default function register(router) {
               : 'post';
 
     const created = transaction(() => {
+      // 所属合集：选已有合集（collection_id）或顺手新建一个（collection_title），两个都给以 id 为准。
+      // 解析放在事务里——新建合集的 INSERT 跟着帖子一起回滚，发帖失败不会留下空合集。
+      const collectionId = resolveThreadCollection(body, user.id, timestamp) || 0;
       const inserted = db
         .prepare(
           `INSERT INTO threads (board_id, author_id, title, created_at, last_post_at, last_post_user_id,
-                                source_type, source_url, source_note, cover, cover_thumb)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                source_type, source_url, source_note, cover, cover_thumb, collection_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           board.id,
@@ -1192,6 +1196,7 @@ export default function register(router) {
           source.note,
           cover ? cover.url : '',
           cover ? cover.thumb : '',
+          collectionId,
         );
       const id = Number(inserted.lastInsertRowid);
       const firstPost = db
@@ -1322,6 +1327,8 @@ export default function register(router) {
           timestamp,
         );
       }
+      // 合集有新作品进来：把 updated_at 往前推，「我的合集」里这条自动浮到前面
+      if (collectionId) touchCollection(collectionId, timestamp);
       db.prepare('UPDATE users SET thread_count = thread_count + 1, post_count = post_count + 1 WHERE id = ?').run(
         user.id,
       );
@@ -2258,6 +2265,18 @@ export default function register(router) {
         cover ? cover.thumb : '',
         thread.id,
       );
+    }
+    // 所属合集：collection_id = 0 表示移出合集；只给 collection_title 时同名复用 / 新建。
+    // 合集要属于作品作者（管理员代改别人的帖子时也按作者算），别把别人的作品塞进自己的合集。
+    if (body.collection_id !== undefined || body.collection_title !== undefined) {
+      const timestamp = now();
+      const next = resolveThreadCollection(body, thread.author_id, timestamp);
+      if (next !== null) {
+        db.prepare('UPDATE threads SET collection_id = ? WHERE id = ?').run(next, thread.id);
+        touchCollection(next, timestamp);
+        // 旧合集也推一下 updated_at：作品被搬走，它在「我的合集」里也该往前挪
+        touchCollection(thread.collection_id, timestamp);
+      }
     }
     indexThread(thread.id);
     return { thread: threadOut(getThread(thread.id)) };
