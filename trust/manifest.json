@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-06T19:36:32+08:00",
+  "updated": "2026-12-12T23:22:01+08:00",
   "builds": [
     {
       "version": "beta9.1",
@@ -638,6 +638,150 @@
           "name": "BlockBox-beta12-harmony-arm64-v8a.zip",
           "size": 33639364,
           "sha256": "b5de9ebcaf2ae9c63589ca94a58f9dd3973849e870439823228667684fdb8cd2",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta13",
+      "channel": "beta",
+      "platform": "windows",
+      "arch": "x64",
+      "official": true,
+      "publishedAt": "2026-12-12T22:09:52+08:00",
+      "filesManifest": "https://mcblockbox.top/trust/files/beta13-windows-x64.json",
+      "packages": [
+        {
+          "name": "BlockBox-beta13-win64-setup.exe",
+          "size": 28871998,
+          "sha256": "1290f7920861d0cacfc230e0713c23a2b620b017058236ae72445aae8e4f5024",
+          "url": "",
+          "signature": {
+            "type": "authenticode",
+            "status": "NotSigned",
+            "subject": "",
+            "issuer": "",
+            "thumbprint": ""
+          }
+        },
+        {
+          "name": "BlockBox-beta13-win64-portable.zip",
+          "size": 38810075,
+          "sha256": "6ba880420b3f981d1ec172db7c68d4800653bb6aeef134b43de3fc7accc74532",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta13",
+      "channel": "beta",
+      "platform": "windows",
+      "arch": "arm64",
+      "official": true,
+      "publishedAt": "2026-12-12T22:39:11+08:00",
+      "filesManifest": "https://mcblockbox.top/trust/files/beta13-windows-arm64.json",
+      "packages": [
+        {
+          "name": "BlockBox-beta13-winarm64-setup.exe",
+          "size": 24273702,
+          "sha256": "a4a9b0c06287b66ad419bc92e5b5e6ae8d74e7715e6782169574af3018383d94",
+          "url": "",
+          "signature": {
+            "type": "authenticode",
+            "status": "NotSigned",
+            "subject": "",
+            "issuer": "",
+            "thumbprint": ""
+          }
+        },
+        {
+          "name": "BlockBox-beta13-winarm64-portable.zip",
+          "size": 32878195,
+          "sha256": "d2337254a5247485e1e65c4d9848a7c386287f2256d377b7491563be1d809aef",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta13",
+      "channel": "beta",
+      "platform": "android",
+      "arch": "arm64-v8a",
+      "official": true,
+      "publishedAt": "2026-12-12T22:49:10+08:00",
+      "packages": [
+        {
+          "name": "BlockBox-beta13-android-arm64-v8a.apk",
+          "size": 98713626,
+          "sha256": "a5a19be570e0d741211ef12714aace3d1e0b0bf392e6a7fee74485b20991343b",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta13",
+      "channel": "beta",
+      "platform": "android",
+      "arch": "x86_64",
+      "official": true,
+      "publishedAt": "2026-12-12T22:56:19+08:00",
+      "packages": [
+        {
+          "name": "BlockBox-beta13-android-x86_64.apk",
+          "size": 99409612,
+          "sha256": "0a3e03dd3393fa9d05576cfaca8289ffbac8be133686e9efa4e5b7e3a630b42e",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta13",
+      "channel": "beta",
+      "platform": "harmony",
+      "arch": "arm64-v8a",
+      "official": true,
+      "publishedAt": "2026-12-12T23:11:06+08:00",
+      "packages": [
+        {
+          "name": "BlockBox-beta13-harmony-arm64-v8a.hap",
+          "size": 78181670,
+          "sha256": "27ea36ce758a66a7ffe8f4df42bcdd24541f282d72a2697cfc3c9725b63ff262",
+          "url": "",
+          "signature": null
+        },
+        {
+          "name": "BlockBox-beta13-harmony-arm64-v8a.zip",
+          "size": 34199307,
+          "sha256": "4314f16b11f8ceb27737c9383dfefba6324829489d16561e238cbd2097864467",
+          "url": "",
+          "signature": null
+        }
+      ]
+    },
+    {
+      "version": "beta13",
+      "channel": "beta",
+      "platform": "linux",
+      "arch": "x64",
+      "official": true,
+      "publishedAt": "2026-12-12T23:21:58+08:00",
+      "packages": [
+        {
+          "name": "BlockBox-beta13-linux-x64.deb",
+          "size": 26748334,
+          "sha256": "22bef75c7ed140271ff92a58d10eb20cacfbd477be546d11cc24d26710ef54f4",
+          "url": "",
+          "signature": null
+        },
+        {
+          "name": "BlockBox-beta13-linux-x64.tar.gz",
+          "size": 26747925,
+          "sha256": "a38866d923ffd7de8b1b4840692d286c50eb5a65d0fb5e77b361bf204c2c70d7",
           "url": "",
           "signature": null
         }
