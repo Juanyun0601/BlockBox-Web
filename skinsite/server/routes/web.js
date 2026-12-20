@@ -628,7 +628,7 @@ export default function register(router) {
       ctx.res.writeHead(200, {
         'content-type': 'image/png',
         'content-length': fs.statSync(target).size,
-        'content-disposition': `attachment; filename="${row.name || 'skin'}-${file.slice(0, 8)}.png"`,
+        'content-disposition': `attachment; filename="${String(row.name || 'skin').replace(/["\\\r\n]/g, '_').slice(0, 60)}-${file.slice(0, 8)}.png"`,
         'cache-control': 'public, max-age=86400',
       });
       fs.createReadStream(target).pipe(ctx.res);

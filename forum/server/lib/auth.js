@@ -16,6 +16,16 @@ export function hashPassword(password) {
   return `s1$${salt.toString('hex')}$${hash.toString('hex')}`;
 }
 
+/**
+ * 不存在的账号走一遍同样耗时的密码校验，避免按响应快慢枚举出哪些用户名存在。
+ * 哈希在首次用到时才算，模块加载不额外耽误启动。
+ */
+let dummyHash = '';
+export function dummyPasswordCheck(password) {
+  if (!dummyHash) dummyHash = hashPassword('blockbox-dummy-password-for-timing');
+  verifyPassword(String(password == null ? '' : password), dummyHash);
+  return false;
+}
 export function verifyPassword(password, stored) {
   if (typeof stored !== 'string') return false;
   const parts = stored.split('$');

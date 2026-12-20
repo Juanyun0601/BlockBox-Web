@@ -29,10 +29,51 @@ export function sendJson(res, status, payload, headers = {}) {
   res.end(body);
 }
 
-export function applySecurityHeaders(res) {
+/**
+ * 强制 CSP：脚本只认本站 + 本次请求的 nonce；内联脚本由发 HTML 时补 nonce。
+ * 样式里还有内联 style 属性，所以 style-src 保留 'unsafe-inline'。
+ */
+function buildCsp(nonce = '') {
+  const scriptSrc = ["'self'", nonce ? `'nonce-${nonce}'` : ''].filter(Boolean).join(' ');
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "connect-src 'self'",
+    "frame-src 'self'",
+    "font-src 'self' data:",
+    "media-src 'self' blob:",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+  ].join('; ');
+}
+
+export function applySecurityHeaders(res, { nonce = '' } = {}) {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
   res.setHeader('x-frame-options', 'SAMEORIGIN');
+  res.setHeader(
+    'permissions-policy',
+    'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), browsing-topics=(), interest-cohort=()',
+  );
+  res.setHeader('content-security-policy', buildCsp(nonce));
+  res.setHeader('cross-origin-opener-policy', 'same-origin');
+  res.setHeader('cross-origin-resource-policy', 'same-origin');
+  res.setHeader('x-permitted-cross-domain-policies', 'none');
+  res.setHeader('origin-agent-cluster', '?1');
+}
+
+/** 给 HTML 里的内联 <script> 补上本次请求的 CSP nonce（外链 src= 的不动） */
+export function addCspNonce(html, nonce) {
+  const source = String(html == null ? '' : html);
+  if (!nonce) return source;
+  return source.replace(/<script(?![^>]*\bsrc\s*=)(?![^>]*\bnonce\s*=)([^>]*)>/gi, (match, attrs) => {
+    return `<script nonce="${nonce}"${attrs}>`;
+  });
 }
 
 export function parseCookies(header) {
@@ -134,11 +175,20 @@ export async function serveFile(
   res,
   root,
   urlPath,
-  { immutable = false, publicResource = false, attachment = false, maxBytesPerSecond = 0 } = {},
+  { immutable = false, publicResource = false, attachment = false, rewrite = null, maxBytesPerSecond = 0 } = {},
 ) {
-  const clean = decodeURIComponent(urlPath.split('?')[0]);
+  // 非法百分号编码按「没有这个文件」处理，不能让它变成 500
+  let clean;
+  try {
+    clean = decodeURIComponent(String(urlPath || '').split('?')[0]);
+  } catch {
+    return false;
+  }
+  if (clean.includes('\0')) return false;
   let relative = clean.replace(/^\/+/, '');
   if (relative === '' || relative.endsWith('/')) relative += 'index.html';
+  // 隐藏文件（.env / .git / 备份）与 .. 路径段一律不对外
+  if (relative.split(/[\\/]+/).some((segment) => segment.startsWith('.') || segment === '..')) return false;
 
   const target = path.resolve(root, relative);
   const rootWithSep = path.resolve(root) + path.sep;
@@ -157,19 +207,32 @@ export async function serveFile(
     } catch {
       return false;
     }
-    return serveFile(res, root, '/index.html', { immutable });
+    return serveFile(res, root, '/index.html', { immutable, publicResource, attachment, rewrite, maxBytesPerSecond });
   }
+  if (!stat.isFile()) return false;
 
-  const type = MIME_TYPES[path.extname(target).toLowerCase()] || 'application/octet-stream';
+  const ext = path.extname(target).toLowerCase();
+  const type = MIME_TYPES[ext] || 'application/octet-stream';
   const headers = {
     'content-type': type,
     'cache-control': immutable ? 'public, max-age=2592000, immutable' : 'no-cache',
   };
   if (attachment) {
-    const filename = path.basename(target).replace(/"/g, '');
+    const filename = path.basename(target).replace(/["\\\r\n]/g, '_');
     headers['content-disposition'] = `attachment; filename="${filename}"`;
   }
-  if (publicResource) headers['access-control-allow-origin'] = '*';
+  if (publicResource) {
+    headers['access-control-allow-origin'] = '*';
+    headers['cross-origin-resource-policy'] = 'cross-origin';
+  }
+
+  // 页面 HTML 发出前补 CSP nonce（和论坛同一套做法）
+  if (rewrite && type.startsWith('text/html')) {
+    const body = rewrite(await fs.promises.readFile(target, 'utf8'));
+    res.writeHead(200, { ...headers, 'content-length': Buffer.byteLength(body) });
+    res.end(body);
+    return true;
+  }
 
   res.writeHead(200, {
     ...headers,
@@ -189,14 +252,35 @@ export async function serveFile(
   return true;
 }
 
+/** 把连接地址规整成裸 IP：剥掉 IPv6 方括号/端口，::ffff:1.2.3.4 还原成 1.2.3.4 */
+function cleanIp(value) {
+  const ip = String(value || '').trim();
+  if (!ip) return '';
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const v4WithPort = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/.exec(ip);
+  if (v4WithPort) return v4WithPort[1];
+  const bracketed = /^\[([0-9a-fA-F:.]+)\](?::\d+)?$/.exec(ip);
+  if (bracketed) return bracketed[1];
+  return ip;
+}
+
 export function clientIp(req) {
   if (config.trustProxy) {
+    // 和论坛同一口径：优先用反代写进来的 X-Real-IP，退到 XFF 时只取最右一跳。
+    // XFF 最左边那段完全由请求方自己拼，拿它当限流键等于谁都能伪造 IP 刷新额度。
+    const real = cleanIp(req.headers['x-real-ip']);
+    if (real) return real;
     const forwarded = req.headers['x-forwarded-for'];
-    if (typeof forwarded === 'string' && forwarded.length > 0) return forwarded.split(',')[0].trim();
-    const real = req.headers['x-real-ip'];
-    if (typeof real === 'string' && real.length > 0) return real.trim();
+    if (typeof forwarded === 'string' && forwarded.length > 0) {
+      const parts = forwarded
+        .split(',')
+        .map((item) => cleanIp(item))
+        .filter(Boolean);
+      if (parts.length > 0) return parts[parts.length - 1];
+    }
   }
-  return req.socket.remoteAddress || 'unknown';
+  return cleanIp(req.socket.remoteAddress) || 'unknown';
 }
 
 export const isSafeMethod = (method) => method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
@@ -221,18 +305,28 @@ export function checkOrigin(headers) {
 
 /** 简单的内存限流：同一 key 在窗口内最多 limit 次 */
 const buckets = new Map();
+const MAX_BUCKETS = 50_000;
+const MAX_KEY_LENGTH = 200;
+
 export function enforce(key, limit, windowMs, message) {
   const current = Date.now();
-  const bucket = buckets.get(key);
+  const id = String(key == null ? '' : key).slice(0, MAX_KEY_LENGTH);
+  const bucket = buckets.get(id);
   if (!bucket || current - bucket.startedAt > windowMs) {
-    buckets.set(key, { startedAt: current, count: 1 });
+    // 容量有上限：先清过期条目，再不够就按插入顺序丢最老的，key 再多也撑不爆内存
+    if (!bucket && buckets.size >= MAX_BUCKETS) {
+      for (const [name, item] of buckets) {
+        if (current - item.startedAt > 3600 * 1000) buckets.delete(name);
+      }
+      while (buckets.size >= MAX_BUCKETS) {
+        const oldest = buckets.keys().next();
+        if (oldest.done) break;
+        buckets.delete(oldest.value);
+      }
+    }
+    buckets.set(id, { startedAt: current, count: 1 });
   } else {
     bucket.count += 1;
     if (bucket.count > limit) throw tooMany(message);
-  }
-  if (buckets.size > 20000) {
-    for (const [name, item] of buckets) {
-      if (current - item.startedAt > 3600 * 1000) buckets.delete(name);
-    }
   }
 }

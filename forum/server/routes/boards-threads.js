@@ -990,9 +990,10 @@ export default function register(router) {
     }
     const schematicUpload = schematicFiles[0] || null;
 
-    // 资源帖：带 resource_kind + resource_upload_id 就把上传绑到这条主题，
-    // 并登记第一个版本。作品信息按 Modrinth 的项目字段存：简介、分类、许可证、相关链接、
-    // 图标与展示图；版本信息单独一张表，作者之后还能继续补版本。
+    // 资源帖：带 resource_kind 就登记作品，作品信息按 Modrinth 的项目字段存：
+    // 简介、分类、许可证、相关链接、图标与展示图。版本单独一张表：
+    // 发布时只建作品不建版本，作者发布后再到创作中心 / 资源详情页补第一个版本；
+    // 老版本客户端仍可以带 resource_upload_id 随帖传第一个版本（向后兼容）。
     const rawResourceKind = String(body.resource_kind || '').toLowerCase();
     const hasResource = rawResourceKind !== '';
     let resourceUpload = null;
@@ -1001,25 +1002,6 @@ export default function register(router) {
     if (hasResource) {
       if (!isResourceKind(rawResourceKind)) {
         throw badRequest('资源类型不正确', 'resource_kind_invalid');
-      }
-      const uploadId = Number(body.resource_upload_id);
-      if (!Number.isInteger(uploadId) || uploadId <= 0) {
-        throw badRequest('请先上传资源文件', 'resource_upload_missing');
-      }
-      const upload = db.prepare('SELECT * FROM uploads WHERE id = ? AND user_id = ?').get(uploadId, user.id);
-      if (!upload || upload.deleted) throw notFound('资源上传不存在，请重新上传');
-      if (upload.kind !== 'resource') throw badRequest('该上传不是资源文件', 'not_resource_upload');
-      let uploadMeta = {};
-      try {
-        uploadMeta = JSON.parse(upload.meta || '{}');
-      } catch {
-        uploadMeta = {};
-      }
-      if (uploadMeta.resource_kind && uploadMeta.resource_kind !== rawResourceKind) {
-        throw badRequest('资源类型和上传的文件不一致', 'resource_kind_mismatch');
-      }
-      if (db.prepare('SELECT resource_id FROM resource_versions WHERE upload_id = ?').get(uploadId)) {
-        throw badRequest('这个资源文件已经绑定过版本了', 'resource_upload_taken');
       }
 
       const summary = text(body.resource_summary, { field: '资源简介', max: 200, optional: true });
@@ -1037,13 +1019,6 @@ export default function register(router) {
         icon = iconUpload.url;
       }
 
-      resourceVersion = parseResourceVersion(body.resource_version, rawResourceKind);
-      resourceUpload = {
-        id: upload.id,
-        size: upload.size,
-        fileName: uploadMeta.file_name || '',
-        fileHash: uploadMeta.file_hash || '',
-      };
       resourceMeta = {
         kind: rawResourceKind,
         name: title,
@@ -1053,12 +1028,39 @@ export default function register(router) {
         icon,
         links,
       };
+
+      // 随帖上传的第一个版本（可选）
+      const uploadId = Number(body.resource_upload_id);
+      if (Number.isInteger(uploadId) && uploadId > 0) {
+        const upload = db.prepare('SELECT * FROM uploads WHERE id = ? AND user_id = ?').get(uploadId, user.id);
+        if (!upload || upload.deleted) throw notFound('资源上传不存在，请重新上传');
+        if (upload.kind !== 'resource') throw badRequest('该上传不是资源文件', 'not_resource_upload');
+        let uploadMeta = {};
+        try {
+          uploadMeta = JSON.parse(upload.meta || '{}');
+        } catch {
+          uploadMeta = {};
+        }
+        if (uploadMeta.resource_kind && uploadMeta.resource_kind !== rawResourceKind) {
+          throw badRequest('资源类型和上传的文件不一致', 'resource_kind_mismatch');
+        }
+        if (db.prepare('SELECT resource_id FROM resource_versions WHERE upload_id = ?').get(uploadId)) {
+          throw badRequest('这个资源文件已经绑定过版本了', 'resource_upload_taken');
+        }
+        resourceVersion = parseResourceVersion(body.resource_version, rawResourceKind);
+        resourceUpload = {
+          id: upload.id,
+          size: upload.size,
+          fileName: uploadMeta.file_name || '',
+          fileHash: uploadMeta.file_hash || '',
+        };
+      }
     }
 
     if (pluginUpload && schematicUpload) {
       throw badRequest('一条帖子只能挂一个资源：插件和投影请分开发布', 'resource_conflict');
     }
-    if (resourceUpload && (pluginUpload || schematicUpload)) {
+    if (hasResource && (pluginUpload || schematicUpload)) {
       throw badRequest('一条帖子只能挂一个资源：资源文件请和插件 / 投影分开发布', 'resource_conflict');
     }
 
@@ -1068,7 +1070,7 @@ export default function register(router) {
     const isTutorial = body.tutorial === true || body.tutorial === 1;
     let tutorialAttachments = [];
     if (isTutorial) {
-      if (pluginUpload || schematicUpload || resourceUpload) {
+      if (pluginUpload || schematicUpload || hasResource) {
         throw badRequest('教程帖不能同时挂插件、投影或资源附件', 'resource_conflict');
       }
       const rawIds = Array.isArray(body.attachment_ids) ? body.attachment_ids : [];
@@ -1105,7 +1107,7 @@ export default function register(router) {
     const isQuestion = body.question === true || body.question === 1;
     let bounty = 0;
     if (isQuestion) {
-      if (pluginUpload || schematicUpload || resourceUpload) {
+      if (pluginUpload || schematicUpload || hasResource) {
         throw badRequest('有奖问答不能同时挂插件、投影或资源附件', 'resource_conflict');
       }
       if (isTutorial) throw badRequest('有奖问答和教程只能选一种发布', 'resource_conflict');
@@ -1121,7 +1123,7 @@ export default function register(router) {
     let navigationKind = '';
     let navigationUrl = '';
     if (isNavigation) {
-      if (pluginUpload || schematicUpload || resourceUpload) {
+      if (pluginUpload || schematicUpload || hasResource) {
         throw badRequest('导航帖不能同时挂插件、投影或资源附件', 'resource_conflict');
       }
       if (isTutorial) throw badRequest('导航帖和教程只能选一种发布', 'resource_conflict');
@@ -1159,12 +1161,12 @@ export default function register(router) {
 
     // 封面：教程 / 资源 / 导航三个大分类才带封面（帖子 / 问答忽略这个字段），
     // 列表瀑布流只加载它的小图，作者不传就显示类型渐变占位
-    const allowsCover = Boolean(pluginUpload || schematicUpload || resourceUpload || isTutorial || isNavigation);
+    const allowsCover = Boolean(pluginUpload || schematicUpload || hasResource || isTutorial || isNavigation);
     const cover = allowsCover ? coverFromUploadId(body.cover_upload_id, user.id) : null;
 
     // 社区活动：按发布的大类算奖励（资源 / 教程 / 导航 500，帖子 / 问答 100）
     const activityKind =
-      pluginUpload || schematicUpload || resourceUpload
+      pluginUpload || schematicUpload || hasResource
         ? 'resource'
         : isTutorial
           ? 'tutorial'
@@ -1287,7 +1289,7 @@ export default function register(router) {
           );
         }
       }
-      if (resourceUpload) {
+      if (hasResource) {
         const insertedResource = db
           .prepare(
             `INSERT INTO thread_resources
@@ -1307,25 +1309,27 @@ export default function register(router) {
             timestamp,
           );
         const resourceId = Number(insertedResource.lastInsertRowid);
-        db.prepare(
-          `INSERT INTO resource_versions
-             (resource_id, upload_id, name, version, game_versions, loaders, release_type,
-              changelog, file_name, file_size, file_hash, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ).run(
-          resourceId,
-          resourceUpload.id,
-          resourceVersion.name || '',
-          resourceVersion.version || '',
-          JSON.stringify(resourceVersion.gameVersions || []),
-          JSON.stringify(resourceVersion.loaders || []),
-          resourceVersion.releaseType || 'release',
-          resourceVersion.changelog || '',
-          resourceUpload.fileName || '',
-          resourceUpload.size || 0,
-          resourceUpload.fileHash || '',
-          timestamp,
-        );
+        if (resourceUpload) {
+          db.prepare(
+            `INSERT INTO resource_versions
+               (resource_id, upload_id, name, version, game_versions, loaders, release_type,
+                changelog, file_name, file_size, file_hash, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).run(
+            resourceId,
+            resourceUpload.id,
+            resourceVersion.name || '',
+            resourceVersion.version || '',
+            JSON.stringify(resourceVersion.gameVersions || []),
+            JSON.stringify(resourceVersion.loaders || []),
+            resourceVersion.releaseType || 'release',
+            resourceVersion.changelog || '',
+            resourceUpload.fileName || '',
+            resourceUpload.size || 0,
+            resourceUpload.fileHash || '',
+            timestamp,
+          );
+        }
       }
       // 合集有新作品进来：把 updated_at 往前推，「我的合集」里这条自动浮到前面
       if (collectionId) touchCollection(collectionId, timestamp);
@@ -1338,7 +1342,7 @@ export default function register(router) {
 
     indexThread(created.threadId);
     // 资源作品的简介 / 分类也进搜索索引，搜分类词也能找到作品
-    if (resourceUpload) {
+    if (hasResource) {
       addSearchEntry(
         created.threadId,
         `${resourceMeta.summary || ''} ${(resourceMeta.categories || []).join(' ')}`.trim(),

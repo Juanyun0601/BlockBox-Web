@@ -52,6 +52,9 @@ function check(name, condition, detail = '') {
  * 把滑块拼图「解」出来：拼图是从缺口那块原图上切下来的，
  * 只要拿拼图内容去跟背景里被压暗的区域逐像素比对，就能找到缺口的位置。
  * 真实用户是拖滑块对上去的，这里用同样的思路验证这道题确实做得出来。
+ *
+ * 很暗的夜景（平均亮度低于 human-check.js 的阈值）在挖洞时会多垫一层
+ * 很淡的冷色亮边，亮度不够时用第二套公式试，两套里取误差最小的位置。
  */
 function solvePuzzle(challenge) {
   const fromDataUrl = (url) => Buffer.from(String(url).split(',')[1], 'base64');
@@ -80,29 +83,40 @@ function solvePuzzle(challenge) {
     }
   }
 
+  // 普通场景、以及很暗的夜景多垫的那层亮边（见 human-check.js 的 punchHole）
+  const models = [
+    { tint: 0 },
+    { tint: 0.15 },
+  ];
+  const scale = [0.45, 0.46, 0.5];
+  const bias = [4, 7, 16];
+  const rimColor = [206, 218, 238];
   let bestX = -1;
   let bestScore = Infinity;
-  for (let x = 0; x <= challenge.width - size; x += 1) {
-    let score = 0;
-    let count = 0;
-    for (const [u, v] of inner) {
-      const px = x + u - pad;
-      const py = holeY + v - pad;
-      if (px < 0 || py < 0 || px >= challenge.width || py >= challenge.height) continue;
-      const pi = (v * span + u) * 4;
-      const bi = (py * challenge.width + px) * 4;
-      for (let c = 0; c < 3; c += 1) {
-        // 缺口被压暗了：通道系数和 human-check.js 里保持一致
-        const expect = piece.data[pi + c] * [0.45, 0.46, 0.50][c] + [4, 7, 16][c];
-        score += (bg.data[bi + c] - expect) ** 2;
+  for (const model of models) {
+    for (let x = 0; x <= challenge.width - size; x += 1) {
+      let score = 0;
+      let count = 0;
+      for (const [u, v] of inner) {
+        const px = x + u - pad;
+        const py = holeY + v - pad;
+        if (px < 0 || py < 0 || px >= challenge.width || py >= challenge.height) continue;
+        const pi = (v * span + u) * 4;
+        const bi = (py * challenge.width + px) * 4;
+        for (let c = 0; c < 3; c += 1) {
+          // 缺口被压暗了：通道系数和 human-check.js 里保持一致
+          let expect = piece.data[pi + c] * scale[c] + bias[c];
+          if (model.tint > 0) expect = expect * (1 - model.tint) + rimColor[c] * model.tint;
+          score += (bg.data[bi + c] - expect) ** 2;
+        }
+        count += 1;
       }
-      count += 1;
-    }
-    if (count < 50) continue;
-    const avg = score / count;
-    if (avg < bestScore) {
-      bestScore = avg;
-      bestX = x;
+      if (count < 50) continue;
+      const avg = score / count;
+      if (avg < bestScore) {
+        bestScore = avg;
+        bestX = x;
+      }
     }
   }
   return { x: bestX, score: bestScore };
@@ -1730,6 +1744,59 @@ async function main() {
     '找回账号：验证码用过就作废',
     reusedCode.status === 400 && reusedCode.json?.code === 'email_code_invalid',
     reusedCode.text,
+  );
+
+  // ---------- 安全加固：强制 CSP / 上传文件防脚本执行 / 隐藏文件 ----------
+  const homePage = await request('GET', '/');
+  const homeCsp = homePage.headers.get('content-security-policy') || '';
+  const homeNonce = /'nonce-([^']+)'/.exec(homeCsp)?.[1] || '';
+  const inlineWithoutNonce = [...homePage.text.matchAll(/<script(?![^>]*\bsrc\s*=)([^>]*)>/gi)].filter(
+    (match) => !homeNonce || !match[1].includes(`nonce="${homeNonce}"`),
+  );
+  check(
+    '安全：首页发强制 CSP 且内联脚本都带同一个 nonce',
+    homePage.status === 200 &&
+      homeCsp.includes("default-src 'self'") &&
+      !!homeNonce &&
+      !/script-src[^;]*unsafe-inline/.test(homeCsp) &&
+      inlineWithoutNonce.length === 0,
+    `nonce=${!!homeNonce} missing=${inlineWithoutNonce.length} csp=${homeCsp.slice(0, 160)}`,
+  );
+
+  const badPath = await request('GET', '/api/threads/%E0%A4%A');
+  check('安全：坏编码的路径参数返回 400 而不是 500', badPath.status === 400, `${badPath.status}`);
+
+  const hiddenFile = await request('GET', '/uploads/.env');
+  check('安全：上传目录里的隐藏文件不对外', hiddenFile.status === 404, `${hiddenFile.status}`);
+
+  const evilUpload = await fetch(`${base}/api/upload/chat`, {
+    method: 'POST',
+    headers: {
+      cookie,
+      'x-human-token': humanToken,
+      'x-file-name': encodeURIComponent('evil.html'),
+      'content-type': 'application/octet-stream',
+    },
+    body: '<script>alert(document.cookie)</script>',
+  });
+  const evilJson = await evilUpload.json().catch(() => ({}));
+  const evilFile = evilJson.url ? await request('GET', evilJson.url) : null;
+  check(
+    '安全：聊天里上传的 .html 被强制当附件下载且套 CSP sandbox',
+    evilUpload.status === 200 &&
+      !!evilFile &&
+      evilFile.status === 200 &&
+      (evilFile.headers.get('content-type') || '').startsWith('application/octet-stream') &&
+      /^attachment/i.test(evilFile.headers.get('content-disposition') || '') &&
+      (evilFile.headers.get('content-security-policy') || '').includes('sandbox'),
+    `upload=${evilUpload.status} file=${evilFile?.status || '-'} type=${evilFile?.headers?.get('content-type') || '-'} disp=${evilFile?.headers?.get('content-disposition') || '-'}`,
+  );
+
+  const imageFile = uploadJson?.url ? await request('GET', uploadJson.url) : null;
+  check(
+    '安全：正常图片仍按 image/png 内联显示',
+    imageFile?.status === 200 && (imageFile.headers.get('content-type') || '').startsWith('image/png'),
+    `file=${imageFile?.status || '-'} type=${imageFile?.headers?.get('content-type') || '-'}`,
   );
 
   const summary = results.filter((item) => !item.ok);

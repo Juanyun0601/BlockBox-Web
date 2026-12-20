@@ -15,6 +15,20 @@ import { friendshipBetween } from '../lib/social.js';
 import { snippetOf } from '../lib/serialize.js';
 import { text } from '../lib/validate.js';
 
+/**
+ * 读客户端带在自定义请求头里的文本（文件名 / 版本号等）。
+ * 浏览器用 encodeURIComponent 编码过；解不开或过长都按坏请求处理，
+ * 不让一个坏的 % 序列把接口打成 500。
+ */
+function headerText(req, name, max = 300) {
+  const raw = String(req.headers[name] || '').slice(0, max * 4);
+  try {
+    return decodeURIComponent(raw).slice(0, max);
+  } catch {
+    throw badRequest('请求头格式不正确', 'bad_header');
+  }
+}
+
 /** 举报分类白名单：与客户端举报页的 8 个分类保持一致，新增时两边同步 */
 const REPORT_CATEGORIES = [
   'spam',
@@ -59,7 +73,7 @@ export default function register(router) {
     const user = requireUser(ctx.user);
     enforce(`upload-schematic:${user.id}`, 10, 60 * 60 * 1000, '投影上传太频繁');
 
-    const fileName = decodeURIComponent((ctx.req.headers['x-file-name'] || '').toString());
+    const fileName = headerText(ctx.req, 'x-file-name');
     const buffer = await readRawBody(ctx.req, config.maxSchematicBytes);
     return saveSchematicFile(buffer, { userId: user.id, fileName });
   });
@@ -74,7 +88,7 @@ export default function register(router) {
 
     const kind = String(ctx.url.searchParams.get('kind') || '').toLowerCase();
     if (!isResourceKind(kind)) throw badRequest('资源类型不正确', 'resource_kind_invalid');
-    const fileName = decodeURIComponent((ctx.req.headers['x-file-name'] || '').toString());
+    const fileName = headerText(ctx.req, 'x-file-name');
     const buffer = await readRawBody(ctx.req, config.maxResourceBytes);
     return saveResourceFile(buffer, { userId: user.id, fileName, kind });
   });
@@ -88,7 +102,7 @@ export default function register(router) {
     const user = requireUser(ctx.user);
     enforce(`upload-file:${user.id}`, 20, 60 * 60 * 1000, '附件上传太频繁');
 
-    const fileName = decodeURIComponent((ctx.req.headers['x-file-name'] || '').toString());
+    const fileName = headerText(ctx.req, 'x-file-name');
     const buffer = await readRawBody(ctx.req, config.maxFileBytes);
     return saveAttachmentFile(buffer, { userId: user.id, fileName });
   });
@@ -100,7 +114,7 @@ export default function register(router) {
     const user = requireUser(ctx.user);
     enforce(`upload-chat:${user.id}`, 20, 60 * 60 * 1000, '文件发得太频繁');
 
-    const name = decodeURIComponent((ctx.req.headers['x-file-name'] || '').toString());
+    const name = headerText(ctx.req, 'x-file-name');
     const buffer = await readRawBody(ctx.req, config.maxChatFileBytes);
     return saveChatFile(buffer, { userId: user.id, originalName: name });
   });
@@ -113,8 +127,8 @@ export default function register(router) {
     const user = requireUser(ctx.user);
     enforce(`upload-log:${user.id}`, 10, 60 * 60 * 1000, '日志上传太频繁');
 
-    const name = decodeURIComponent((ctx.req.headers['x-file-name'] || '').toString());
-    const version = decodeURIComponent((ctx.req.headers['x-app-version'] || '').toString());
+    const name = headerText(ctx.req, 'x-file-name');
+    const version = headerText(ctx.req, 'x-app-version', 80);
     const buffer = await readRawBody(ctx.req, config.maxLogBytes);
     return saveLogFile(buffer, { userId: user.id, originalName: name, appVersion: version });
   });

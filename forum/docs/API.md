@@ -886,9 +886,11 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/upload \
 
 ## 资源分享（模组 / 资源包 / 光影包 / 数据包）
 
-和插件帖、投影帖并列的第三类资源帖：发帖时带 `resource_kind` 与 `resource_upload_id`，
-主题固定发到「资源分享」（`resource-share`）板块。作品信息按 Modrinth 的项目字段存，
-版本单独一张表，启动器「资源」页的「方块盒子」下载源直接读这套接口。
+和插件帖、投影帖并列的第三类资源帖：发帖时只带 `resource_kind` 和作品信息，
+主题固定发到「资源分享」（`resource-share`）板块；版本文件与版本信息在发布后由作者
+通过 `POST /api/forum-resources/:id/versions` 补上（创作中心 / 资源详情页的「上传新版本」）。
+作品信息按 Modrinth 的项目字段存，版本单独一张表，启动器「资源」页的「方块盒子」下载源直接读这套接口。
+老版本客户端仍可以带 `resource_upload_id` 与 `resource_version` 随帖传第一个版本（向后兼容）。
 
 ### POST /api/upload/resource · 上传资源文件
 
@@ -919,27 +921,21 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/upload \
   "title": "示例模组",
   "content": "详细介绍（Markdown）",
   "resource_kind": "mod",
-  "resource_upload_id": 31,
   "resource_summary": "一句话简介",
   "resource_categories": ["冒险", "装饰"],
   "resource_license": "MIT",
   "resource_icon_upload_id": 12,
-  "links": [{ "label": "官网", "url": "https://example.com" }],
-  "resource_version": {
-    "name": "首个版本",
-    "version": "1.0.0",
-    "game_versions": ["1.20.1", "1.21"],
-    "loaders": ["fabric"],
-    "release_type": "release",
-    "changelog": "- 第一个版本"
-  }
+  "links": [{ "label": "官网", "url": "https://example.com" }]
 }
 ```
 
 - 板块由服务端固定成 `resource-share`；和插件帖、投影帖、教程、问答、导航互斥（400 `resource_conflict`）
-- 版本号必填；`game_versions` / `loaders` 只做声明，服务端不解析 jar
+- 作品信息可以没有版本文件；作者发布后在创作中心或资源详情页上传第一个版本
+- 随帖传版本（可选、向后兼容）：带 `resource_upload_id` 时必须同时带 `resource_version`，版本号必填；
+  `game_versions` / `loaders` 只做声明，服务端不解析 jar
 - 一个文件只能绑一个版本（400 `resource_upload_taken`）
 - 详情接口的 `thread.resource` 带全部版本；列表接口只带 `latest_version` 与 `version_count`
+  （一个版本都还没有时 `latest_version` 不出现、`version_count` 为 0）
 
 ### GET /api/forum-resources · 资源列表（启动器在线资源源）
 
@@ -2760,6 +2756,73 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 - 匿名可读，不需要登录，也不走人机验证（和 `/api/app/releases` 一样）。
 - `content` 是后台填写的 Markdown 原文，换行原样保留；`link` 只在后台填了地址时出现，只可能是 `http(s)://` 完整地址或 `/` 开头的站内路径。
 - 同一时间最多一条生效：后台发布新公告会自动把旧的下线，重新上线旧公告则会顶替当前那条。
+
+---
+
+## 问卷调研（管理后台 + 方块盒子启动器）
+
+管理后台「问卷」页签发起，启动器在窗口右下角弹窗填答。题型：`single` 单选、`multiple` 多选、
+`text` 单行文本、`textarea` 多行文本、`rating` 1–5 星评分。答案里的选项存的是选项下标，发布后不能改题目。
+同一时间只有一份 `active`（进行中）问卷；登录用户按 `user_id`、未登录按启动器本机的 `client_id` 去重，
+两份都交过只看其中任意一份。接口都在 `/api/app/` 下，免登录、免人机验证。
+
+### GET /api/app/surveys/active?client_id=…
+
+取当前进行中的问卷。`client_id` 是启动器生成并缓存的 UUID；不登录也能取。已经交过卷时 `survey` 为 `null`。
+
+```json
+{
+  "survey": {
+    "id": 7,
+    "title": "方块盒子体验调研",
+    "description": "两分钟说说你的使用感受",
+    "questions": [
+      { "id": "q1", "type": "single", "title": "主要玩哪个版本？", "description": "", "required": true,
+        "options": ["Java 版", "基岩版", "两个都玩"], "max_length": 0, "max": 0 },
+      { "id": "q2", "type": "textarea", "title": "其它建议", "description": "", "required": false,
+        "options": [], "max_length": 2000, "max": 0 },
+      { "id": "q3", "type": "rating", "title": "整体满意度", "description": "", "required": true,
+        "options": [], "max_length": 0, "max": 5 }
+    ],
+    "updated_at": 1790000000,
+    "published_at": 1790000000
+  },
+  "submitted": false
+}
+```
+
+没有进行中的问卷、或当前客户端已交卷时返回 `{ "survey": null, "submitted": false|true }`。
+
+### POST /api/app/surveys/:id/responses
+
+`Content-Type: application/json`。请求体：
+
+```json
+{ "client_id": "启动器本机 UUID",
+  "answers": [
+    { "id": "q1", "value": 0 },
+    { "id": "q2", "value": "希望启动更快" },
+    { "id": "q3", "value": 4 }
+  ] }
+```
+
+`value` 的类型：单选为选项下标整数；多选为下标数组；评分为 1–5 的整数；文本为题面字符串。
+必答题没有回答、下标越界、评分超出范围、同账号 / 同客户端重复提交时返回 4xx，`error` 可直接展示给用户。
+成功返回 `{ "ok": true, "message": "问卷已提交，感谢你的反馈" }`。
+
+### 管理端
+
+| 接口 | 用途 |
+| --- | --- |
+| `GET /api/admin/surveys` | 问卷列表，带 `question_count` / `response_count` / `active_id` |
+| `POST /api/admin/surveys` | 新建，`{ title, description, questions, status: "draft"|"active" }`；直接发 `active` 会自动结束当前进行中的问卷 |
+| `PATCH /api/admin/surveys/:id` | 改草稿的 `title` / `description` / `questions`；或 `{ status: "active"|"closed"|"draft" }` 发布 / 结束 / 退回编辑 |
+| `DELETE /api/admin/surveys/:id` | 删除问卷和它的答卷 |
+| `GET /api/admin/surveys/:id/responses` | 汇总 `total`、每题的 `summary` 和最近 500 条明细 `responses` |
+
+汇总格式：单选题 / 多选题的 `options` 每项是 `{ label, count, percent }`；评分题的 `average` 是平均分、
+`options` 是 1–5 星各档人数；文本题的 `answers` 是最近 500 条文字回答（最多显示前 100 条）。
+草稿允许改题目；已经发布过的问卷不能再改，只能结束或重新发布（已经提交过的人不会重复收到）。
 
 ---
 

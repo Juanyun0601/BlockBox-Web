@@ -43,11 +43,6 @@
     </div>
     <p class="tip">旧链接里如果带着小节锚点（<code>#permissions</code> 之类），会自动落到新页面同一节。</p>
   </main>
-  <script>
-    (function () {
-      var target = 'library/plugin-dev.html' + (location.hash || '');
-      try { location.replace(target); } catch (e) {}
-    })();
-  </script>
+  <script src="assets/docs-redirect.js?v=20261220a"></script>
 </body>
 </html>

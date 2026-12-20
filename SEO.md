@@ -79,30 +79,13 @@ node tools/indexnow.mjs --dry-run  # 只看要推哪些，不发请求
 
 ---
 
-## 四、服务器侧还能加的分（需要 SSH 权限，本次未改）
+## 四、服务器侧已经准备好的配置（需要 SSH 权限装一次）
 
-现在 nginx 已经开了 gzip，但还缺缓存头与 HTTP/2。把下面这段加进 `mcblockbox.top` 的 `server {}` 里（改完 `nginx -t && systemctl reload nginx`）：
-
-```nginx
-# 静态资源长缓存（文件名没变就一直用本地缓存），HTML 每次回源
-location ~* \.(?:css|js|png|jpe?g|webp|ico|svg|woff2?)$ {
-    expires 30d;
-    add_header Cache-Control "public, max-age=2592000, immutable";
-}
-location ~* \.html$ {
-    add_header Cache-Control "no-cache";
-}
-
-# 开启 HTTP/2（HTTPS server 的 listen 行加 http2）
-# listen 443 ssl http2;
-
-# 别让 www 和主域名各算一个站点
-server {
-    listen 443 ssl;
-    server_name www.mcblockbox.top;
-    return 301 https://mcblockbox.top$request_uri;
-}
-```
+官网完整的加固版 Nginx 配置已经放在 `forum/deploy/nginx-main-site.conf`，里面包含静态资源长缓存、
+HTML / JSON 不长缓存、HTTP/2、www 统一跳主域、隐藏文件与说明文档拒绝访问、按 IP 限流，
+以及 HSTS、强制 CSP 等安全响应头。把它放到 `/etc/nginx/conf.d/mcblockbox.conf`，改好域名与证书路径后
+`nginx -t && systemctl reload nginx` 即可；以后改页面时脚本请放 `assets/*.js`，不要再写内联 `<script>`，
+否则会被 `script-src 'self'` 拦掉。
 
 页面速度会直接影响移动端排名，缓存头是性价比最高的一项。
 

@@ -235,32 +235,36 @@ BB.boot(async () => {
         : resource.latest_version
           ? [resource.latest_version]
           : [];
-    const rows = versions
-      .map((version) => {
-        const compat = [
-          (version.game_versions || []).slice(0, 3).join(', '),
-          resource.kind === 'mod' ? (version.loaders || []).join(', ') : '',
-        ]
-          .filter(Boolean)
-          .join(' · ');
-        const meta = [
-          version.name,
-          compat,
-          BB.humanSize(version.file_size || 0),
-          `${BB.num(version.downloads || 0)} 次下载`,
-        ]
-          .filter(Boolean)
-          .join(' · ');
-        const label = version.version ? `v${BB.esc(version.version)}` : BB.esc(version.name || '版本');
-        return `<div class="sch-file">
+    const rows = versions.length
+      ? versions
+          .map((version) => {
+            const compat = [
+              (version.game_versions || []).slice(0, 3).join(', '),
+              resource.kind === 'mod' ? (version.loaders || []).join(', ') : '',
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            const meta = [
+              version.name,
+              compat,
+              BB.humanSize(version.file_size || 0),
+              `${BB.num(version.downloads || 0)} 次下载`,
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            const label = version.version
+              ? `v${BB.esc(version.version)}`
+              : BB.esc(version.name || '版本');
+            return `<div class="sch-file">
           <span class="label">${label}</span>
           <span class="meta">${BB.esc(meta)}</span>
           <span class="actions">
             <a class="btn btn-primary btn-sm" href="/api/forum-resources/versions/${Number(version.id) || 0}/file">下载</a>
           </span>
         </div>`;
-      })
-      .join('');
+          })
+          .join('')
+      : '<div class="sch-file sch-file-empty"><span class="meta">还没有上传可下载的版本</span></div>';
     return `<section class="sch-card">
       <div class="sch-card-head">
         <span class="t">📦 ${kindLabel}</span>

@@ -22,6 +22,7 @@
     "dev:smoke": "node --disable-warning=ExperimentalWarning scripts/dev-smoke.js",
     "pay:smoke": "node --disable-warning=ExperimentalWarning scripts/pay-smoke.js",
     "support:smoke": "node --disable-warning=ExperimentalWarning scripts/support-guest-smoke.js",
-    "remind:smoke": "node --disable-warning=ExperimentalWarning scripts/member-reminder-smoke.js"
+    "remind:smoke": "node --disable-warning=ExperimentalWarning scripts/member-reminder-smoke.js",
+    "survey:smoke": "node --disable-warning=ExperimentalWarning scripts/survey-smoke.js"
   }
 }

@@ -62,6 +62,9 @@ const defaultAnnouncementFile = fs.existsSync(SITE_DIR)
 
 const cdnBaseValue = normalizeOrigin(env.CDN_BASE);
 
+/** 对外地址（去掉结尾斜杠）；用来判断站点是否已经全站 HTTPS */
+const publicOrigin = (env.PUBLIC_ORIGIN || '').replace(/\/+$/, '');
+
 /** 去掉结尾斜杠，空值保持空串 */
 const origin = (value) => String(value || '').trim().replace(/\/+$/, '');
 
@@ -135,7 +138,7 @@ export const config = {
   // 默认 /var/www/blockbox/announcement.json（服务器）或仓库里的那份（本地）。
   announcementFile: env.ANNOUNCEMENT_FILE ? resolvePath(env.ANNOUNCEMENT_FILE) : defaultAnnouncementFile,
 
-  publicOrigin: (env.PUBLIC_ORIGIN || '').replace(/\/+$/, ''),
+  publicOrigin,
 
   // 第三方登录：PUBLIC_ORIGIN 是生成回调地址的首选；本机调试没填时按请求的 Host 现算。
   oauth: {
@@ -230,7 +233,9 @@ export const config = {
   // 开启前要先把 SMTP_* / MAIL_FROM 配好，否则用户收不到验证码也就注册不了
   registerEmailRequired: bool(env.REGISTER_EMAIL_REQUIRED, true),
   trustProxy: bool(env.TRUST_PROXY, false),
-  secureCookie: bool(env.SECURE_COOKIE, false),
+  // 对外地址是 https 时默认给会话 Cookie 加 Secure（没显式配 SECURE_COOKIE 的话），
+  // 免得漏配一项就让登录 Cookie 在纯 HTTP 下也能被发出去
+  secureCookie: bool(env.SECURE_COOKIE, publicOrigin.startsWith('https://')),
   logRequests: bool(env.LOG_REQUESTS, true),
 
   // 访问统计：记录页面浏览、统计日活 / 月活。

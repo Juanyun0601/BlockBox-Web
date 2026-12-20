@@ -1903,4 +1903,5 @@ window.BBF_I18N_DICT = {
   "收起同合集作品": "Hide works in this collection",
   "这个合集里还没有其他作品": "No other works in this collection yet",
   "暂时读不到同合集作品": "Couldn't load the other works in this collection",
+  "还没有上传可下载的版本": "No downloadable version has been uploaded yet",
 };

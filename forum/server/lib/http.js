@@ -16,6 +16,7 @@ export const badRequest = (message, code = 'bad_request') => new HttpError(400, 
 export const unauthorized = (message = '请先登录', code = 'unauthorized') => new HttpError(401, message, code);
 export const forbidden = (message = '没有权限', code = 'forbidden') => new HttpError(403, message, code);
 export const notFound = (message = '内容不存在', code = 'not_found') => new HttpError(404, message, code);
+export const conflict = (message = '操作冲突', code = 'conflict') => new HttpError(409, message, code);
 
 export function sendJson(res, status, payload, headers = {}) {
   const body = JSON.stringify(payload);
@@ -29,34 +30,51 @@ export function sendJson(res, status, payload, headers = {}) {
 }
 
 /**
- * CSP 先只报告、不拦截。
+ * CSP：强制生效（不再只是 Report-Only）。
  *
- * 页面里还有内联样式/脚本和站外 iframe（B 站播放器），直接强制会把页面打残，
- * 所以先用 Report-Only 跑：浏览器控制台里报出来的违规，一条条修掉（脚本外链化或加 nonce、
- * 图床域名补进 img-src），确认干净了再把下面这个头换成强制版
- * `content-security-policy`。下面这份就是目标策略，不是宽松占位。
+ * 页面里的内联脚本（主题初始化、页面脚本、注入的启动代码）靠每次请求一个随机 nonce 放行，
+ * 由发 HTML 时现算并补到 <script> 上（见 cdn.js 的 rewritePageHtml）；注入进来的
+ * <script>、onclick 属性、javascript: 链接都不带这个 nonce，浏览器会直接拦掉。
+ *
+ * img-src 放开 https: 是因为帖子正文允许贴站外图床的图片，收紧会让老帖图片全裂；
+ * 脚本仍然只认本站 / CDN 域名和带 nonce 的脚本。connect-src 里的 Modrinth 是
+ * 「加入服务器」页面用浏览器直连查整合包项目页用的。
  */
-const CSP_TARGET = [
-  "default-src 'self'",
-  "img-src 'self' data: blob: https://skin.mcblockbox.top https://mcblockbox.top",
-  "style-src 'self' 'unsafe-inline'",
-  "script-src 'self'",
-  "connect-src 'self'",
-  "frame-src 'self' https://player.bilibili.com",
-  "font-src 'self' data:",
-  "media-src 'self' https:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'self'",
-].join('; ');
+function buildCsp(nonce = '') {
+  const cdn = config.cdnBase || '';
+  const scriptSrc = ["'self'", nonce ? `'nonce-${nonce}'` : '', cdn].filter(Boolean).join(' ');
+  const styleSrc = ["'self'", "'unsafe-inline'", cdn].filter(Boolean).join(' ');
+  const imgSrc = ["'self'", 'data:', 'blob:', 'https:', cdn].filter(Boolean).join(' ');
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    `style-src ${styleSrc}`,
+    `img-src ${imgSrc}`,
+    "connect-src 'self' https://api.modrinth.com",
+    "frame-src 'self' https://player.bilibili.com",
+    "worker-src 'self' blob:",
+    "font-src 'self' data:",
+    "media-src 'self' https: blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+  ].join('; ');
+}
 
-export function applySecurityHeaders(res) {
+export function applySecurityHeaders(res, { nonce = '' } = {}) {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
   res.setHeader('x-frame-options', 'SAMEORIGIN');
-  res.setHeader('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()');
-  res.setHeader('content-security-policy-report-only', CSP_TARGET);
+  res.setHeader(
+    'permissions-policy',
+    'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), browsing-topics=(), interest-cohort=()',
+  );
+  res.setHeader('content-security-policy', buildCsp(nonce));
+  res.setHeader('cross-origin-opener-policy', 'same-origin');
+  res.setHeader('cross-origin-resource-policy', 'same-origin');
+  res.setHeader('x-permitted-cross-domain-policies', 'none');
+  res.setHeader('origin-agent-cluster', '?1');
 }
 
 /** 解析 Cookie 头 */
@@ -183,18 +201,45 @@ class ThrottleStream extends Transform {
  * 目录请求回退到 index.html，找不到返回 false 交给上层处理。
  * rewrite：对 HTML 做一次内存改写（走 CDN 时用）；
  * publicResource：公开资源，放开跨域并允许 CDN / 浏览器长期缓存；
- * attachment：响应带 content-disposition，浏览器点击就是下载而不是打开。
+ * attachment：响应带 content-disposition，浏览器点击就是下载而不是打开；
+ * safeUploads：用户上传目录专用——只有图片按原类型内联显示，其它文件一律当成
+ *   二进制附件下载（带 CSP sandbox），防止上传的 .html / .svg / .js 在论坛域名下
+ *   被浏览器当成网页执行（存储型 XSS）；
  * maxBytesPerSecond：下载限速（字节/秒），0 表示不限速。
  */
+const INLINE_UPLOAD_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico']);
+
+/** 只让 Content-Disposition 的引号文件名里出现安全字符 */
+function headerFileName(name) {
+  return String(name || 'download').replace(/["\\\r\n]/g, '_').slice(0, 120) || 'download';
+}
+
 export async function serveFile(
   res,
   root,
   urlPath,
-  { immutable = false, rewrite = null, publicResource = false, attachment = false, maxBytesPerSecond = 0 } = {},
+  {
+    immutable = false,
+    rewrite = null,
+    publicResource = false,
+    attachment = false,
+    safeUploads = false,
+    maxBytesPerSecond = 0,
+  } = {},
 ) {
-  const clean = decodeURIComponent(urlPath.split('?')[0]);
+  // 非法百分号编码（比如 %E0%A4%A）不该打成 500，按「没有这个文件」处理
+  let clean;
+  try {
+    clean = decodeURIComponent(String(urlPath || '').split('?')[0]);
+  } catch {
+    return false;
+  }
+  if (clean.includes('\0')) return false;
   let relative = clean.replace(/^\/+/, '');
   if (relative === '' || relative.endsWith('/')) relative += 'index.html';
+
+  // 隐藏文件（.env / .git / 备份）与任何 .. 路径段一律不对外
+  if (relative.split(/[\\/]+/).some((segment) => segment.startsWith('.') || segment === '..')) return false;
 
   const target = path.resolve(root, relative);
   const rootWithSep = path.resolve(root) + path.sep;
@@ -213,17 +258,40 @@ export async function serveFile(
     } catch {
       return false;
     }
-    return serveFile(res, root, `/index.html`, { immutable });
+    return serveFile(res, root, '/index.html', {
+      immutable,
+      rewrite,
+      publicResource,
+      attachment,
+      safeUploads,
+      maxBytesPerSecond,
+    });
   }
+  if (!stat.isFile()) return false;
 
-  const type = MIME_TYPES[path.extname(target).toLowerCase()] || 'application/octet-stream';
+  const ext = path.extname(target).toLowerCase();
+  const type = MIME_TYPES[ext] || 'application/octet-stream';
   const headers = {
     'content-type': type,
     'cache-control': immutable ? 'public, max-age=2592000, immutable' : 'no-cache',
   };
-  if (attachment) headers['content-disposition'] = `attachment; filename="${path.basename(target).replace(/"/g, '')}"`;
+  if (attachment) headers['content-disposition'] = `attachment; filename="${headerFileName(path.basename(target))}"`;
   // 图片 / 脚本可能被 CDN 回源、也可能被别的页面直接引用，放开跨域读取
-  if (publicResource) headers['access-control-allow-origin'] = '*';
+  if (publicResource) {
+    headers['access-control-allow-origin'] = '*';
+    headers['cross-origin-resource-policy'] = 'cross-origin';
+  }
+  if (safeUploads) {
+    headers['x-content-type-options'] = 'nosniff';
+    // 上传目录里只给图片内联；其它类型强制下载并换掉 MIME，直接打开也跑不起来
+    if (!INLINE_UPLOAD_EXTS.has(ext)) {
+      headers['content-type'] = 'application/octet-stream';
+      if (!headers['content-disposition']) {
+        headers['content-disposition'] = `attachment; filename="${headerFileName(path.basename(target))}"`;
+      }
+    }
+    headers['content-security-policy'] = "default-src 'none'; sandbox";
+  }
 
   // 页面 HTML 要在内存里改写资源地址，这类文件很小，直接读成字符串再发
   if (rewrite && type.startsWith('text/html')) {

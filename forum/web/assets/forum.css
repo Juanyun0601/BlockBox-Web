@@ -1271,6 +1271,61 @@ body[data-page="thread"] .wrap { max-width: 1200px; }
   border: 1px solid var(--line); border-radius: 10px; font-size: 13.5px;
 }
 
+/* 问卷调研：管理后台弹窗里的题目编辑与答卷汇总 */
+.modal-card.survey-modal { width: 720px; }
+.modal-card.survey-results-modal { width: 760px; }
+.survey-question-head-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 16px 0 8px; flex-wrap: wrap;
+}
+.survey-question-list { display: grid; gap: 10px; }
+.survey-question {
+  background: var(--card-2); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px; display: grid; gap: 8px;
+}
+.survey-question-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.survey-question-head b { font-size: 13.5px; }
+.survey-type-select { width: auto; min-width: 118px; height: 32px; padding: 0 8px; font-size: 13px; }
+.survey-required-label {
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  font-size: 13px; font-weight: 600; color: var(--ink-2); margin-left: auto;
+}
+.survey-required-label input { accent-color: var(--brand); width: 15px; height: 15px; cursor: pointer; }
+.survey-question > .input, .survey-question > .textarea { width: 100%; }
+.survey-options { min-height: 82px; }
+.survey-options + .input-hint { margin-top: -2px; }
+.survey-results-head { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.survey-results-head h3 { font-size: 17px; line-height: 1.45; margin: 0; }
+.survey-results-head .chip { margin-top: 2px; }
+.survey-result-card {
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card-2);
+  padding: 13px 14px; margin-top: 12px;
+}
+.survey-result-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.survey-result-head b { font-size: 14px; line-height: 1.5; }
+.survey-result-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  font-size: 13px; font-weight: 600; color: var(--ink-2); margin-top: 8px;
+}
+.survey-result-count { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.survey-result-bar {
+  height: 8px; border-radius: 999px; background: var(--bg-tint);
+  overflow: hidden; margin-top: 4px;
+}
+.survey-result-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
+.survey-rating-summary { font-size: 13.5px; color: var(--ink-2); margin-bottom: 4px; }
+.survey-rating-summary b { font-size: 20px; color: var(--brand); }
+.survey-text-answers { display: grid; gap: 7px; }
+.survey-text-answer {
+  padding: 8px 10px; border-radius: 9px; background: var(--card);
+  border: 1px solid var(--line); font-size: 13px; color: var(--ink-2);
+  white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65;
+}
+.survey-results-empty {
+  padding: 16px; border: 1px dashed var(--line-2); border-radius: 12px;
+  color: var(--ink-3); font-size: 13.5px; text-align: center; background: var(--card-2);
+}
+
 /* ---------------- 分页 ---------------- */
 
 .pagination { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 22px; flex-wrap: wrap; }

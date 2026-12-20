@@ -13,6 +13,7 @@ import {
   clearSessionCookie,
   createSession,
   destroySession,
+  dummyPasswordCheck,
   hashPassword,
   hashSessionToken,
   publicUser,
@@ -208,7 +209,9 @@ export default function register(router) {
     enforce(`login-user:${name.toLowerCase()}`, 10, 15 * 60 * 1000, '该账号尝试太频繁');
 
     const row = findByUsername(name);
-    if (!row || !verifyPassword(String(body.password || ''), row.pass_hash)) {
+    // 账号不存在时也跑一遍同样耗时的哈希校验，响应时间上分不出「没这个人」和「密码错」
+    const passwordOk = row ? verifyPassword(String(body.password || ''), row.pass_hash) : dummyPasswordCheck(body.password);
+    if (!row || !passwordOk) {
       throw badRequest('用户名或密码不正确', 'bad_credentials');
     }
     if (row.status === 'banned') throw badRequest('该账号已被封禁，如有疑问请联系管理员', 'banned');

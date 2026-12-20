@@ -39,6 +39,7 @@ BB.boot(async () => {
   let visitData = null;
   let visitDays = 30;
   let announcementData = null;
+  let surveyData = null;
   let releaseData = null;
   // 正在再次编辑的版本（null 表示表单处于「发布新版本」状态）
   let releaseEditing = null;
@@ -61,6 +62,7 @@ BB.boot(async () => {
   const ADMIN_TABS = [
     ['home', '统计', '/admin.html'],
     ['announcements', '公告', '/admin-announcements.html'],
+    ['surveys', '问卷', '/admin-surveys.html'],
     ['releases', '版本', '/admin-releases.html'],
     ['visits', '访问', '/admin-visits.html'],
     ['content', '内容', '/admin-content.html'],
@@ -103,6 +105,22 @@ BB.boot(async () => {
     [90, '近 90 天'],
   ];
 
+  // 问卷题型 / 状态：要在页面分发（bootSurveys）之前就初始化好，
+  // 否则 const 还在暂时性死区里，列表第一帧会报错
+  const SURVEY_TYPE_LABELS = {
+    single: '单选',
+    multiple: '多选',
+    text: '单行文本',
+    textarea: '多行文本',
+    rating: '星级评分',
+  };
+
+  const SURVEY_STATUS_LABELS = {
+    draft: '草稿',
+    active: '进行中',
+    closed: '已结束',
+  };
+
   // 举报分类 slug → 中文（与客户端举报页、服务端白名单一致）
   const REPORT_CATEGORY_LABELS = {
     spam: '垃圾广告',
@@ -140,6 +158,7 @@ BB.boot(async () => {
     renderAdminTabs(section);
     if (section === 'home') await bootHome();
     else if (section === 'announcements') await bootAnnouncements();
+    else if (section === 'surveys') await bootSurveys();
     else if (section === 'releases') await bootReleases();
     else if (section === 'visits') await bootVisits();
     else if (section === 'content') await bootContent();
@@ -185,6 +204,7 @@ BB.boot(async () => {
 
     const entries = [
       ['📢', '公告管理', '启动器首页公告与重要弹窗公告', '/admin-announcements.html', ''],
+      ['📋', '问卷调研', '发起问卷，启动器右下角弹窗收集反馈', '/admin-surveys.html', ''],
       ['🚀', '版本发布', '发新版本、传安装包、写更新日志', '/admin-releases.html', ''],
       ['📈', '访问数据', '浏览趋势、访客与热门页面', '/admin-visits.html', ''],
       ['🗃️', '内容管理', '板块、标签与最近主题', '/admin-content.html', ''],
@@ -527,6 +547,544 @@ BB.boot(async () => {
     } finally {
       button.disabled = false;
     }
+  }
+
+  // ---------------- 问卷调研（启动器右下角弹窗） ----------------
+
+  function emptySurveyQuestion(type = 'single') {
+    return {
+      type,
+      title: '',
+      description: '',
+      required: true,
+      options: type === 'single' || type === 'multiple' ? ['选项 1', '选项 2'] : [],
+    };
+  }
+
+  function surveyStatusChip(status) {
+    const kind = status === 'active' ? 'chip-ok' : 'chip-grey';
+    return `<span class="chip ${kind}">${SURVEY_STATUS_LABELS[status] || '草稿'}</span>`;
+  }
+
+  async function reloadSurveys() {
+    surveyData = await BB.api('/api/admin/surveys');
+    renderSurveys();
+  }
+
+  async function bootSurveys() {
+    surveyData = await BB.api('/api/admin/surveys');
+
+    host.innerHTML = `
+      <section class="card admin-section">
+        <div class="visit-head">
+          <h2>问卷调研</h2>
+          <span class="small muted" id="surveyState" style="margin-left: auto"></span>
+          <button class="btn btn-primary btn-sm" id="newSurveyBtn">发起问卷</button>
+        </div>
+        <p class="small muted" style="margin: 8px 0 12px">
+          同一时间只保留一份进行中的问卷，打开方块盒子的用户会在右下角收到弹窗并直接填答；
+          题目支持单选、多选、单行 / 多行文本和 1–5 星评分。一份问卷每人只收一次，结束后可以在「查看结果」里汇总。
+        </p>
+        <table class="table">
+          <thead>
+            <tr><th>标题</th><th>状态</th><th>题目</th><th>答卷</th><th>发起时间</th><th>操作</th></tr>
+          </thead>
+          <tbody id="surveyRows"></tbody>
+        </table>
+      </section>`;
+
+    renderSurveys();
+    document.getElementById('newSurveyBtn').addEventListener('click', () => openSurveyEditor(null));
+  }
+
+  function renderSurveys() {
+    const stateHost = document.getElementById('surveyState');
+    const body = document.getElementById('surveyRows');
+    if (!stateHost || !body) return;
+
+    const surveys = (surveyData && surveyData.surveys) || [];
+    const active = surveys.find((item) => item.status === 'active');
+    stateHost.innerHTML = active
+      ? `<span class="chip chip-ok">正在弹窗：${BB.esc(active.title)}</span>`
+      : '<span class="chip chip-grey">当前没有进行中的问卷</span>';
+
+    if (!surveys.length) {
+      body.innerHTML =
+        '<tr><td colspan="6" class="muted">还没有问卷。点右上角「发起问卷」，写几道题就能发给所有启动器用户。</td></tr>';
+      return;
+    }
+
+    body.innerHTML = surveys
+      .map((item) => {
+        const actions = [];
+        const rowAttr = `data-survey="${item.id}"`;
+        if (item.status === 'draft') {
+          actions.push(`<button class="btn btn-ghost btn-sm" ${rowAttr} data-survey-act="edit">编辑</button>`);
+          actions.push(`<button class="btn btn-primary btn-sm" ${rowAttr} data-survey-act="publish">发布</button>`);
+        } else if (item.status === 'active') {
+          actions.push(`<button class="btn btn-ghost btn-sm" ${rowAttr} data-survey-act="results">查看结果</button>`);
+          actions.push(`<button class="btn btn-ghost btn-sm" ${rowAttr} data-survey-act="close">结束</button>`);
+        } else {
+          actions.push(`<button class="btn btn-ghost btn-sm" ${rowAttr} data-survey-act="results">查看结果</button>`);
+          if (item.response_count > 0) {
+            actions.push(
+              `<button class="btn btn-ghost btn-sm" ${rowAttr} data-survey-act="publish">重新发布</button>`,
+            );
+          } else {
+            actions.push(`<button class="btn btn-ghost btn-sm" ${rowAttr} data-survey-act="edit">编辑</button>`);
+            actions.push(`<button class="btn btn-primary btn-sm" ${rowAttr} data-survey-act="publish">发布</button>`);
+          }
+        }
+        actions.push(`<button class="btn btn-danger btn-sm" ${rowAttr} data-survey-act="delete">删除</button>`);
+
+        return `
+        <tr>
+          <td>
+            <div class="important-title">${BB.esc(item.title)}</div>
+            <div class="small muted" style="margin-top: 2px">${BB.esc(item.description || '')}</div>
+          </td>
+          <td>${surveyStatusChip(item.status)}</td>
+          <td class="small">${item.question_count} 题</td>
+          <td class="small">${item.response_count} 份</td>
+          <td class="small nowrap">${BB.time(item.created_at)}</td>
+          <td class="row-actions">${actions.join('')}</td>
+        </tr>`;
+      })
+      .join('');
+
+    body.querySelectorAll('[data-survey-act]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const id = Number(button.dataset.survey);
+        const item = surveys.find((survey) => survey.id === id);
+        if (!item) return;
+        const act = button.dataset.surveyAct;
+
+        if (act === 'edit') {
+          openSurveyEditor(item);
+          return;
+        }
+        if (act === 'results') {
+          openSurveyResults(id);
+          return;
+        }
+        if (act === 'publish') {
+          const text =
+            item.status === 'active'
+              ? ''
+              : `发布「${item.title}」？\n\n所有现在打开方块盒子的用户都会在右下角收到弹窗；正在进行的其它问卷会自动结束。`;
+          if (item.status !== 'active' && !confirm(text)) return;
+          button.disabled = true;
+          try {
+            await BB.api(`/api/admin/surveys/${id}`, { method: 'PATCH', body: { status: 'active' } });
+            await reloadSurveys();
+            BB.toast('问卷已发布，用户会在启动器右下角收到弹窗', 'ok');
+          } catch (error) {
+            button.disabled = false;
+            BB.toast(error.message, 'error');
+          }
+          return;
+        }
+        if (act === 'close') {
+          if (!confirm(`结束「${item.title}」？\n\n结束后启动器不再弹出，已经收到的答卷都还留着。`)) return;
+          button.disabled = true;
+          try {
+            await BB.api(`/api/admin/surveys/${id}`, { method: 'PATCH', body: { status: 'closed' } });
+            await reloadSurveys();
+            BB.toast('问卷已结束，答卷都留着', 'ok');
+          } catch (error) {
+            button.disabled = false;
+            BB.toast(error.message, 'error');
+          }
+          return;
+        }
+        if (act === 'delete') {
+          if (!confirm(`删除「${item.title}」？\n\n问卷和已经收到的 ${item.response_count} 份答卷都会一起删掉，不能恢复。`)) return;
+          button.disabled = true;
+          try {
+            await BB.api(`/api/admin/surveys/${id}`, { method: 'DELETE' });
+            await reloadSurveys();
+            BB.toast('问卷已删除', 'ok');
+          } catch (error) {
+            button.disabled = false;
+            BB.toast(error.message, 'error');
+          }
+        }
+      });
+    });
+  }
+
+  /** 发起 / 编辑问卷弹窗：题目、题型、必答和选项都在这一张卡里 */
+  function openSurveyEditor(survey) {
+    const editingId = survey ? survey.id : 0;
+    let questions = ((survey && survey.questions) || []).map((item) => ({
+      type: item.type || 'single',
+      title: item.title || '',
+      description: item.description || '',
+      required: item.required !== false,
+      options: Array.isArray(item.options) ? [...item.options] : [],
+    }));
+    if (!questions.length) questions.push(emptySurveyQuestion());
+
+    const mask = document.createElement('div');
+    mask.className = 'modal-mask';
+    mask.innerHTML = `
+      <div class="modal-card survey-modal" role="dialog" aria-modal="true" aria-label="${editingId ? '编辑问卷' : '发起问卷'}">
+        <div class="visit-head">
+          <h2>${editingId ? '编辑问卷' : '发起问卷'}</h2>
+          <span class="small muted" style="margin-left: auto">发布后会在方块盒子右下角弹窗</span>
+        </div>
+        <p class="small muted" style="margin: 8px 0 14px">
+          填好的题目保存为草稿后还能再改；发布之后不能改题目，想调整就结束这份再重新发起一份。
+        </p>
+        <div class="field">
+          <label>问卷标题 <span class="req">*</span></label>
+          <input class="input" id="surveyTitle" maxlength="80" placeholder="例如：方块盒子体验调研"
+                 value="${BB.esc((survey && survey.title) || '')}">
+        </div>
+        <div class="field">
+          <label>开头说明</label>
+          <textarea class="textarea" id="surveyDesc" maxlength="2000" rows="2"
+                    placeholder="想对大家说的话（可选），支持换行">${BB.esc((survey && survey.description) || '')}</textarea>
+        </div>
+
+        <div class="survey-question-head-bar">
+          <span class="small muted">题目（最多 30 道，发布后不可修改）</span>
+          <button class="btn btn-ghost btn-sm" id="addSurveyQuestion" type="button">＋ 添加题目</button>
+        </div>
+        <div id="surveyQuestions" class="survey-question-list"></div>
+
+        <div class="modal-error" id="surveyError"></div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost btn-sm" data-survey-cancel type="button">取消</button>
+          <button class="btn btn-ghost btn-sm" data-survey-save="draft" type="button">保存草稿</button>
+          <button class="btn btn-primary btn-sm" data-survey-save="publish" type="button">发布问卷</button>
+        </div>
+      </div>`;
+    document.body.appendChild(mask);
+    document.body.classList.add('modal-open');
+
+    const titleInput = mask.querySelector('#surveyTitle');
+    const descInput = mask.querySelector('#surveyDesc');
+    const errorHost = mask.querySelector('#surveyError');
+    const qHost = mask.querySelector('#surveyQuestions');
+
+    const onKey = (event) => {
+      if (event.key === 'Escape') close();
+    };
+    const close = () => {
+      mask.remove();
+      document.body.classList.remove('modal-open');
+      document.removeEventListener('keydown', onKey);
+    };
+    document.addEventListener('keydown', onKey);
+
+    function renderQuestions() {
+      if (!qHost) return;
+      qHost.innerHTML = questions
+        .map((item, index) => {
+          const isChoice = item.type === 'single' || item.type === 'multiple';
+          const hint =
+            item.type === 'rating'
+              ? '用户会看到 1–5 星。'
+              : isChoice
+                ? '每行一个选项，至少两个，最多 30 个。'
+                : `最多 ${item.type === 'textarea' ? 2000 : 500} 个字。`;
+          return `
+            <div class="survey-question" data-q-index="${index}">
+              <div class="survey-question-head">
+                <b>第 ${index + 1} 题</b>
+                <select class="select survey-type-select" data-q-field="type">
+                  ${Object.entries(SURVEY_TYPE_LABELS)
+                    .map(
+                      ([value, label]) =>
+                        `<option value="${value}"${item.type === value ? ' selected' : ''}>${label}</option>`,
+                    )
+                    .join('')}
+                </select>
+                <label class="survey-required-label">
+                  <input type="checkbox" data-q-field="required"${item.required ? ' checked' : ''}> 必答
+                </label>
+                <button class="btn btn-ghost btn-sm" data-q-remove type="button">删除</button>
+              </div>
+              <input class="input" data-q-field="title" maxlength="200"
+                     placeholder="题目，例如：你最常使用哪个功能？" value="${BB.esc(item.title || '')}">
+              <input class="input" data-q-field="description" maxlength="300"
+                     placeholder="补充说明（可选）" value="${BB.esc(item.description || '')}">
+              ${
+                isChoice
+                  ? `<textarea class="textarea survey-options" data-q-field="options"
+                              placeholder="每行一个选项，至少两个">${BB.esc((item.options || []).join('\n'))}</textarea>`
+                  : ''
+              }
+              <div class="input-hint">${hint}</div>
+            </div>`;
+        })
+        .join('');
+    }
+
+    renderQuestions();
+
+    qHost.addEventListener('input', (event) => {
+      const target = event.target;
+      const field = target.dataset.qField;
+      const card = target.closest('[data-q-index]');
+      if (!field || !card) return;
+      const index = Number(card.dataset.qIndex);
+      const question = questions[index];
+      if (!question) return;
+      if (field === 'title') question.title = target.value;
+      if (field === 'description') question.description = target.value;
+      if (field === 'options') {
+        question.options = target.value
+          .split(/\r?\n/)
+          .map((value) => value.trim())
+          .filter(Boolean);
+      }
+    });
+
+    qHost.addEventListener('change', (event) => {
+      const target = event.target;
+      const field = target.dataset.qField;
+      const card = target.closest('[data-q-index]');
+      if (!field || !card) return;
+      const index = Number(card.dataset.qIndex);
+      const question = questions[index];
+      if (!question) return;
+      if (field === 'type') {
+        question.type = target.value;
+        if (question.type === 'single' || question.type === 'multiple') {
+          if (!question.options || question.options.length < 2) question.options = ['选项 1', '选项 2'];
+        } else {
+          question.options = [];
+        }
+        renderQuestions();
+      }
+      if (field === 'required') question.required = target.checked;
+    });
+
+    qHost.addEventListener('click', (event) => {
+      const remove = event.target.closest('[data-q-remove]');
+      if (!remove) return;
+      const card = remove.closest('[data-q-index]');
+      if (!card) return;
+      if (questions.length <= 1) {
+        BB.showError(errorHost, '至少留一道题，想发空问卷可不行');
+        return;
+      }
+      questions.splice(Number(card.dataset.qIndex), 1);
+      renderQuestions();
+    });
+
+    const addButton = mask.querySelector('#addSurveyQuestion');
+    if (addButton) {
+      addButton.addEventListener('click', () => {
+        if (questions.length >= 30) {
+          BB.showError(errorHost, '一份问卷最多 30 道题');
+          return;
+        }
+        questions.push(emptySurveyQuestion());
+        renderQuestions();
+        if (qHost.lastElementChild) qHost.lastElementChild.scrollIntoView({ block: 'nearest' });
+      });
+    }
+
+    function collectSurvey() {
+      const title = titleInput.value.trim();
+      const description = descInput.value.trim();
+      if (!title) {
+        BB.showError(errorHost, '先给问卷起个标题');
+        titleInput.focus();
+        return null;
+      }
+      if (!questions.length) {
+        BB.showError(errorHost, '至少加一道题');
+        return null;
+      }
+      const cleaned = [];
+      for (let index = 0; index < questions.length; index += 1) {
+        const item = questions[index];
+        const questionTitle = String(item.title || '').trim();
+        if (!questionTitle) {
+          BB.showError(errorHost, `第 ${index + 1} 题还没有填写题目`);
+          return null;
+        }
+        const type = SURVEY_TYPE_LABELS[item.type] ? item.type : 'single';
+        const isChoice = type === 'single' || type === 'multiple';
+        const options = isChoice
+          ? [...new Set((item.options || []).map((value) => String(value).trim()).filter(Boolean))]
+          : [];
+        if (isChoice && options.length < 2) {
+          BB.showError(errorHost, `第 ${index + 1} 题至少要有两个选项`);
+          return null;
+        }
+        cleaned.push({
+          type,
+          title: questionTitle,
+          description: String(item.description || '').trim(),
+          required: !!item.required,
+          options,
+        });
+      }
+      return { title, description, questions: cleaned };
+    }
+
+    async function saveSurvey(mode) {
+      const payload = collectSurvey();
+      if (!payload) return;
+      const buttons = [...mask.querySelectorAll('[data-survey-save]')];
+      buttons.forEach((button) => {
+        button.disabled = true;
+      });
+      BB.showError(errorHost, '');
+      try {
+        if (!editingId) {
+          await BB.api('/api/admin/surveys', {
+            method: 'POST',
+            body: { ...payload, status: mode === 'publish' ? 'active' : 'draft' },
+          });
+        } else {
+          await BB.api(`/api/admin/surveys/${editingId}`, { method: 'PATCH', body: payload });
+          if (mode === 'publish') {
+            await BB.api(`/api/admin/surveys/${editingId}`, { method: 'PATCH', body: { status: 'active' } });
+          }
+        }
+        close();
+        await reloadSurveys();
+        BB.toast(mode === 'publish' ? '问卷已发布，用户会在启动器右下角收到弹窗' : '草稿已保存', 'ok');
+      } catch (error) {
+        buttons.forEach((button) => {
+          button.disabled = false;
+        });
+        BB.showError(errorHost, error.message || '保存失败，稍后再试');
+      }
+    }
+
+    mask.addEventListener('click', (event) => {
+      if (event.target === mask) {
+        close();
+        return;
+      }
+      if (event.target.closest('[data-survey-cancel]')) close();
+      const saveButton = event.target.closest('[data-survey-save]');
+      if (saveButton) saveSurvey(saveButton.dataset.surveySave);
+    });
+
+    titleInput.focus();
+  }
+
+  /** 查看答卷汇总：选择题画占比条，评分算平均分，文本题列最近 100 条 */
+  function openSurveyResults(id) {
+    const mask = document.createElement('div');
+    mask.className = 'modal-mask';
+    mask.innerHTML = `
+      <div class="modal-card survey-results-modal" role="dialog" aria-modal="true" aria-label="问卷结果">
+        <div class="visit-head">
+          <h2>问卷结果</h2>
+          <button class="btn btn-ghost btn-sm" data-survey-result-close style="margin-left: auto" type="button">关闭</button>
+        </div>
+        <div id="surveyResultsBody"><div class="skeleton">正在汇总答卷…</div></div>
+      </div>`;
+    document.body.appendChild(mask);
+    document.body.classList.add('modal-open');
+
+    const onKey = (event) => {
+      if (event.key === 'Escape') close();
+    };
+    const close = () => {
+      mask.remove();
+      document.body.classList.remove('modal-open');
+      document.removeEventListener('keydown', onKey);
+    };
+    document.addEventListener('keydown', onKey);
+
+    mask.addEventListener('click', (event) => {
+      if (event.target === mask || event.target.closest('[data-survey-result-close]')) close();
+    });
+
+    const body = mask.querySelector('#surveyResultsBody');
+    BB.api(`/api/admin/surveys/${id}/responses`)
+      .then((data) => {
+        if (!body) return;
+        const survey = data.survey || {};
+        const total = Number(data.total) || 0;
+        const summary = data.summary || [];
+        const head = `
+          <div class="survey-results-head">
+            <h3>${BB.esc(survey.title || '问卷')}</h3>
+            <span class="chip ${total > 0 ? 'chip-ok' : 'chip-grey'}">共 ${total} 份答卷</span>
+          </div>
+          <p class="small muted" style="margin: 6px 0 14px">
+            ${BB.esc(survey.description || '')}
+          </p>`;
+        if (!total) {
+          body.innerHTML = `${head}<div class="survey-results-empty">还没有收到答卷。把问卷发布出去，等用户在启动器里提交后再来看。</div>`;
+          return;
+        }
+        body.innerHTML =
+          head +
+          summary
+            .map((item, index) => {
+              const typeLabel = SURVEY_TYPE_LABELS[item.type] || '题目';
+              const answered = Number(item.answered) || 0;
+              let content = '';
+              if (item.type === 'single' || item.type === 'multiple') {
+                content = (item.options || [])
+                  .map(
+                    (option) => `
+                      <div class="survey-result-row">
+                        <span>${BB.esc(option.label)}</span>
+                        <span class="survey-result-count">${option.count} 人 · ${option.percent}%</span>
+                      </div>
+                      <div class="survey-result-bar"><span style="width:${Math.max(0, Math.min(100, Number(option.percent) || 0))}%"></span></div>`,
+                  )
+                  .join('');
+              } else if (item.type === 'rating') {
+                const average = Number(item.average) || 0;
+                const counts = [...(item.options || [])].reverse();
+                content = `
+                  <div class="survey-rating-summary">平均 <b>${average.toFixed(1)}</b> 星 · ${answered} 人评分</div>
+                  ${counts
+                    .map((entry) => {
+                      const percent = answered > 0 ? Math.round((entry.count / answered) * 100) : 0;
+                      return `
+                        <div class="survey-result-row">
+                          <span>${entry.star} 星</span>
+                          <span class="survey-result-count">${entry.count} 人 · ${percent}%</span>
+                        </div>
+                        <div class="survey-result-bar"><span style="width:${percent}%"></span></div>`;
+                    })
+                    .join('')}`;
+              } else {
+                const answers = item.answers || [];
+                content = answers.length
+                  ? `<div class="survey-text-answers">${answers
+                      .slice(0, 100)
+                      .map((answer) => `<div class="survey-text-answer">${BB.esc(answer)}</div>`)
+                      .join('')}</div>
+                     ${
+                       answers.length > 100
+                         ? `<div class="small muted" style="margin-top: 8px">这里只显示最近 100 条，共有 ${answers.length} 条文字回答。</div>`
+                         : ''
+                     }`
+                  : '<div class="survey-results-empty" style="margin: 4px 0">还没有人回答这道题。</div>';
+              }
+              return `
+                <section class="survey-result-card">
+                  <div class="survey-result-head">
+                    <b>${index + 1}. ${BB.esc(item.title)}</b>
+                    <span class="chip chip-grey">${typeLabel}</span>
+                    <span class="small muted" style="margin-left: auto">${answered} 人回答${item.required ? ' · 必答' : ''}</span>
+                  </div>
+                  ${content}
+                </section>`;
+            })
+            .join('');
+      })
+      .catch((error) => {
+        if (body) {
+          body.innerHTML = `<div class="survey-results-empty">加载失败：${BB.esc(error.message || '请稍后再试')}</div>`;
+        }
+      });
   }
 
   // ---------------- 版本发布 ----------------

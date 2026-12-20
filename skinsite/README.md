@@ -229,7 +229,7 @@ https://skin.mcblockbox.top/api/yggdrasil
    sudo chown -R www-data:www-data /opt/blockbox-skinsite/data
    sudo systemctl daemon-reload && sudo systemctl enable --now blockbox-skinsite
    ```
-5. 配置 nginx（见 `deploy/nginx-skinsite.conf`），证书用 certbot 申请 `skin.mcblockbox.top`。
+5. 配置 nginx（见 `deploy/nginx-skinsite.conf`，已带 TLS 1.2/1.3、HSTS、隐藏文件拒绝、限流与安全响应头），证书用 certbot 申请 `skin.mcblockbox.top`。
 6. 服务器防火墙 / DNS 放行后访问 `https://skin.mcblockbox.top/api/health`，返回 `{"ok":true}` 即成功。
 
 Nginx 的 `client_max_body_size` 至少给 6 MB（单张皮肤最大 1 MB，留出余量）。

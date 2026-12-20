@@ -2,8 +2,10 @@
  * 人机验证：滑块拼图。
  *
  * 服务端现场画一张风景图：分层天空 → 日月 + 光柱 → 云团 → 远近山脊（带空气透视）
- * → 水面倒影 / 草地 → 前景剪影，最后压一层暗角和胶片颗粒；再从画面里抠出一块
- * 边缘抗锯齿的拼图，形状每道题都不一样。用户把拼图拖到缺口上，前端回报
+ * → 水面倒影 / 草地 / 沙丘 / 雨夜楼群 → 前景剪影，再按场景叠上飘雪、落花、秋叶、
+ * 雨丝、萤火、流星或微尘，最后压一层暗角和胶片颗粒；再从画面里抠出一块
+ * 边缘抗锯齿的拼图，拼图形状每道题都不一样（经典拼图块、圆形、六边形、菱形、
+ * 三角、五角星、心形、叶片轮着来）。用户把拼图拖到缺口上，前端回报
  * 「拼图左边的位置」，服务端跟正确答案比一下，差得不多就算过，并签发一个
  * 短期令牌（网页端放 Cookie，启动器放请求头）。
  *
@@ -324,6 +326,147 @@ const PALETTES = [
     silhouette: [30, 20, 30],
     stars: false,
   },
+  {
+    // 极光雪原：夜里飘雪，极光常驻
+    sky: [[6, 12, 34], [18, 40, 74], [46, 86, 112]],
+    glow: [120, 220, 190],
+    sun: [226, 240, 255],
+    sunGlow: 0.5,
+    haze: [120, 150, 176],
+    mist: 0.16,
+    hills: [[70, 96, 120], [48, 72, 96], [30, 48, 70], [18, 30, 48]],
+    ground: [[190, 204, 220], [120, 144, 170]],
+    water: null,
+    silhouette: [12, 20, 32],
+    stars: true,
+    aurora: true,
+    weather: 'snow',
+  },
+  {
+    // 樱花春岸：粉色天空 + 水面落花
+    sky: [[104, 146, 206], [190, 196, 228], [250, 220, 224]],
+    glow: [255, 214, 220],
+    sun: [255, 250, 240],
+    sunGlow: 0.85,
+    haze: [242, 214, 222],
+    mist: 0.14,
+    hills: [[196, 170, 196], [168, 156, 188], [132, 152, 162], [96, 132, 126]],
+    ground: [[128, 162, 118], [70, 104, 82]],
+    water: { tint: [168, 176, 206], deep: [64, 76, 104] },
+    silhouette: [52, 40, 52],
+    stars: false,
+    weather: 'petals',
+  },
+  {
+    // 秋日枫原：暖黄天空 + 落叶
+    sky: [[74, 112, 164], [196, 170, 150], [250, 216, 170]],
+    glow: [255, 206, 140],
+    sun: [255, 244, 210],
+    sunGlow: 0.9,
+    haze: [236, 204, 176],
+    mist: 0.1,
+    hills: [[176, 122, 98], [146, 94, 78], [112, 72, 62], [78, 50, 46]],
+    ground: [[150, 102, 64], [84, 54, 40]],
+    water: null,
+    silhouette: [44, 28, 24],
+    stars: false,
+    weather: 'leaves',
+  },
+  {
+    // 沙漠落日：平滑沙丘 + 浮尘
+    sky: [[52, 58, 112], [222, 132, 108], [252, 200, 136]],
+    glow: [255, 186, 112],
+    sun: [255, 230, 178],
+    sunGlow: 1.15,
+    haze: [240, 190, 146],
+    mist: 0.06,
+    hills: [[214, 148, 108], [188, 118, 88], [152, 92, 70], [112, 68, 54]],
+    ground: [[190, 130, 86], [120, 78, 54]],
+    water: null,
+    silhouette: [58, 34, 28],
+    stars: false,
+    dunes: true,
+    bare: true,
+    weather: 'dust',
+  },
+  {
+    // 雨夜港城：楼群灯火倒映在水面
+    sky: [[4, 8, 20], [10, 18, 38], [26, 36, 62]],
+    glow: [110, 140, 200],
+    sun: [222, 232, 255],
+    sunGlow: 0.5,
+    haze: [60, 74, 104],
+    mist: 0.2,
+    hills: [[30, 42, 66], [22, 32, 52], [14, 22, 38], [8, 12, 24]],
+    ground: [[26, 30, 44], [10, 12, 20]],
+    water: { tint: [46, 58, 88], deep: [8, 12, 24] },
+    silhouette: [6, 8, 16],
+    stars: false,
+    city: true,
+    weather: 'rain',
+  },
+  {
+    // 薰衣草暮色：花田上的萤火
+    sky: [[58, 50, 116], [132, 112, 186], [236, 190, 206]],
+    glow: [250, 190, 210],
+    sun: [255, 232, 214],
+    sunGlow: 0.9,
+    haze: [214, 184, 220],
+    mist: 0.14,
+    hills: [[148, 124, 190], [116, 98, 158], [86, 78, 126], [60, 54, 92]],
+    ground: [[128, 104, 176], [66, 52, 104]],
+    water: null,
+    silhouette: [32, 24, 52],
+    stars: false,
+    weather: 'fireflies',
+  },
+  {
+    // 星空大漠：银河 + 沙丘 + 流星
+    sky: [[4, 8, 24], [14, 24, 56], [44, 54, 92]],
+    glow: [140, 160, 230],
+    sun: [232, 238, 255],
+    sunGlow: 0.45,
+    haze: [58, 66, 100],
+    mist: 0.06,
+    hills: [[92, 82, 112], [72, 62, 90], [52, 44, 68], [34, 28, 46]],
+    ground: [[78, 64, 78], [36, 28, 38]],
+    water: null,
+    silhouette: [14, 12, 22],
+    stars: true,
+    aurora: false,
+    dunes: true,
+    bare: true,
+    weather: 'meteor',
+  },
+  {
+    // 冰川晨曦：冷色雪原 + 飘雪
+    sky: [[70, 112, 162], [156, 196, 222], [236, 232, 226]],
+    glow: [255, 232, 214],
+    sun: [255, 250, 240],
+    sunGlow: 0.8,
+    haze: [224, 234, 240],
+    mist: 0.18,
+    hills: [[204, 220, 232], [164, 190, 212], [122, 152, 184], [84, 112, 148]],
+    ground: [[226, 236, 244], [140, 164, 190]],
+    water: null,
+    silhouette: [40, 58, 84],
+    stars: false,
+    weather: 'snow',
+  },
+  {
+    // 水墨山居：淡墨山水与一叶小舟
+    sky: [[214, 216, 212], [236, 234, 228], [246, 243, 234]],
+    glow: [250, 246, 236],
+    sun: [255, 250, 240],
+    sunGlow: 0.35,
+    haze: [226, 226, 220],
+    mist: 0.32,
+    hills: [[168, 172, 170], [128, 134, 134], [86, 94, 98], [48, 54, 60]],
+    ground: [[98, 102, 98], [44, 48, 52]],
+    water: { tint: [176, 184, 186], deep: [92, 100, 108] },
+    silhouette: [24, 28, 32],
+    stars: false,
+  },
 ];
 
 // ---------------------------------------------------------------- 画风景
@@ -534,6 +677,39 @@ function paintRidges(canvas, palette, horizon, rand, sun) {
   }
 }
 
+/** 沙丘：比山脊平滑得多的一道道大弧线，迎光那侧再扫一点暖色 */
+function paintDunes(canvas, palette, horizon, rand, sun) {
+  const { width } = canvas;
+  const layers = palette.hills.length;
+  for (let layer = 0; layer < layers; layer += 1) {
+    const depth = layers === 1 ? 1 : layer / (layers - 1);
+    const baseY = horizon - 10 + depth * 17 + randRange(rand, -3, 3);
+    const amp = lerp(27, 11, depth) * randRange(rand, 0.75, 1.15);
+    const f1 = randRange(rand, 0.004, 0.0075);
+    const f2 = f1 * randRange(rand, 1.9, 2.7);
+    const p1 = rand() * Math.PI * 2;
+    const p2 = rand() * Math.PI * 2;
+
+    const dune = [];
+    for (let x = -6; x <= width + 6; x += 1) {
+      const wave = 0.72 * Math.sin(x * f1 + p1) + 0.28 * Math.sin(x * f2 + p2);
+      dune.push([x, clamp(baseY - amp * wave, horizon - 46, horizon - 1)]);
+    }
+
+    const color = mixColor(palette.hills[layer], palette.haze, 0.42 * (1 - depth));
+    fillPolygon(canvas, [...dune, [width + 10, horizon + 3], [-10, horizon + 3]], color, 1);
+
+    if (sun) {
+      const rim = mixColor(color, palette.sun, 0.4);
+      for (const [x, y] of dune) {
+        const py = Math.round(y);
+        blendPixel(canvas, x, py, rim, 0.42);
+        blendPixel(canvas, x, py - 1, rim, 0.14);
+      }
+    }
+  }
+}
+
 /** 一簇草：从地面往上画几根细草叶，比满屏随机短线自然 */
 function drawTuft(canvas, palette, x, y, rand) {
   const blades = randInt(rand, 6, 12);
@@ -637,15 +813,17 @@ function paintGround(canvas, palette, horizon, rand) {
     );
   }
 
-  // 草丛：几簇就够了，铺满会变成噪点
-  const clumps = randInt(rand, 7, 11);
-  for (let i = 0; i < clumps; i += 1) {
-    const y = horizon + (height - horizon) * (0.28 + rand() * 0.72);
-    drawTuft(canvas, palette, randRange(rand, 0, width), y, rand);
+  // 草丛：几簇就够了，铺满会变成噪点（沙漠这类光地不画）
+  if (!palette.bare) {
+    const clumps = randInt(rand, 7, 11);
+    for (let i = 0; i < clumps; i += 1) {
+      const y = horizon + (height - horizon) * (0.28 + rand() * 0.72);
+      drawTuft(canvas, palette, randRange(rand, 0, width), y, rand);
+    }
   }
 
   // 野花：散在近处的几小撮，给草地一点颜色和大小参照物
-  if (rand() < 0.72) {
+  if (!palette.bare && rand() < 0.72) {
     const flowers = randInt(rand, 3, 6);
     for (let i = 0; i < flowers; i += 1) {
       drawFlowers(
@@ -708,6 +886,85 @@ function paintWater(canvas, palette, horizon, sun, rand) {
       for (let d = 0; d < length; d += 1) {
         blendPixel(canvas, sx + d, sy, palette.sun, alpha);
       }
+    }
+  }
+}
+
+/** 城市天际线：远两层楼群 + 零星亮窗，雨夜和港口都用它 */
+function paintSkyline(canvas, palette, horizon, rand) {
+  const { width } = canvas;
+  const layers = [
+    {
+      color: mixColor(palette.hills[1], palette.haze, 0.38),
+      minH: 16,
+      maxH: 46,
+      gap: 2,
+      windowChance: 0.14,
+      windowStep: 5,
+      dim: 0.55,
+    },
+    {
+      color: mixColor(palette.hills[3], palette.silhouette, 0.25),
+      minH: 30,
+      maxH: 86,
+      gap: 5,
+      windowChance: 0.32,
+      windowStep: 4,
+      dim: 1,
+    },
+  ];
+
+  for (const layer of layers) {
+    let x = -8 + randRange(rand, 0, 8);
+    while (x < width + 4) {
+      const bw = Math.round(randRange(rand, 15, 34));
+      const bh = Math.round(randRange(rand, layer.minH, layer.maxH));
+      const top = Math.max(3, horizon - bh + 2);
+      fillPolygon(
+        canvas,
+        [
+          [x, horizon + 3],
+          [x, top],
+          [x + bw, top],
+          [x + bw, horizon + 3],
+        ],
+        layer.color,
+        1,
+      );
+
+      // 屋顶的水箱 / 天线
+      if (rand() < 0.45) {
+        const ax = Math.round(x + randRange(rand, 3, Math.max(4, bw - 4)));
+        const ah = randRange(rand, 3, 9);
+        fillPolygon(
+          canvas,
+          [
+            [ax, top + 1],
+            [ax + 2, top + 1],
+            [ax + 2, top - ah],
+            [ax, top - ah],
+          ],
+          layer.color,
+          1,
+        );
+      }
+
+      // 亮着的窗：暖黄为主，偶尔一点冷白
+      for (let wy = top + 4; wy < horizon - 5; wy += layer.windowStep) {
+        for (let wx = x + 3; wx < x + bw - 3; wx += layer.windowStep) {
+          if (rand() > layer.windowChance) continue;
+          const warm = rand() < 0.8;
+          const tone = warm ? [255, 208, 128] : [168, 208, 255];
+          const alpha = randRange(rand, 0.35, 0.9) * layer.dim;
+          const px = Math.round(wx);
+          const py = Math.round(wy);
+          blendPixel(canvas, px, py, tone, alpha);
+          blendPixel(canvas, px + 1, py, tone, alpha * 0.75);
+          blendPixel(canvas, px, py + 1, tone, alpha * 0.6);
+        }
+      }
+
+      x += bw + Math.round(randRange(rand, layer.gap, layer.gap + 5));
     }
   }
 }
@@ -860,6 +1117,8 @@ function paintSilhouette(canvas, palette, horizon, rand) {
     );
   }
 
+  if (palette.bare) return;
+
   if (palette.water) {
     if (rand() < 0.65) {
       drawBoat(
@@ -898,6 +1157,162 @@ function paintSilhouette(canvas, palette, horizon, rand) {
     );
   }
   drawGrassBand(canvas, color, rand);
+}
+
+/** 一片小花瓣 / 落叶：沿给定角度画一个两头尖的小椭圆 */
+function drawFallingShape(canvas, x, y, length, width, angle, color, alpha) {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const reach = Math.ceil(length);
+  for (let step = -reach; step <= reach; step += 1) {
+    const t = step / reach;
+    const half = width * Math.sqrt(Math.max(0, 1 - t * t));
+    for (let d = -half; d <= half; d += 0.6) {
+      const px = x + cos * (t * length) - sin * d;
+      const py = y + sin * (t * length) + cos * d;
+      blendPixel(canvas, Math.round(px), Math.round(py), color, alpha);
+    }
+  }
+}
+
+/**
+ * 天气 / 氛围层：画在风景和剪影之上、暗角颗粒之下。
+ * 每种题最多挑一种，给同一套风景换出不一样的季节和味道。
+ */
+function paintWeather(canvas, palette, horizon, rand) {
+  const { width, height } = canvas;
+  const weather = palette.weather;
+  if (!weather) return;
+
+  if (weather === 'snow') {
+    const count = randInt(rand, 90, 140);
+    for (let i = 0; i < count; i += 1) {
+      const x = rand() * width;
+      const y = rand() * height;
+      const size = Math.pow(rand(), 2) * 1.9 + 0.4;
+      const alpha = randRange(rand, 0.35, 0.85);
+      if (size < 0.9) {
+        blendPixel(canvas, Math.round(x), Math.round(y), [238, 245, 255], alpha);
+      } else {
+        fillDisc(canvas, x, y, size, [238, 245, 255], alpha);
+        if (size > 1.5) glow(canvas, x, y, size * 2.2, size * 2.2, [214, 230, 255], alpha * 0.22);
+      }
+    }
+    return;
+  }
+
+  if (weather === 'petals' || weather === 'leaves') {
+    const leaves = weather === 'leaves';
+    const count = leaves ? randInt(rand, 18, 30) : randInt(rand, 26, 40);
+    const tones = leaves
+      ? [
+          [224, 132, 60],
+          [206, 88, 54],
+          [236, 176, 82],
+          [168, 72, 48],
+        ]
+      : [
+          [255, 216, 226],
+          [250, 190, 208],
+          [255, 240, 244],
+          [244, 176, 200],
+        ];
+    for (let i = 0; i < count; i += 1) {
+      const color = tones[randInt(rand, 0, tones.length - 1)];
+      drawFallingShape(
+        canvas,
+        randRange(rand, 4, width - 4),
+        randRange(rand, height * 0.08, height - 4),
+        randRange(rand, leaves ? 2.4 : 1.8, leaves ? 4.2 : 3.2),
+        randRange(rand, 0.9, leaves ? 2.0 : 1.6),
+        rand() * Math.PI * 2,
+        color,
+        randRange(rand, 0.55, 0.9),
+      );
+    }
+    return;
+  }
+
+  if (weather === 'rain') {
+    const drops = randInt(rand, 150, 210);
+    for (let i = 0; i < drops; i += 1) {
+      const x = randRange(rand, -16, width + 16);
+      const y = randRange(rand, -12, height);
+      const length = randRange(rand, 7, 15);
+      const slant = randRange(rand, -3.2, -1.8);
+      const alpha = randRange(rand, 0.12, 0.3);
+      for (let s = 0; s < length; s += 1) {
+        blendPixel(
+          canvas,
+          Math.round(x + (slant * s) / length),
+          Math.round(y + s),
+          [198, 218, 246],
+          alpha,
+        );
+      }
+    }
+    // 落在水面 / 地面上的碎水花
+    const splashes = randInt(rand, 22, 34);
+    for (let i = 0; i < splashes; i += 1) {
+      const x = rand() * width;
+      const y = randRange(rand, height * 0.58, height - 2);
+      const wide = randRange(rand, 1.4, 3.2);
+      blendPixel(canvas, Math.round(x), Math.round(y), [206, 224, 250], 0.22);
+      for (let d = -wide; d <= wide; d += 1) {
+        if (Math.abs(d) < 0.8) continue;
+        blendPixel(canvas, Math.round(x + d), Math.round(y), [206, 224, 250], 0.12);
+      }
+    }
+    return;
+  }
+
+  if (weather === 'dust') {
+    const specks = randInt(rand, 44, 70);
+    for (let i = 0; i < specks; i += 1) {
+      const x = rand() * width;
+      const y = randRange(rand, horizon * 0.45, height);
+      const alpha = randRange(rand, 0.08, 0.24);
+      blendPixel(canvas, Math.round(x), Math.round(y), [255, 220, 168], alpha);
+      if (rand() < 0.3)
+        blendPixel(canvas, Math.round(x) + 1, Math.round(y), [255, 220, 168], alpha * 0.6);
+    }
+    return;
+  }
+
+  if (weather === 'fireflies') {
+    const flies = randInt(rand, 20, 32);
+    for (let i = 0; i < flies; i += 1) {
+      const x = rand() * width;
+      const y = randRange(rand, horizon * 0.72, height - 3);
+      const size = randRange(rand, 0.8, 1.5);
+      const pulse = randRange(rand, 0.45, 0.95);
+      glow(canvas, x, y, size * 6.5, size * 6.5, [255, 226, 130], 0.16 * pulse);
+      addLight(canvas, Math.round(x), Math.round(y), [255, 214, 110], 0.35 * pulse);
+      blendPixel(canvas, Math.round(x), Math.round(y), [255, 248, 200], 0.9 * pulse);
+    }
+    return;
+  }
+
+  if (weather === 'meteor') {
+    const meteors = randInt(rand, 2, 4);
+    for (let i = 0; i < meteors; i += 1) {
+      const x = randRange(rand, width * 0.15, width * 0.9);
+      const y = randRange(rand, height * 0.05, horizon * 0.52);
+      const angle = randRange(rand, -0.62, -0.32) + (rand() < 0.5 ? 0 : Math.PI);
+      const length = randRange(rand, 14, 30);
+      const dirX = Math.cos(angle);
+      const dirY = Math.sin(angle);
+      for (let s = 0; s < length; s += 0.7) {
+        const k = 1 - s / length;
+        const px = x - dirX * s;
+        const py = y - dirY * s;
+        addLight(canvas, Math.round(px), Math.round(py), [190, 214, 255], 0.22 * k * k);
+        if (k > 0.55)
+          blendPixel(canvas, Math.round(px), Math.round(py), [236, 242, 255], 0.75 * k);
+      }
+      glow(canvas, x, y, 3.4, 3.4, [214, 230, 255], 0.5);
+    }
+  }
 }
 
 /** 收尾：暗角 + 胶片颗粒，顺便把渐变的色带磨掉 */
@@ -940,7 +1355,9 @@ function paintScene(canvas, rand) {
 
   if (palette.stars) {
     paintStars(canvas, horizon, rand);
-    if (rand() < 0.7) paintAurora(canvas, horizon, rand);
+    // 极光：夜景里默认七成会画，不想让它出现的场景（比如沙漠星空）显式关掉
+    if (palette.aurora === true || (palette.aurora !== false && rand() < 0.7))
+      paintAurora(canvas, horizon, rand);
   }
   if (sun) {
     paintSun(canvas, palette, sun);
@@ -948,11 +1365,19 @@ function paintScene(canvas, rand) {
   }
   paintClouds(canvas, palette, horizon, rand, sun);
   paintHorizonGlow(canvas, palette, horizon, sun, rand);
-  paintRidges(canvas, palette, horizon, rand, sun);
+  if (palette.city) {
+    // 城市夜景：楼群代替山脊，灯光再倒映进水面
+    paintSkyline(canvas, palette, horizon, rand);
+  } else if (palette.dunes) {
+    paintDunes(canvas, palette, horizon, rand, sun);
+  } else {
+    paintRidges(canvas, palette, horizon, rand, sun);
+  }
   if (palette.water) paintWater(canvas, palette, horizon, sun, rand);
   else paintGround(canvas, palette, horizon, rand);
   paintFogBand(canvas, palette, horizon);
-  paintSilhouette(canvas, palette, horizon, rand);
+  if (!palette.city) paintSilhouette(canvas, palette, horizon, rand);
+  paintWeather(canvas, palette, horizon, rand);
   paintPost(canvas, rand);
 
   // 缺口别盖住太阳：一块暗色补丁正好落在太阳上，看着像出图出错了
@@ -962,56 +1387,244 @@ function paintScene(canvas, rand) {
 // ---------------------------------------------------------------- 拼图
 
 /**
- * 拼图形状：圆角方块 + 一侧凸起（随机左 / 右）+ 上 / 下最多一个凹槽，
- * 每道题的形状都不一样。遮罩按 3×3 超采样记录「覆盖率」，边缘落在像素
- * 中间时是半透明的，拼图和缺口都不再有锯齿毛边。
+ * 拼图形状每道题随机换花样：经典拼图块（圆角方块 + 1~2 个凸起 + 最多 2 个凹槽），
+ * 或者圆形 / 六边形 / 菱形 / 三角形 / 五角星 / 心形 / 叶片。
+ * 除了拼图块的凸起会探出方块边界，其余形状都落在 [0, size] × [0, size] 里。
+ * 遮罩按 3×3 超采样记录「覆盖率」，边缘落在像素中间时是半透明的，
+ * 拼图和缺口都不再有锯齿毛边。
  */
-function shapeContains(shape, u, v) {
-  const { size, radius, corner, tabSide, notchSide, socketRadius } = shape;
-
+function pointInPolygon(vertices, u, v) {
   let inside = false;
-  if (u >= 0 && u < size && v >= 0 && v < size) {
-    const cu = clamp(u, corner, size - corner);
-    const cv = clamp(v, corner, size - corner);
-    const dx = u - cu;
-    const dy = v - cv;
-    inside = dx * dx + dy * dy <= corner * corner + 0.001;
+  for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i, i += 1) {
+    const [xi, yi] = vertices[i];
+    const [xj, yj] = vertices[j];
+    if (yi > v !== yj > v && u < ((xj - xi) * (v - yi)) / (yj - yi) + xi) inside = !inside;
   }
-
-  // 一侧凸起
-  const tabX = tabSide > 0 ? size : 0;
-  const tabDx = u - tabX;
-  const tabDy = v - size / 2;
-  if (!inside && tabDx * tabDx + tabDy * tabDy <= radius * radius) inside = true;
-
-  // 上 / 下凹槽：半径比凸起小一点，方块本体才不会缺太多
-  if (inside && notchSide !== 0) {
-    const dx = u - size / 2;
-    const dy = v - (notchSide === 1 ? 0 : size);
-    if (dx * dx + dy * dy <= socketRadius * socketRadius) inside = false;
-  }
-
   return inside;
+}
+
+/** 拼图块四条边上的圆形凸起 / 凹槽圆心：0 左 / 1 右 / 2 上 / 3 下 */
+function sideCircle(size, side, radius) {
+  if (side === 0) return { x: 0, y: size / 2, r: radius, side };
+  if (side === 1) return { x: size, y: size / 2, r: radius, side };
+  if (side === 2) return { x: size / 2, y: 0, r: radius, side };
+  return { x: size / 2, y: size, r: radius, side };
+}
+
+function maxSideRadius(circles, side) {
+  let max = 0;
+  for (const circle of circles) {
+    if (circle.side === side) max = Math.max(max, circle.r);
+  }
+  return max;
+}
+
+function shapeContains(shape, u, v) {
+  const { size, kind } = shape;
+
+  if (kind === 'rounded') {
+    // 圆角方块本体
+    let inside = false;
+    if (u >= 0 && u < size && v >= 0 && v < size) {
+      const cu = clamp(u, shape.corner, size - shape.corner);
+      const cv = clamp(v, shape.corner, size - shape.corner);
+      const dx = u - cu;
+      const dy = v - cv;
+      inside = dx * dx + dy * dy <= shape.corner * shape.corner + 0.001;
+    }
+    // 凸起：压在边上往外鼓出来的小圆
+    if (!inside) {
+      for (const tab of shape.tabs) {
+        const dx = u - tab.x;
+        const dy = v - tab.y;
+        if (dx * dx + dy * dy <= tab.r * tab.r) {
+          inside = true;
+          break;
+        }
+      }
+    }
+    // 凹槽：从边上往内咬掉的小圆，半径比凸起略小，方块本体才不会缺太多
+    if (inside) {
+      for (const notch of shape.notches) {
+        const dx = u - notch.x;
+        const dy = v - notch.y;
+        if (dx * dx + dy * dy <= notch.r * notch.r) {
+          inside = false;
+          break;
+        }
+      }
+    }
+    return inside;
+  }
+
+  if (kind === 'circle') {
+    const dx = (u - size / 2) / shape.rx;
+    const dy = (v - size / 2) / shape.ry;
+    return dx * dx + dy * dy <= 1;
+  }
+
+  if (kind === 'polygon') return pointInPolygon(shape.vertices, u, v);
+
+  if (kind === 'heart') {
+    // 心形线 (x²+y²-1)³ ≤ x²y³，缩放到方块里（上下左右都留一点边，两个圆瓣才不会被切平）
+    const x = (u / size - 0.5) * 2.42;
+    const y = 1.27 - (v / size) * 2.36;
+    const a = x * x + y * y - 1;
+    return a * a * a - x * x * y * y * y <= 0;
+  }
+
+  if (kind === 'leaf') {
+    // 两段同半径圆弧交出来的柳叶形
+    const dx1 = u - (size / 2 - shape.leafOffset);
+    const dx2 = u - (size / 2 + shape.leafOffset);
+    const dy = v - size / 2;
+    return (
+      dx1 * dx1 + dy * dy <= shape.leafRadius * shape.leafRadius &&
+      dx2 * dx2 + dy * dy <= shape.leafRadius * shape.leafRadius
+    );
+  }
+
+  return false;
 }
 
 function buildShape(rand) {
   const size = randInt(rand, PIECE_MIN, PIECE_MAX);
-  const radius = size * randRange(rand, TAB_MIN, TAB_MAX);
-  const pad = Math.ceil(radius) + 3;
-  const span = size + pad * 2;
   const roll = rand();
-  const shape = {
-    size,
-    radius,
-    pad,
-    span,
-    corner: size * 0.16,
-    tabSide: rand() < 0.5 ? -1 : 1,
-    // 0 没有凹槽；1 在上边；2 在下边
-    notchSide: roll < 0.4 ? 1 : roll < 0.78 ? 2 : 0,
-    socketRadius: radius * 0.88,
-  };
+  let shape;
 
+  if (roll < 0.36) {
+    // 经典拼图块：1~2 个凸起（任意边），剩下的边里最多挑两条挖凹槽
+    const baseRadius = size * randRange(rand, TAB_MIN, TAB_MAX);
+    const order = [0, 1, 2, 3];
+    for (let i = order.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rand() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    const tabSides = order.slice(0, rand() < 0.68 ? 1 : 2);
+    const tabs = tabSides.map((side) =>
+      sideCircle(size, side, baseRadius * randRange(rand, 0.86, 1.12)),
+    );
+    const notches = [];
+    for (const side of order.slice(tabSides.length)) {
+      if (rand() < 0.42 && notches.length < 2) {
+        const source = tabs[Math.floor(rand() * tabs.length)];
+        notches.push(sideCircle(size, side, source.r * 0.82));
+      }
+    }
+    const maxTab = tabs.reduce((max, tab) => Math.max(max, tab.r), 0);
+    shape = {
+      kind: 'rounded',
+      name: 'jigsaw',
+      size,
+      corner: size * randRange(rand, 0.1, 0.2),
+      tabs,
+      notches,
+      pad: Math.ceil(maxTab) + 3,
+      ext: {
+        left: -maxSideRadius(tabs, 0),
+        right: size + maxSideRadius(tabs, 1),
+        top: -maxSideRadius(tabs, 2),
+        bottom: size + maxSideRadius(tabs, 3),
+      },
+    };
+  } else if (roll < 0.48) {
+    // 圆形 / 椭圆
+    shape = {
+      kind: 'circle',
+      name: 'circle',
+      size,
+      rx: size * randRange(rand, 0.46, 0.5),
+      ry: size * randRange(rand, 0.42, 0.5),
+      pad: 4,
+      ext: { left: 0, right: size, top: 0, bottom: size },
+    };
+  } else if (roll < 0.6) {
+    // 六边形：随机平顶或尖顶
+    const radius = size / 2;
+    const start = rand() < 0.5 ? 0 : Math.PI / 6;
+    const vertices = [];
+    for (let i = 0; i < 6; i += 1) {
+      const angle = start + (i * Math.PI) / 3;
+      vertices.push([size / 2 + Math.cos(angle) * radius, size / 2 + Math.sin(angle) * radius]);
+    }
+    shape = {
+      kind: 'polygon',
+      name: 'hexagon',
+      size,
+      vertices,
+      pad: 4,
+      ext: { left: 0, right: size, top: 0, bottom: size },
+    };
+  } else if (roll < 0.69) {
+    shape = {
+      kind: 'polygon',
+      name: 'diamond',
+      size,
+      vertices: [
+        [size / 2, 0],
+        [size, size / 2],
+        [size / 2, size],
+        [0, size / 2],
+      ],
+      pad: 4,
+      ext: { left: 0, right: size, top: 0, bottom: size },
+    };
+  } else if (roll < 0.78) {
+    // 三角形：尖朝上，顶点略微左右随机，不是每个都长得一样
+    const apex = size * randRange(rand, 0.38, 0.62);
+    shape = {
+      kind: 'polygon',
+      name: 'triangle',
+      size,
+      vertices: [
+        [apex, size * 0.04],
+        [size * 0.96, size * 0.95],
+        [size * 0.04, size * 0.95],
+      ],
+      pad: 4,
+      ext: { left: 0, right: size, top: 0, bottom: size },
+    };
+  } else if (roll < 0.87) {
+    // 五角星：内外半径随机，角度带一点歪斜
+    const outer = size / 2;
+    const inner = outer * randRange(rand, 0.42, 0.5);
+    const start = -Math.PI / 2 + randRange(rand, -0.14, 0.14);
+    const vertices = [];
+    for (let i = 0; i < 10; i += 1) {
+      const radius = i % 2 === 0 ? outer : inner;
+      const angle = start + (i * Math.PI) / 5;
+      vertices.push([size / 2 + Math.cos(angle) * radius, size / 2 + Math.sin(angle) * radius]);
+    }
+    shape = {
+      kind: 'polygon',
+      name: 'star',
+      size,
+      vertices,
+      pad: 4,
+      ext: { left: 0, right: size, top: 0, bottom: size },
+    };
+  } else if (roll < 0.94) {
+    shape = {
+      kind: 'heart',
+      name: 'heart',
+      size,
+      pad: 4,
+      ext: { left: 0, right: size, top: 0, bottom: size },
+    };
+  } else {
+    shape = {
+      kind: 'leaf',
+      name: 'leaf',
+      size,
+      leafOffset: size * 0.1976,
+      leafRadius: size * 0.5376,
+      pad: 4,
+      ext: { left: 0, right: size, top: 0, bottom: size },
+    };
+  }
+
+  const pad = shape.pad;
+  const span = size + pad * 2;
   const coverage = new Float32Array(span * span);
   const step = 1 / SUPER_SAMPLE;
   const samples = SUPER_SAMPLE * SUPER_SAMPLE;
@@ -1028,15 +1641,8 @@ function buildShape(rand) {
       coverage[y * span + x] = hits / samples;
     }
   }
+  shape.span = span;
   shape.coverage = coverage;
-
-  // 遮罩相对「方块左上角」的实际外接范围（凸起会伸到方块外面）
-  shape.ext = {
-    left: shape.tabSide < 0 ? -radius : 0,
-    right: size + (shape.tabSide > 0 ? radius : 0),
-    top: shape.notchSide === 1 ? -shape.socketRadius : 0,
-    bottom: size + (shape.notchSide === 2 ? shape.socketRadius : 0),
-  };
   return shape;
 }
 
@@ -1228,7 +1834,11 @@ export function issueChallenge() {
   // 缺口位置：横向要离左边够远，拼图停在起点时才不会挡住缺口；
   // 同时保证凸起 / 凹槽都还在画面里
   const minX = Math.ceil(Math.max(shape.size * 0.9, shape.span + 6, 2 - shape.ext.left));
-  const maxX = Math.floor(CANVAS_W - 2 - shape.ext.right);
+  // 右边也要给启动器的滑块留出余量：滑块最多把拼图位图推到 width - span 处，
+  // 交上去的是「位图左边 + pad」，也就是最远只能落到 width - size - pad
+  const maxX = Math.floor(
+    Math.min(CANVAS_W - 2 - shape.ext.right, CANVAS_W - shape.size - shape.pad),
+  );
 
   // 纵向留出整块拼图，上下都不越界（top = holeY - pad 不为负）
   const minY = shape.pad;
@@ -1279,6 +1889,7 @@ export function issueChallenge() {
       pad: shape.pad,
       size: shape.size,
       top: holeY - shape.pad,
+      shape: shape.name,
     },
     bg: dataUrl(bgPng),
     piece_img: dataUrl(piecePng),

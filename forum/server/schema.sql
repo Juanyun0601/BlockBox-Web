@@ -1459,3 +1459,40 @@ CREATE TABLE IF NOT EXISTS mail_outbox (
 CREATE INDEX IF NOT EXISTS idx_mail_outbox_created ON mail_outbox(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_mail_outbox_status ON mail_outbox(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_mail_outbox_kind ON mail_outbox(kind, created_at DESC);
+
+-- 问卷调研：管理后台「问卷」页签发起，方块盒子启动器在右下角弹窗填答 --------
+-- questions 是 JSON 数组，保存题目 / 题型 / 选项；发布后不再允许改题目，
+-- 答案里存选项下标，保证历史答卷不会因为改选项文字而错位。
+-- 同一时间只保留一份 active（进行中）问卷，发布新的会自动结束旧的。
+CREATE TABLE IF NOT EXISTS surveys (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  title        TEXT    NOT NULL,
+  description  TEXT    NOT NULL DEFAULT '',
+  questions    TEXT    NOT NULL DEFAULT '[]',
+  status       TEXT    NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'closed')),
+  created_by   TEXT    NOT NULL DEFAULT '',
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  published_at INTEGER NOT NULL DEFAULT 0,
+  closed_at    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_surveys_status ON surveys(status, published_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_surveys_created ON surveys(created_at DESC, id DESC);
+
+-- 一份问卷的答卷：user_id 为 0 表示匿名填答（未登录论坛账号），client_id 是启动器
+-- 本机生成的稳定标识，用来防止同一个人反复提交。已注销用户的 user_id 保留，不级联删除。
+CREATE TABLE IF NOT EXISTS survey_responses (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  survey_id   INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL DEFAULT 0,
+  client_id   TEXT    NOT NULL DEFAULT '',
+  answers     TEXT    NOT NULL DEFAULT '[]',
+  created_at  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_survey_responses_survey ON survey_responses(survey_id, created_at DESC, id DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_survey_responses_user
+  ON survey_responses(survey_id, user_id) WHERE user_id != 0;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_survey_responses_client
+  ON survey_responses(survey_id, client_id) WHERE client_id != '';

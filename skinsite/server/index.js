@@ -1,10 +1,12 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { db, ensureForumOAuthApp } from './db.js';
 import {
   HttpError,
+  addCspNonce,
   applySecurityHeaders,
   checkOrigin,
   clientIp,
@@ -45,9 +47,13 @@ function createRouter() {
         const found = route.regex.exec(pathname);
         if (!found) continue;
         const params = Object.create(null);
-        route.keys.forEach((key, index) => {
-          params[key] = decodeURIComponent(found[index + 1]);
-        });
+        try {
+          route.keys.forEach((key, index) => {
+            params[key] = decodeURIComponent(found[index + 1]);
+          });
+        } catch {
+          throw new HttpError(400, '请求地址不正确', 'bad_request');
+        }
         return { handler: route.handler, params };
       }
       return null;
@@ -99,10 +105,22 @@ async function handle(req, res) {
     });
   }
 
-  applySecurityHeaders(res);
+  // 每个请求一个 CSP nonce，发 HTML 时补到内联脚本上
+  const nonce = crypto.randomBytes(16).toString('base64');
+  applySecurityHeaders(res, { nonce });
   resolveCors(req, res);
 
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  if (!req.url || req.url.length > 4096) {
+    sendJson(res, 414, { error: '请求地址太长了', code: 'uri_too_long' });
+    return;
+  }
+  let url;
+  try {
+    url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    sendJson(res, 400, { error: '请求地址不正确', code: 'bad_request' });
+    return;
+  }
   const pathname = url.pathname;
   const ip = clientIp(req);
   const cookies = parseCookies(req.headers.cookie);
@@ -178,6 +196,7 @@ async function handle(req, res) {
     await serveFile(res, config.webDir, pathname, {
       immutable,
       publicResource: immutable,
+      rewrite: (html) => addCspNonce(html, nonce),
     })
   ) {
     return;
@@ -185,7 +204,7 @@ async function handle(req, res) {
 
   const notFoundPage = path.join(config.webDir, '404.html');
   if (fs.existsSync(notFoundPage)) {
-    const html = await fs.promises.readFile(notFoundPage, 'utf8');
+    const html = addCspNonce(await fs.promises.readFile(notFoundPage, 'utf8'), nonce);
     res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(html);
     return;
@@ -199,24 +218,34 @@ export function createServer() {
   // 启动时确保论坛里有「方块盒子皮肤站」这个官方 OAuth 应用；
   // 论坛太旧 / 没有开发者平台表时这里只打印提示并禁用 OAuth，不会影响皮肤站启动。
   ensureForumOAuthApp();
-  return http.createServer((req, res) => {
-    handle(req, res).catch((error) => {
-      if (res.writableEnded) return;
-      const isYgg = isYggdrasilPath(new URL(req.url, 'http://localhost').pathname);
-      if (error instanceof YggError) {
-        sendYggError(res, error);
-        return;
-      }
-      if (error instanceof HttpError) {
-        if (isYgg) sendYggError(res, error);
-        else sendJson(res, error.status, { error: error.message, code: error.code });
-        return;
-      }
-      console.error('[皮肤站] 未处理的错误：', error);
-      if (isYgg) sendYggError(res, new YggError('InternalError', '服务器开小差了'));
-      else sendJson(res, 500, { error: '服务器开小差了，请稍后再试', code: 'internal_error' });
-    });
-  });
+  return http.createServer(
+    {
+      maxHeaderSize: 16 * 1024,
+      headersTimeout: 20_000,
+      requestTimeout: 600_000,
+      keepAliveTimeout: 5_000,
+      maxRequestsPerSocket: 1000,
+    },
+    (req, res) => {
+      handle(req, res).catch((error) => {
+        if (res.writableEnded) return;
+        // 直接用请求地址字符串判断，别在错误处理里再解析一次 URL（坏地址会二次抛错）
+        const isYgg = String(req.url || '').split('?')[0].startsWith('/api/yggdrasil');
+        if (error instanceof YggError) {
+          sendYggError(res, error);
+          return;
+        }
+        if (error instanceof HttpError) {
+          if (isYgg) sendYggError(res, error);
+          else sendJson(res, error.status, { error: error.message, code: error.code });
+          return;
+        }
+        console.error('[皮肤站] 未处理的错误：', error);
+        if (isYgg) sendYggError(res, new YggError('InternalError', '服务器开小差了'));
+        else sendJson(res, 500, { error: '服务器开小差了，请稍后再试', code: 'internal_error' });
+      });
+    },
+  );
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.dirname, 'index.js');

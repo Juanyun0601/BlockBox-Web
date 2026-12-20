@@ -1,4 +1,5 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { config, ROOT_DIR } from './config.js';
@@ -39,6 +40,7 @@ import registerGroups from './routes/groups.js';
 import registerHuman from './routes/human.js';
 import registerReleases from './routes/releases.js';
 import registerNotice from './routes/notice.js';
+import registerSurveys from './routes/surveys.js';
 import registerPoints from './routes/points.js';
 import registerMedals from './routes/medals.js';
 import registerActivity from './routes/activity.js';
@@ -93,9 +95,13 @@ function createRouter() {
         const found = route.regex.exec(pathname);
         if (!found) continue;
         const params = Object.create(null);
-        route.keys.forEach((key, index) => {
-          params[key] = decodeURIComponent(found[index + 1]);
-        });
+        try {
+          route.keys.forEach((key, index) => {
+            params[key] = decodeURIComponent(found[index + 1]);
+          });
+        } catch {
+          throw new HttpError(400, '请求地址不正确', 'bad_request');
+        }
         return { handler: route.handler, params };
       }
       return null;
@@ -105,7 +111,7 @@ function createRouter() {
 }
 
 const router = createRouter();
-for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerMail, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerClaims, registerCollections, registerOAuth, registerQrLogin, registerDev, registerAppDiagnostics, registerServerAdmin]) {
+for (const register of [registerAuth, registerBoards, registerUsers, registerSearch, registerAdmin, registerCommunity, registerFriends, registerGroups, registerSupport, registerFeedback, registerMail, registerContentTranslations, registerQuiz, registerLobby, registerPlayerStats, registerPlaytime, registerHuman, registerReleases, registerNotice, registerSurveys, registerPoints, registerMedals, registerActivity, registerPay, registerComments, registerClaims, registerCollections, registerOAuth, registerQrLogin, registerDev, registerAppDiagnostics, registerServerAdmin]) {
   register(router);
 }
 
@@ -197,10 +203,23 @@ async function handle(req, res) {
   const startedAt = Date.now();
   res.on('finish', () => logRequest(req, res, startedAt));
 
-  applySecurityHeaders(res);
+  // 每个请求一个 CSP nonce：发 HTML 时补到内联脚本上（见 cdn.js）
+  const nonce = crypto.randomBytes(16).toString('base64');
+  applySecurityHeaders(res, { nonce });
   resolveCors(req, res);
 
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  // 超长地址直接拒掉，不解析也不写日志，免得被拿来刷磁盘 / 占内存
+  if (!req.url || req.url.length > 4096) {
+    sendJson(res, 414, { error: '请求地址太长了', code: 'uri_too_long' });
+    return;
+  }
+  let url;
+  try {
+    url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    sendJson(res, 400, { error: '请求地址不正确', code: 'bad_request' });
+    return;
+  }
   const pathname = url.pathname;
   const ip = clientIp(req);
   const cookies = parseCookies(req.headers.cookie);
@@ -291,11 +310,14 @@ async function handle(req, res) {
 
   if (pathname.startsWith('/uploads/')) {
     const relative = pathname.slice('/uploads'.length);
-    if (await serveFile(res, config.uploadDir, relative, { immutable: true, publicResource: true })) return;
+    // safeUploads：只给图片按原类型显示；其它上传文件（聊天附件 / 资料 / 日志…）
+    // 一律当二进制附件下载 + CSP sandbox，上传的 .html / .svg 没法在论坛域名下执行
+    const uploadOptions = { immutable: true, publicResource: true, safeUploads: true };
+    if (await serveFile(res, config.uploadDir, relative, uploadOptions)) return;
     // 缩略图缺失时（比如老图或没装 sharp 的 JPEG）退回原图，不报 404
     if (pathname.startsWith('/uploads/thumbs/')) {
       const original = `/${path.basename(pathname)}`;
-      if (await serveFile(res, config.uploadDir, original, { immutable: true, publicResource: true })) return;
+      if (await serveFile(res, config.uploadDir, original, uploadOptions)) return;
     }
     throw notFound('文件不存在');
   }
@@ -316,12 +338,13 @@ async function handle(req, res) {
   if (isCrawlerUA(req.headers['user-agent'])) {
     const rendered = renderCrawlerPage(pathname, url.searchParams);
     if (rendered) {
+      const body = rendered.type.startsWith('text/html') ? rewritePageHtml(rendered.body, nonce) : rendered.body;
       res.writeHead(rendered.status, {
         'content-type': rendered.type,
         'cache-control': 'public, max-age=300',
       });
       if (req.method === 'HEAD') res.end();
-      else res.end(rendered.body);
+      else res.end(body);
       return;
     }
   }
@@ -357,7 +380,7 @@ async function handle(req, res) {
     await serveFile(res, config.webDir, pathname, {
       immutable,
       publicResource: immutable,
-      rewrite: rewritePageHtml,
+      rewrite: (html) => rewritePageHtml(html, nonce),
     })
   ) {
     // 只有正常打开的页面才计入访问量（静态资源、404 都不算）
@@ -376,7 +399,7 @@ async function handle(req, res) {
   // 页面找不到：给一个 404 页面，而不是纯文本
   const notFoundPage = path.join(config.webDir, '404.html');
   if (fs.existsSync(notFoundPage)) {
-    const html = rewritePageHtml(await fs.promises.readFile(notFoundPage, 'utf8'));
+    const html = rewritePageHtml(await fs.promises.readFile(notFoundPage, 'utf8'), nonce);
     res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(html);
     return;
@@ -387,20 +410,31 @@ async function handle(req, res) {
 // ---------------------------------------------------------------- 启动
 
 export function createServer() {
-  return http.createServer((req, res) => {
-    handle(req, res).catch((error) => {
-      if (res.writableEnded) return;
-      if (error instanceof HttpError) {
-        // 少数接口会带附加字段（如开发者平台的 capability_required 要带 capability），
-        // 统一放在 error.extra 里，这里一并写进 JSON，不改变原有 {error, code} 形状
-        const extra = error.extra && typeof error.extra === 'object' ? error.extra : null;
-        sendJson(res, error.status, { error: error.message, code: error.code, ...(extra || {}) });
-        return;
-      }
-      console.error('[论坛] 未处理的错误：', error);
-      sendJson(res, 500, { error: '服务器开小差了，请稍后再试', code: 'internal_error' });
-    });
-  });
+  // 超时 / 头部大小 / 单连接请求数都在这一层兜住：慢速攻击（Slowloris）连不满整包
+  // 头，到点就被断开；请求头最大 16 KB，压缩炸弹式的超大 Cookie / 头放不进来。
+  return http.createServer(
+    {
+      maxHeaderSize: 16 * 1024,
+      headersTimeout: 20_000,
+      requestTimeout: 600_000,
+      keepAliveTimeout: 5_000,
+      maxRequestsPerSocket: 1000,
+    },
+    (req, res) => {
+      handle(req, res).catch((error) => {
+        if (res.writableEnded) return;
+        if (error instanceof HttpError) {
+          // 少数接口会带附加字段（如开发者平台的 capability_required 要带 capability），
+          // 统一放在 error.extra 里，这里一并写进 JSON，不改变原有 {error, code} 形状
+          const extra = error.extra && typeof error.extra === 'object' ? error.extra : null;
+          sendJson(res, error.status, { error: error.message, code: error.code, ...(extra || {}) });
+          return;
+        }
+        console.error('[论坛] 未处理的错误：', error);
+        sendJson(res, 500, { error: '服务器开小差了，请稍后再试', code: 'internal_error' });
+      });
+    },
+  );
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(ROOT_DIR, 'server', 'index.js');

@@ -104,6 +104,13 @@ oot，公钥已写入服务器的 /root/.ssh/authorized_keys（本机 ~/.ssh/blo
   `https://mcblockbox.top/library/` 返回 200、`/library`（不带斜杠）会 301 到带斜杠的地址即可。
   如果站点 nginx 的 `location /` 里写死了 `try_files $uri $uri/ =404` 之外的规则导致目录不跳转，
   补一条 `try_files $uri $uri/ $uri.html =404;` 或 `index index.html;` 就正常了。
+- **安全与防护**：官网、论坛、皮肤站、CDN 回源各有一份加固版 Nginx 模板（`forum/deploy/nginx-main-site.conf`、
+  `forum/deploy/nginx-forum.conf`、`skinsite/deploy/nginx-skinsite.conf`、`forum/deploy/cdn-mcblockbox.conf`），
+  带 HSTS、强制 CSP、隐藏文件拒绝、按接口收窄的上传上限和按 IP 限流；论坛 / 皮肤站进程自己也会发 CSP
+  （内联脚本走每次请求一个的 nonce）和安全响应头。上传目录只给图片按原类型显示，其它附件强制下载并套
+  CSP sandbox。Nginx 配置是手动装到 `/etc/nginx/conf.d/` 的，改完模板要上服务器
+  `nginx -t && systemctl reload nginx` 才会生效（详见 `forum/docs/部署.md`）。以后给官网加脚本请放
+  `assets/*.js`，不要写内联 `<script>`，否则会被官网 CSP 拦掉。
 
 ## 多语言
 
