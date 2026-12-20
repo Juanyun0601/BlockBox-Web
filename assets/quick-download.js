@@ -84,6 +84,20 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  /* 网盘入口：后台发布版本时填了链接才显示，没填就隐藏，避免继续显示旧链接 */
+  function applyNetdiskLink(id, url) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    url = String(url || '').trim();
+    if (url) {
+      el.href = url;
+      el.hidden = false;
+    } else {
+      el.removeAttribute('href');
+      el.hidden = true;
+    }
+  }
+
   var PLATFORM_NAMES = {
     'win64': 'Windows x64',
     'winarm64': 'Windows ARM64',
@@ -132,11 +146,9 @@
       if (tagEl && data.release.prerelease !== undefined) {
         tagEl.textContent = data.release.prerelease ? '公测版' : '正式版';
       }
-      /* 网盘链接随版本走：后台发布时填了 123 盘 / 夸克就替换成最新地址（没填则保留页面原有链接） */
-      var pan123 = document.getElementById('dlPan123Btn');
-      if (pan123 && data.release.link_123pan) pan123.href = data.release.link_123pan;
-      var quark = document.getElementById('dlQuarkBtn');
-      if (quark && data.release.link_quark) quark.href = data.release.link_quark;
+      /* 网盘链接随版本走：后台发布时填了 123 盘 / 夸克才显示入口，没填就隐藏 */
+      applyNetdiskLink('dlPan123Btn', data.release.link_123pan);
+      applyNetdiskLink('dlQuarkBtn', data.release.link_quark);
       var githubBtn = document.getElementById('dlGithubBtn');
       if (githubBtn && data.release.link_github) githubBtn.href = data.release.link_github;
 
@@ -163,7 +175,7 @@
 
       /* 历史版本列表：除最新版外的其余启用版本，全部按数据渲染（拉不到数据时保留页面原有静态行） */
       var historyList = document.querySelector('.ver-list');
-      if (historyList && data.releases && data.releases.length > 1) {
+      if (historyList && data.releases && data.releases.length) {
         var rowsHtml = data.releases.slice(1).map(function (r) {
           var links = [];
           if (r.link_123pan) links.push(['123 盘', r.link_123pan]);

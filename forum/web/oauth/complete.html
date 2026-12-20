@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>完成账号设置 · 方块盒子论坛</title>
+<meta name="description" content="用微信、QQ 等第三方账号登录方块盒子后，选择注册新账号或绑定已有账号">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/img/icon.ico">
+<script src="/assets/i18n.js?v=20261212a"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261128a">
+<link rel="stylesheet" href="/assets/auth.css?v=20261218b">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bbf-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body data-page="oauth-complete">
+<div id="siteNav"></div>
+
+<main class="page">
+  <div class="wrap">
+    <div class="auth-shell auth-shell-solo">
+      <div class="card auth-card">
+        <h1 id="joinTitle">完成方块盒子账号设置</h1>
+        <p id="joinSub">正在读取第三方授权信息…</p>
+
+        <div class="oauth-identity" id="joinIdentity" hidden>
+          <span class="oauth-identity-ico" id="joinIdentityIco" aria-hidden="true"></span>
+          <div class="oauth-identity-text">
+            <b id="joinIdentityName"></b>
+            <span id="joinIdentityMeta"></span>
+          </div>
+        </div>
+
+        <div class="auth-tabs" id="joinTabs" hidden>
+          <button type="button" data-mode="register" class="active">注册新账号</button>
+          <button type="button" data-mode="bind">绑定现有账号</button>
+        </div>
+
+        <div id="joinError"></div>
+        <div id="joinNotice"></div>
+
+        <form id="registerForm" autocomplete="on" hidden>
+          <div class="field">
+            <label for="regUsername">用户名 <span class="req">*</span></label>
+            <input class="input" id="regUsername" name="username" maxlength="20" autocomplete="username"
+                   placeholder="中文、字母、数字，2–20 位">
+          </div>
+          <div class="field">
+            <label for="regPassword">密码 <span class="req">*</span></label>
+            <input class="input" id="regPassword" name="password" type="password"
+                   autocomplete="new-password" maxlength="72" placeholder="设置密码，至少 6 位">
+            <div class="pw-strength" id="regPwStrength" data-tone="empty">
+              <div class="pw-strength-row">
+                <div class="pw-strength-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                <span class="pw-strength-level" id="regPwLevel">强度</span>
+              </div>
+              <div class="input-hint" id="regPwNote">长度至少 6 位，字母、数字和符号混着用更安全。</div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="regConfirm">确认密码 <span class="req">*</span></label>
+            <input class="input" id="regConfirm" name="confirm_password" type="password"
+                   autocomplete="new-password" maxlength="72" placeholder="再输一次">
+            <div class="input-hint">
+              用这个第三方账号直接创建一个新的方块盒子账号，昵称和头像会带过来；设好密码后也能直接用方块盒子账号密码登录，邮箱可在个人设置里补充。
+            </div>
+          </div>
+          <button class="btn btn-primary btn-block" type="submit" id="registerBtn">注册新账号</button>
+        </form>
+
+        <form id="bindForm" autocomplete="on" hidden>
+          <div class="field">
+            <label for="bindUsername">方块盒子用户名</label>
+            <input class="input" id="bindUsername" name="username" maxlength="40" autocomplete="username"
+                   placeholder="已有账号的用户名">
+          </div>
+          <div class="field">
+            <label for="bindPassword">密码</label>
+            <input class="input" id="bindPassword" name="password" type="password"
+                   autocomplete="current-password" placeholder="已有账号的密码">
+          </div>
+          <div class="input-hint">
+            输入已有方块盒子账号的用户名和密码；绑定后可以直接用这个第三方账号登录。
+          </div>
+          <button class="btn btn-primary btn-block" type="submit" id="bindBtn">绑定并登录</button>
+        </form>
+
+        <div class="auth-note" id="joinBackNote" hidden>
+          想换个方式？<a class="auth-link" href="/login.html">回登录页</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="footer" id="siteFooter"></footer>
+<script src="/assets/core.js?v=20261212a"></script>
+<script src="/assets/page-oauth-complete.js?v=20261218b"></script>
+</body>
+</html>

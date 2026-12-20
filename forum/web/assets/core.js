@@ -847,7 +847,7 @@
     if (footer) {
       footer.innerHTML = `
         <div class="wrap footer-inner">
-          <span>© ${new Date().getFullYear()} 方块盒子 · 官方玩家社区</span>
+          <span>© ${new Date().getFullYear()} 方块盒子</span>
           <div class="links">
             <a href="https://mcblockbox.top" target="_blank" rel="noopener">官网</a>
             <a href="/search.html">搜索</a>

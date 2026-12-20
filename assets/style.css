@@ -1278,6 +1278,7 @@ body.modal-open { overflow: hidden; }
 .latest-main h2 small { font-size: 15px; font-weight: 600; opacity: .72; letter-spacing: 0; }
 .latest-main p { max-width: 46ch; margin-top: 10px; font-size: 15px; color: rgba(255, 255, 255, .82); }
 .latest-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+.latest-links .btn[hidden] { display: none; }
 
 .latest-side {
   padding: 34px 32px;

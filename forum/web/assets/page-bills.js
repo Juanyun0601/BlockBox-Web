@@ -18,6 +18,9 @@ BB.boot(async () => {
   const pageInfoEl = document.getElementById('billsPageInfo');
   const prevBtn = document.getElementById('billsPrev');
   const nextBtn = document.getElementById('billsNext');
+  const orderHintEl = document.getElementById('billsOrderHint');
+  const returnOrderNo = new URLSearchParams(location.search).get('order') || '';
+  let returnOrderPaid = false;
 
   const KIND_LABEL = { recharge: '充值', purchase: '消费', creator_pool: '创作分成', admin: '调整' };
   const KIND_ICON = { recharge: '＋', purchase: '－', creator_pool: '🎁', admin: '·' };
@@ -32,18 +35,18 @@ BB.boot(async () => {
 
   function renderOrders(items) {
     const host = document.getElementById('billsOrders');
-    const hint = document.getElementById('billsOrderHint');
     if (!host) return;
     if (!items || items.length === 0) {
       host.innerHTML = '<div class="empty">还没有订单。买方块、开通会员或充值余额后，会在这里留下记录。</div>';
-      if (hint) hint.textContent = '';
+      if (orderHintEl) orderHintEl.textContent = '';
       return;
     }
+    const hit = returnOrderNo ? items.find((item) => item.out_trade_no === returnOrderNo) : null;
     host.innerHTML = `<div class="bills-rows">${items
       .map((item) => {
         const paid = item.status === 'paid';
         const when = paid ? item.paid_at || item.created_at : item.created_at;
-        return `<div class="bills-row">
+        return `<div class="bills-row${item.out_trade_no === returnOrderNo ? ' is-current' : ''}">
           <span class="bills-row-icon">${ORDER_ICON[item.product_kind] || '🧊'}</span>
           <div class="bills-row-main">
             <b>${BB.esc(item.package_name || item.product_kind)}</b>
@@ -54,7 +57,51 @@ BB.boot(async () => {
         </div>`;
       })
       .join('')}</div>`;
-    if (hint) hint.textContent = `最近 ${items.length} 笔`;
+    if (orderHintEl) {
+      orderHintEl.textContent =
+        hit && hit.status === 'paid'
+          ? `本次支付已完成 · 最近 ${items.length} 笔`
+          : hit && hit.status === 'pending'
+            ? `正在确认支付结果… · 最近 ${items.length} 笔`
+            : `最近 ${items.length} 笔`;
+    }
+  }
+
+  /** 从支付页回来时确认这笔订单，付完了就把它滚到眼前 */
+  async function confirmReturnedOrder() {
+    if (!returnOrderNo) return;
+    const orderHint = document.getElementById('billsOrderHint');
+    const revealCurrent = () => {
+      const current = document.querySelector('#billsOrders .bills-row.is-current');
+      if (current) current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
+    if (returnOrderPaid) {
+      revealCurrent();
+      return;
+    }
+    let tries = 0;
+    const poll = async () => {
+      tries += 1;
+      try {
+        const data = await BB.api(`/api/points/shop/order/${encodeURIComponent(returnOrderNo)}`);
+        if (data.points !== undefined) BB.setPoints(data.points);
+        const order = data.order || {};
+        if (order.status === 'paid') {
+          await load();
+          revealCurrent();
+          return;
+        }
+        if (order.status === 'closed') {
+          if (orderHint) orderHint.textContent = '这笔订单已关闭';
+          return;
+        }
+      } catch (error) {
+        // 网络抖动或回调刚到，下一轮再查
+      }
+      if (tries < 30) setTimeout(poll, 2000);
+      else if (orderHint) orderHint.textContent = '还没收到支付结果，稍后刷新账单看看';
+    };
+    await poll();
   }
 
   function renderTransactions(items) {
@@ -130,8 +177,11 @@ BB.boot(async () => {
       }
 
       await loadPage(1);
-      renderOrders(data.orders || []);
-      if (hintEl) hintEl.textContent = `共 ${data.transactions.length ? '' : ''}${total || 0} 条`;
+      const orders = data.orders || [];
+      const hit = returnOrderNo ? orders.find((item) => item.out_trade_no === returnOrderNo) : null;
+      returnOrderPaid = !!(hit && hit.status === 'paid');
+      renderOrders(orders);
+      if (hintEl) hintEl.textContent = `共 ${total || 0} 条`;
     } catch (error) {
       listEl.innerHTML = `<div class="empty">${BB.esc(error.message || '账单加载失败')}</div>`;
       const ordersHost = document.getElementById('billsOrders');
@@ -143,4 +193,5 @@ BB.boot(async () => {
   nextBtn.addEventListener('click', () => loadPage(page + 1));
 
   await load();
+  if (returnOrderNo) await confirmReturnedOrder();
 });

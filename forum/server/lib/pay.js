@@ -202,20 +202,35 @@ function newTradeNo() {
 }
 
 /**
+ * 把站内的支付渠道名换成支付方认的 type：
+ * 站内微信叫 wechat，支付方只认 wxpay；支付宝两边都叫 alipay。
+ * 认不出来就返回空，表示不指定（跳到收银台让用户自己选）。
+ */
+export function gatewayPayType(value) {
+  const key = String(value || '').trim().toLowerCase();
+  if (key === 'wxpay' || key === 'wechat') return 'wxpay';
+  if (key === 'alipay') return 'alipay';
+  return '';
+}
+
+/**
  * 把一笔订单拼成收银台地址（页面跳转支付）。
- * 不指定支付方式时跳收银台，让用户自己选支付宝还是微信。
+ * 订单里记了支付方式就带上 type 直达对应通道，选微信 / 支付宝后不用在收银台再选一次；
+ * 没记时才跳收银台，让用户自己选。
  */
 export function payUrlFor(order, base) {
   const params = {
     pid: config.pay.pid,
     out_trade_no: order.out_trade_no,
     notify_url: `${base}/api/pay/notify`,
-    return_url: `${base}/points.html?pay=${encodeURIComponent(order.out_trade_no)}`,
+    // 支付完成后回账单页，订单号、价格、状态都在「最近订单」里一眼能看到
+    return_url: `${base}/bills.html?order=${encodeURIComponent(order.out_trade_no)}`,
     name: order.title,
     money: order.money,
     sign_type: 'MD5',
   };
-  if (order.pay_type) params.type = order.pay_type;
+  const payType = gatewayPayType(order.pay_type) || gatewayPayType(order.pay_channel);
+  if (payType) params.type = payType;
   params.sign = md5Sign(params, config.pay.key);
   return `${config.pay.gateway}/submit.php?${new URLSearchParams(params).toString()}`;
 }
@@ -305,9 +320,15 @@ export function createOrder(
   }
   if (!payReady()) throw badRequest('充值通道还没开通，先参加每日签到领方块吧', 'pay_disabled');
 
-  // 余额充值不能再选余额付；其余商品默认让收银台自己选
-  const payType = String(type || '').trim().toLowerCase();
-  if (payType && config.pay.types.length > 0 && !config.pay.types.includes(payType)) {
+  // 结算页选的是站内渠道（wechat / alipay），支付方只认 wxpay / alipay，先转成支付方要的值；
+  // 这样带上 type 就能直达对应的扫码页，用户不用在收银台再选一次。
+  const requestedType = String(type || '').trim().toLowerCase();
+  const payType = gatewayPayType(requestedType) || gatewayPayType(payChannel);
+  if (requestedType && !gatewayPayType(requestedType)) {
+    throw badRequest('暂不支持这种支付方式', 'bad_pay_type');
+  }
+  const allowedTypes = config.pay.types.map(gatewayPayType).filter(Boolean);
+  if (payType && allowedTypes.length > 0 && !allowedTypes.includes(payType)) {
     throw badRequest('暂不支持这种支付方式', 'bad_pay_type');
   }
 
@@ -328,7 +349,7 @@ export function createOrder(
       effective.points,
       effective.price,
       priceCents,
-      payType || (payChannel === 'wechat' || payChannel === 'alipay' ? payChannel : ''),
+      payType,
       payChannel,
       String(ip || '').slice(0, 64),
       timestamp,

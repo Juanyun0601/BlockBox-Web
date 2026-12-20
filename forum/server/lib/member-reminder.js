@@ -124,6 +124,7 @@ export async function runMembershipReminders({ days } = {}) {
     const mailReady = !state.mail_at && !!user.email;
     if (mailReady) {
       const sent = await sendMailQuiet({
+        kind: 'member',
         to: user.email,
         subject: `方块盒子：你的${tier.name}还有 ${leftDays} 天到期`,
         text: reminderMailText({

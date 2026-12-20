@@ -2568,6 +2568,8 @@ body.modal-open { overflow: hidden; }
 .wallet-row-amount, .bills-row-amount { font-size: 14px; font-weight: 900; white-space: nowrap; }
 .wallet-row-amount.is-plus, .bills-row-amount.is-plus { color: var(--brand); }
 .bills-row-kind { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+.bills-row.is-current { background: var(--brand-soft); border-radius: 10px; }
+.bills-row.is-current .bills-row-kind { color: var(--brand); font-weight: 700; }
 
 /* 结算页 */
 .checkout-wrap { padding-top: 26px; padding-bottom: 40px; display: flex; justify-content: center; }
@@ -2593,6 +2595,30 @@ body.modal-open { overflow: hidden; }
 .checkout-method-icon { font-size: 22px; }
 .checkout-method b { font-size: 14px; }
 .checkout-method-note { color: var(--ink-3); font-size: 11.5px; }
+/* 结算页 · 选好支付方式后本页出示二维码，扫码付完直接到账 */
+.checkout-pay {
+  margin-top: 16px; padding: 18px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--card-2);
+}
+.checkout-pay-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.checkout-pay-head-icon { flex: none; width: 32px; height: 32px; }
+.checkout-pay-head-icon svg { display: block; width: 32px; height: 32px; }
+.checkout-pay-head-text { display: flex; flex-direction: column; gap: 2px; }
+.checkout-pay-head-text b { font-size: 15px; }
+.checkout-pay-head-text span { color: var(--ink-3); font-size: 12px; }
+.checkout-pay-body { display: flex; align-items: center; gap: 20px; }
+.checkout-pay-qr {
+  flex: none; padding: 10px; line-height: 0;
+  border: 1px solid var(--line); border-radius: 14px; background: #fff;
+  box-shadow: 0 8px 22px rgba(23, 37, 26, 0.1);
+}
+/* 二维码始终白底黑码，不跟深色模式反色，否则手机扫不出来 */
+.checkout-pay-qr canvas { display: block; }
+.checkout-pay-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.checkout-pay-side p { font-size: 12.5px; line-height: 1.7; color: var(--ink-2); }
+.checkout-pay-status { color: var(--brand); font-weight: 700; }
+.checkout-pay-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.checkout-pay-actions .btn { height: 34px; padding: 0 14px; font-size: 13px; }
 .checkout-result { margin-top: 16px; padding: 14px; border: 1px solid var(--brand-line); border-radius: 12px; background: var(--brand-soft); }
 .checkout-result b { font-size: 15px; }
 .checkout-result p { margin-top: 4px; color: var(--ink-2); font-size: 12.5px; line-height: 1.6; }
@@ -2642,6 +2668,8 @@ body.modal-open { overflow: hidden; }
   .member-perk-grid { grid-template-columns: 1fr; }
   .wallet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .checkout-methods { grid-template-columns: 1fr; }
+  .checkout-pay-body { flex-direction: column; align-items: stretch; }
+  .checkout-pay-qr { align-self: center; }
   .bills-summary { flex-direction: column; align-items: flex-start; }
 }
 @media (max-width: 720px) {

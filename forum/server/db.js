@@ -439,6 +439,7 @@ export function purgeExpiredOAuth() {
   const timestamp = now();
   db.prepare('DELETE FROM oauth_states WHERE expires_at <= ?').run(timestamp);
   db.prepare('DELETE FROM oauth_devices WHERE expires_at <= ?').run(timestamp);
+  db.prepare('DELETE FROM oauth_pending WHERE expires_at <= ?').run(timestamp);
 }
 
 /**

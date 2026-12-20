@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import net from 'node:net';
 import tls from 'node:tls';
+import { db, now } from '../db.js';
 import { config } from '../config.js';
 import { HttpError } from './http.js';
 
@@ -134,15 +135,42 @@ function smtpSession({ host, port, secure, user, pass, from, to, subject, text }
   });
 }
 
+/** 发给谁、发什么、成没成，都往发件箱里记一笔；记录失败绝不影响发信本身 */
+function recordOutbox({ kind, to, subject, text, status, error = '' }) {
+  try {
+    const ts = now();
+    db.prepare(
+      `INSERT INTO mail_outbox (kind, to_addr, subject, body_text, mail_from, status, error, created_at, sent_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      String(kind || 'other'),
+      String(to || '').slice(0, 200),
+      String(subject || '').slice(0, 300),
+      String(text || '').slice(0, 20000),
+      String(config.mailFrom || '').slice(0, 200),
+      status === 'sent' ? 'sent' : 'failed',
+      String(error || '').slice(0, 500),
+      ts,
+      status === 'sent' ? ts : 0,
+    );
+  } catch (error) {
+    console.error('[论坛] 发件箱记录失败：', error instanceof Error ? error.message : error);
+  }
+}
+
 /**
  * 发一封纯文本邮件。SMTP_HOST 没配时抛 503，提示管理员先去配置。
  * 发信失败统一转成 HttpError(502)，message 直接展示给启动器用户。
+ * kind：邮件类型（verify 验证码 / order 订单 / member 会员提醒 / feedback 反馈回复 / manual 手动发送 / other），
+ * 每封邮件无论成功失败都会记进发件箱 mail_outbox，管理后台可以查看与管理。
  */
-export async function sendMail({ to, subject, text }) {
+export async function sendMail({ to, subject, text, kind = 'other' }) {
   if (!config.smtpHost) {
+    recordOutbox({ kind, to, subject, text, status: 'failed', error: '邮件服务尚未配置（SMTP_HOST）' });
     throw new HttpError(503, '邮件服务尚未配置，请联系管理员', 'mail_disabled');
   }
   if (!config.mailFrom) {
+    recordOutbox({ kind, to, subject, text, status: 'failed', error: '发件邮箱尚未配置（MAIL_FROM）' });
     throw new HttpError(503, '发件邮箱尚未配置（MAIL_FROM），请联系管理员', 'mail_disabled');
   }
   try {
@@ -160,8 +188,10 @@ export async function sendMail({ to, subject, text }) {
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     console.error('[论坛] 邮件发送失败：', detail);
+    recordOutbox({ kind, to, subject, text, status: 'failed', error: detail });
     throw new HttpError(502, '验证码邮件发送失败，请稍后再试', 'mail_failed');
   }
+  recordOutbox({ kind, to, subject, text, status: 'sent' });
 }
 
 let warnedMailDisabled = false;
@@ -171,7 +201,7 @@ let warnedMailDisabled = false;
  * 这些邮件是「发了更好，发不出去也不能影响主流程」，所以不抛错，只返回是否成功。
  * SMTP 没配置时只提示一次，免得每笔订单都往日志里刷一行。
  */
-export async function sendMailQuiet({ to, subject, text }) {
+export async function sendMailQuiet({ to, subject, text, kind = 'other' }) {
   if (!config.smtpHost || !config.mailFrom) {
     if (!warnedMailDisabled) {
       warnedMailDisabled = true;
@@ -180,7 +210,7 @@ export async function sendMailQuiet({ to, subject, text }) {
     return false;
   }
   try {
-    await sendMail({ to, subject, text });
+    await sendMail({ to, subject, text, kind });
     return true;
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);

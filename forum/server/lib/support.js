@@ -105,6 +105,45 @@ export function ensureSupportFriend(userId) {
   }
 }
 
+// ---------------------------------------------------------------- 免登录客服
+
+/** 访客口令格式：客户端随机口令由服务端签发，库里只存哈希 */
+const GUEST_TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,128}$/;
+
+function hashGuestToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
+/** 按本地保存的口令找回免登录客服会话，没有 / 格式不对返回 undefined */
+export function guestFromToken(token) {
+  const value = String(token || '');
+  if (!GUEST_TOKEN_PATTERN.test(value)) return undefined;
+  return db.prepare('SELECT * FROM support_guests WHERE token_hash = ?').get(hashGuestToken(value));
+}
+
+/**
+ * 打开免登录客服会话：带有效口令就沿用，否则新建一个并签发新口令。
+ * 返回的 token 是明文，只在这里交给客户端；之后库里能查到的只有哈希。
+ */
+export function openGuestSupportSession(token = '') {
+  const existing = guestFromToken(token);
+  const timestamp = now();
+  if (existing) {
+    if (timestamp - (existing.last_seen_at || 0) > 30) {
+      db.prepare('UPDATE support_guests SET last_seen_at = ? WHERE id = ?').run(timestamp, existing.id);
+    }
+    return { guest: existing, token: String(token) };
+  }
+  const fresh = crypto.randomBytes(24).toString('base64url');
+  const result = db
+    .prepare('INSERT INTO support_guests (token_hash, created_at, last_seen_at) VALUES (?, ?, ?)')
+    .run(hashGuestToken(fresh), timestamp, timestamp);
+  return {
+    guest: { id: Number(result.lastInsertRowid), created_at: timestamp, last_seen_at: timestamp },
+    token: fresh,
+  };
+}
+
 /**
  * 启动时给所有已有用户补上客服好友。
  * 一条 INSERT ... SELECT 搞定，几万用户也不会卡启动。

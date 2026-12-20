@@ -77,6 +77,7 @@ async function mailFeedbackReply(feedback, reply, status) {
     .get(feedback.user_id);
   if (!user || !user.email || !user.email_verified_at) return;
   await sendMail({
+    kind: 'feedback',
     to: user.email,
     subject: `【${config.siteName}】您的反馈有了回复`,
     text: feedbackReplyMailText(user, feedback, reply, status),

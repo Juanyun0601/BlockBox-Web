@@ -1,7 +1,17 @@
 import { db, now, paginate, refreshBoardCounts, transaction } from '../db.js';
 import { badRequest, forbidden, notFound } from '../lib/http.js';
-import { muteScopeList, normalizeMuteScope, publicUser, requireAdmin, requireHeadAdmin } from '../lib/auth.js';
+import {
+  hashPassword,
+  isAdminRole,
+  muteScopeList,
+  normalizeMuteScope,
+  publicUser,
+  requireAdmin,
+  requireHeadAdmin,
+} from '../lib/auth.js';
 import { notifyAdminMessage } from '../lib/notify.js';
+import { removeUpload } from '../lib/images.js';
+import { isSupportUser } from '../lib/support.js';
 import { enforce } from '../lib/rate-limit.js';
 import { siteStats } from '../lib/queries.js';
 import { text } from '../lib/validate.js';
@@ -28,6 +38,9 @@ import {
 } from '../lib/announcements.js';
 
 export default function register(router) {
+  /** 管理员把用户密码重置成这个默认密码；用户登录后应尽快自行修改 */
+  const DEFAULT_RESET_PASSWORD = '123456';
+
   /** 到期的禁言自动恢复正常（永久禁言 muted_until 为 0，不动） */
   function sweepExpiredMutes() {
     db.prepare(
@@ -258,6 +271,109 @@ export default function register(router) {
 
     notifyAdminMessage(target.id, title, content);
     return { ok: true };
+  });
+
+  /**
+   * 管理员把用户密码重置为默认密码（123456）。
+   * - 不能重置自己的密码（改自己的走个人中心）；
+   * - 次级管理员不能重置管理员 / 次级管理员的密码（防止越权接管管理账号）；
+   * - 重置后该用户的登录会话全部作废（论坛与皮肤站），需要用新密码重新登录；
+   * - 同时发一条系统通知，提醒尽快改密码。
+   */
+  router.post('/api/admin/users/:id/reset-password', async (ctx) => {
+    const admin = requireAdmin(ctx.user);
+    const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(ctx.params.id));
+    if (!target) throw notFound('用户不存在');
+    if (target.id === admin.id) throw badRequest('不能重置自己的密码，请到个人中心修改');
+    if (admin.role !== 'admin' && isAdminRole(target.role)) {
+      throw forbidden('次级管理员无法重置管理员的密码');
+    }
+
+    db.prepare('UPDATE users SET pass_hash = ?, password_set = 1 WHERE id = ?').run(
+      hashPassword(DEFAULT_RESET_PASSWORD),
+      target.id,
+    );
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+    try {
+      // 皮肤站自己的会话表（表不存在时说明没启用皮肤站，忽略即可）
+      db.prepare('DELETE FROM skin_sessions WHERE user_id = ?').run(target.id);
+    } catch {
+      /* 忽略 */
+    }
+
+    try {
+      notifyAdminMessage(
+        target.id,
+        '登录密码已被重置',
+        `管理员已将你的登录密码重置为默认密码 ${DEFAULT_RESET_PASSWORD}，请尽快登录并在个人中心修改密码。`,
+      );
+    } catch (error) {
+      console.error('[论坛] 重置密码通知发送失败：', error.message);
+    }
+
+    return { ok: true, default_password: DEFAULT_RESET_PASSWORD };
+  });
+
+  /**
+   * 管理员注销（删除）用户账号。
+   * - 不能注销自己；次级管理员不能注销管理员 / 次级管理员；官方客服账号不能注销；
+   * - 账号记录删掉后，该用户发过的主题、回复、评论、私信等按外键级联清理；
+   *   举报人 / 反馈人 / 审核人等引用置空，界面显示为「已注销用户」；
+   * - 上传的头像、封面与图片文件一并清理；皮肤站里该用户的皮肤、资料、收藏等记录也清掉。
+   */
+  router.delete('/api/admin/users/:id', async (ctx) => {
+    const admin = requireAdmin(ctx.user);
+    const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(ctx.params.id));
+    if (!target) throw notFound('用户不存在');
+    if (target.id === admin.id) throw badRequest('不能注销自己的账号');
+    if (admin.role !== 'admin' && isAdminRole(target.role)) {
+      throw forbidden('次级管理员无法注销管理员的账号');
+    }
+    if (isSupportUser(target.id)) throw badRequest('官方客服账号不能注销');
+
+    // 先记下要清理的文件（账号删掉后 uploads 表的记录会跟着级联消失）
+    const uploads = [];
+    try {
+      for (const row of db.prepare('SELECT url, thumb FROM uploads WHERE user_id = ?').all(target.id)) {
+        uploads.push(row.url, row.thumb);
+      }
+    } catch {
+      /* 忽略 */
+    }
+    uploads.push(target.avatar, target.cover);
+
+    // 皮肤站自己的表（共用同一个库；表不存在说明没启用皮肤站，跳过）
+    for (const table of [
+      'skin_textures',
+      'skin_profiles',
+      'skin_likes',
+      'skin_tokens',
+      'skin_joins',
+      'skin_meta',
+      'skin_favorites',
+      'skin_comments',
+      'skin_history',
+      'skin_reports',
+      'skin_sessions',
+    ]) {
+      try {
+        db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(target.id);
+      } catch {
+        /* 忽略 */
+      }
+    }
+
+    db.prepare('DELETE FROM users WHERE id = ?').run(target.id);
+
+    for (const url of uploads) {
+      try {
+        removeUpload(url);
+      } catch {
+        /* 忽略 */
+      }
+    }
+
+    return { ok: true, deleted: { id: target.id, username: target.username } };
   });
 
   router.post('/api/admin/rescan', async (ctx) => {    requireAdmin(ctx.user);

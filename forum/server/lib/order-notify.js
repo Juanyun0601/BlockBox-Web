@@ -101,6 +101,7 @@ export async function sendOrderMail({ order, granted, title }) {
     .get(order.user_id);
   if (!buyer || !buyer.email) return false;
   return sendMailQuiet({
+    kind: 'order',
     to: buyer.email,
     subject: mailSubject(order, title),
     text: orderMailText({

@@ -186,6 +186,66 @@
 
 .auth-note { text-align: center; font-size: 12.5px; color: var(--ink-3); margin-top: 16px; }
 
+/* ---------------- 第三方账号还没绑定：注册新账号 / 绑定现有账号 ---------------- */
+
+.oauth-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--brand-line);
+  border-radius: 12px;
+  background: var(--brand-soft);
+}
+.oauth-identity[hidden] { display: none; }
+.auth-tabs[hidden] { display: none; }
+.oauth-identity-ico {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--brand);
+  font-size: 18px;
+  font-weight: 800;
+}
+.oauth-identity-ico img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.oauth-identity-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.oauth-identity-text b {
+  font-size: 14px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.oauth-identity-text span { font-size: 12px; color: var(--ink-3); }
+
+/* 新账号设置页：密码强度条（四段小条 + 等级文字 + 一句建议） */
+.pw-strength { margin-top: 8px; }
+.pw-strength-row { display: flex; align-items: center; gap: 8px; }
+.pw-strength-bars { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.pw-strength-bars i { display: block; height: 5px; border-radius: 3px; background: var(--line); }
+.pw-strength[data-tone="weak"] .pw-strength-bars i.on { background: var(--danger); }
+.pw-strength[data-tone="fair"] .pw-strength-bars i.on { background: var(--warn); }
+.pw-strength[data-tone="good"] .pw-strength-bars i.on,
+.pw-strength[data-tone="great"] .pw-strength-bars i.on { background: var(--brand); }
+.pw-strength-level {
+  min-width: 34px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-3);
+}
+.pw-strength[data-tone="weak"] .pw-strength-level { color: var(--danger); }
+.pw-strength[data-tone="fair"] .pw-strength-level { color: var(--warn); }
+.pw-strength[data-tone="good"] .pw-strength-level,
+.pw-strength[data-tone="great"] .pw-strength-level { color: var(--brand); }
+.pw-strength .input-hint { margin-top: 6px; }
+
 /* 找回密码页上的小提示条 */
 .auth-tip {
   display: flex; gap: 8px; padding: 10px 12px; margin-bottom: 16px;

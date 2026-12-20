@@ -179,6 +179,13 @@
     if (!host) return;
     const page = document.body.dataset.page || '';
     const me = BB.state.me;
+    // 玩家名还是系统自动拼的（论坛昵称里的中文被换成下划线）时，顶栏先显示论坛昵称，
+    // 免得用户一进来就看到一串下划线；起好名字之后照常显示玩家名。
+    const meName = me
+      ? me.profile?.needs_name
+        ? me.display_name || me.username
+        : me.player_name || me.profile?.player_name || me.display_name || me.username
+      : '';
     host.innerHTML = `
       <header class="topbar">
         <div class="topbar-inner wrap">
@@ -203,7 +210,7 @@
               me
                 ? `<a class="nav-user" href="/my.html" title="我的衣柜">
                      ${BB.avatarHtml(me, 'avatar avatar-sm')}
-                     <span class="nav-user-name">${BB.esc(me.player_name || me.profile?.player_name || me.display_name || me.username)}</span>
+                     <span class="nav-user-name">${BB.esc(meName)}</span>
                    </a>`
                 : `<a class="btn btn-primary btn-sm" href="${BB.loginLink()}">使用方块盒子论坛账号登录</a>`
             }
@@ -220,6 +227,12 @@
       BB.applyTheme(next);
     });
   }
+
+  /** 登录态变了（比如刚起好角色名）重画一次顶栏，不用刷整页 */
+  BB.refreshTopbar = () => {
+    injectTopbar();
+    BB.applyTheme(BB.state.theme);
+  };
 
   function injectFooter() {
     const host = document.getElementById('siteFooter');
@@ -288,6 +301,124 @@
     );
     requestAnimationFrame(() => overlay.classList.add('show'));
     return { overlay, close, root: overlay.querySelector('.modal') };
+  };
+
+  // ------------------------------------------------------------ 首次进入：起个角色名
+
+  const PLAYER_NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
+  const NAME_LATER_KEY = 'bbskin-name-later';
+
+  /**
+   * 玩家名还没由本人确认过吗？
+   * 论坛昵称里的中文进不了 Minecraft 名字，服务端第一次建档案时只能拼一个自动名
+   * （「倦雲juanyun」→「__juanyun」、「张三丰」→「player_123」），这时候名字没法直接拿去进游戏。
+   */
+  BB.needsPlayerName = () => !!(BB.state.me && BB.state.me.profile && BB.state.me.profile.needs_name);
+
+  function nameLaterThisSession() {
+    try {
+      return sessionStorage.getItem(NAME_LATER_KEY) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function rememberNameLater(value) {
+    try {
+      if (value) sessionStorage.setItem(NAME_LATER_KEY, '1');
+      else sessionStorage.removeItem(NAME_LATER_KEY);
+    } catch (e) {
+      /* 隐私模式忽略 */
+    }
+  }
+
+  /** 登录后第一次进站就弹一次「起个名字」；点过「稍后再说」本次浏览不再打扰 */
+  BB.maybePromptPlayerName = function (options) {
+    if (!BB.needsPlayerName() || nameLaterThisSession()) return null;
+    return BB.promptPlayerName(options);
+  };
+
+  /**
+   * 「起个名字」弹窗：设置进游戏显示的玩家名。
+   * 起好之后服务端把档案标记成已确认，之后不再提示；随时还能在「编辑资料」里改。
+   */
+  BB.promptPlayerName = function (options = {}) {
+    if (!BB.needsPlayerName()) return null;
+    const onDone = typeof options.onDone === 'function' ? options.onDone : null;
+    const profile = BB.state.me.profile;
+    const suggestion = profile.name_suggestion || '';
+    let finished = false;
+    const finish = (result) => {
+      if (finished) return;
+      finished = true;
+      if (onDone) onDone(result);
+    };
+
+    const modal = BB.modal({
+      title: '还没设置角色名',
+      width: 520,
+      body: `
+        <p class="small muted" style="margin:0 0 14px">论坛昵称里的中文进不了 Minecraft，系统先按昵称拼了个自动名。起一个吧，进游戏显示的就是它，之后在「编辑资料」里还能改。</p>
+        <div class="field">
+          <label>角色名（进游戏显示的名字）</label>
+          <input type="text" id="firstNameInput" maxlength="16" autocomplete="off" spellcheck="false" value="${BB.esc(suggestion)}" placeholder="例如 Steve_2024">
+          <div class="hint">只能包含字母、数字、下划线，长度 3–16 位</div>
+          <div class="hint">当前自动名：<b>${BB.esc(profile.player_name || '')}</b></div>
+        </div>
+        <div class="error-text" id="firstNameError"></div>`,
+      footer:
+        '<button class="btn btn-ghost" data-later type="button">稍后再说</button><button class="btn btn-primary" data-save type="button">用这个名字</button>',
+      onClose: () => {
+        // 直接关掉（X / Esc / 点遮罩 / 稍后再说）算「这次先跳过」，保存成功则不算
+        if (!finished) rememberNameLater(true);
+        finish(null);
+      },
+    });
+
+    const input = modal.root.querySelector('#firstNameInput');
+    const errorHost = modal.root.querySelector('#firstNameError');
+    const saveBtn = modal.root.querySelector('[data-save]');
+    input.focus();
+    input.select();
+
+    async function submit() {
+      const name = input.value.trim();
+      errorHost.textContent = '';
+      if (!PLAYER_NAME_RE.test(name)) {
+        errorHost.textContent = '只能包含字母、数字、下划线，长度 3–16 位';
+        input.focus();
+        return;
+      }
+      if (/^_+$/.test(name)) {
+        errorHost.textContent = '角色名不能全是下划线';
+        input.focus();
+        return;
+      }
+      saveBtn.disabled = true;
+      try {
+        const res = await BB.api('/api/profile', { method: 'POST', body: { player_name: name } });
+        BB.state.me.profile = res.profile;
+        rememberNameLater(false);
+        BB.refreshTopbar();
+        window.dispatchEvent(new CustomEvent('bb:profile-updated', { detail: { profile: res.profile } }));
+        BB.toast('角色名已设置', 'ok');
+        finish(res.profile);
+        modal.close();
+      } catch (error) {
+        errorHost.textContent = error.message;
+        saveBtn.disabled = false;
+      }
+    }
+
+    saveBtn.addEventListener('click', submit);
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') submit();
+    });
+    modal.root.querySelector('[data-later]').addEventListener('click', () => {
+      rememberNameLater(true);
+      modal.close();
+    });
+    return modal;
   };
 
   // ------------------------------------------------------------ 上传
@@ -394,6 +525,9 @@
         BB.toast(error.message || '页面加载失败', 'error');
       }
     }
+
+    // 第一次进皮肤站：提示给自己起一个能进游戏的玩家名（页面先画好，弹窗盖在上面）
+    BB.maybePromptPlayerName();
   }
 
   document.addEventListener('DOMContentLoaded', start);

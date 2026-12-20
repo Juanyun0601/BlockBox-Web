@@ -2,16 +2,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { db, now } from '../db.js';
-import { badRequest, forbidden, notFound, unauthorized } from '../lib/http.js';
+import { config } from '../config.js';
+import { badRequest, forbidden, notFound, serializeCookie, unauthorized } from '../lib/http.js';
 import { enforce } from '../lib/rate-limit.js';
 import {
   buildAuthorizeUrl,
   callbackUrl,
   consumeOAuthState,
+  createAccountFromProfile,
   createDevice,
+  createOAuthPending,
   createOAuthState,
   createPkcePair,
   createWebDevice,
+  deleteOAuthPending,
   deviceByUserCode,
   deviceStatus,
   enabledProviders,
@@ -19,7 +23,14 @@ import {
   failDevice,
   fetchProfile,
   isProviderEnabled,
+  isMobileUserAgent,
+  linkedOAuthUser,
   listOAuthLinks,
+  liveOAuthPending,
+  oauthPendingByDevice,
+  oauthPendingProfile,
+  oauthPendingPublicInfo,
+  passwordStrengthScore,
   pickQauthDetailType,
   providerMeta,
   providerStatus,
@@ -29,7 +40,8 @@ import {
   unlinkOAuthProvider,
   WECHAT_IN_APP_DETAILS,
 } from '../lib/oauth.js';
-import { createSession, destroySession, publicUser, requireUser, sessionCookie } from '../lib/auth.js';
+import { createSession, destroySession, publicUser, requireUser, sessionCookie, verifyPassword } from '../lib/auth.js';
+import { password as passwordField, username as usernameField } from '../lib/validate.js';
 
 /** QuickAuth 微信支持的三种调用方式 */
 const QAUTH_DETAIL_TYPES = ['miniprogram', 'offiaccount', 'oplatform'];
@@ -96,6 +108,107 @@ function redirectDeviceSuccess(res, provider, bind = false) {
   const query = new URLSearchParams({ status: 'ok', provider });
   if (bind) query.set('bind', '1');
   redirect(res, `/oauth/done.html?${query.toString()}`);
+}
+
+// ── 第三方账号还没有对应方块盒子账号时：暂存资料，等用户选择注册新账号 / 绑定现有账号 ──
+
+/** 浏览器里的待办令牌：只放在 HttpOnly Cookie 里，地址栏和 JSON 响应都不出现 */
+const PENDING_COOKIE = 'bbf_oauth_pending';
+const PENDING_COOKIE_PATH = '/api/auth/oauth/pending';
+
+function setPendingCookie(res, token, maxAge) {
+  res.setHeader(
+    'set-cookie',
+    serializeCookie(PENDING_COOKIE, token, {
+      maxAge,
+      path: PENDING_COOKIE_PATH,
+      secure: config.secureCookie,
+      sameSite: 'Lax',
+      domain: config.cookieDomain,
+    }),
+  );
+}
+
+function appendSetCookie(res, cookie) {
+  const existing = res.getHeader('set-cookie');
+  if (!existing) res.setHeader('set-cookie', cookie);
+  else res.setHeader('set-cookie', Array.isArray(existing) ? [...existing, cookie] : [existing, cookie]);
+}
+
+function clearPendingCookie(res) {
+  appendSetCookie(
+    res,
+    serializeCookie(PENDING_COOKIE, '', {
+      maxAge: 0,
+      path: PENDING_COOKIE_PATH,
+      secure: config.secureCookie,
+      sameSite: 'Lax',
+      domain: config.cookieDomain,
+    }),
+  );
+}
+
+/** 令牌优先取请求体（启动器），没有就取浏览器 Cookie（网页版） */
+function pendingTokenOf(ctx, body = {}) {
+  const bodyToken = String(body.token || body.pending_token || '').trim();
+  if (bodyToken) return { token: bodyToken, viaBody: true };
+  return { token: String(ctx.cookies[PENDING_COOKIE] || '').trim(), viaBody: false };
+}
+
+function requireLivePending(ctx, token) {
+  const pending = liveOAuthPending(token);
+  if (!pending) throw badRequest('这次登录请求已经过期，请重新发起登录', 'oauth_pending_expired');
+  if (!isProviderEnabled(pending.provider)) throw badRequest('这个登录方式暂时不可用', 'oauth_disabled');
+  return pending;
+}
+
+/** 浏览器回到「完成账号设置」页的起点：种下待办 Cookie 再跳过去 */
+function startPendingChoice(res, pending) {
+  setPendingCookie(res, pending.token, Math.max(60, Number(pending.expires_at) - now()));
+  redirect(res, '/oauth/complete.html');
+}
+
+/** 待办用完后发会话：设备码 / 启动器把会话放进 JSON，网页版只种 HttpOnly Cookie */
+function issuePendingSession(ctx, pending, user, { created, linked, viaBody }) {
+  let payload;
+  let launcherSession = null;
+
+  if (pending.device_code) {
+    launcherSession = createSession(user.id, { ip: ctx.ip, ua: 'BlockBox Launcher (OAuth Pending)' });
+    const saved = db
+      .prepare(
+        `UPDATE oauth_devices
+            SET status = 'authorized', user_id = ?, session_token = ?, message = ''
+          WHERE device_code = ? AND status = 'pending' AND expires_at > ?`,
+      )
+      .run(user.id, launcherSession.token, pending.device_code, now());
+    if (Number(saved.changes) === 0) {
+      destroySession(launcherSession.token);
+      throw badRequest('登录请求已过期，请回到启动器重新发起', 'oauth_device_expired');
+    }
+    payload = { token: launcherSession.token, expiresAt: 0, cookie: false };
+  } else {
+    const session = createSession(user.id, { ip: ctx.ip, ua: ctx.userAgent });
+    payload = { token: session.token, expiresAt: session.expiresAt, cookie: !viaBody };
+  }
+
+  deleteOAuthPending(pending.token);
+  if (payload.cookie) sessionCookie(ctx.res, payload.token, payload.expiresAt);
+  // 清待办要放在种会话之后：sessionCookie 会覆盖 set-cookie 头，这里要追加
+  clearPendingCookie(ctx.res);
+
+  const result = {
+    ok: true,
+    provider: pending.provider,
+    created: !!created,
+    linked: !!linked,
+    next: pending.next_path || '/',
+    user: publicUser(user, { self: true }),
+  };
+  // 启动器（设备码 / 微信扫码）拿不到浏览器 Cookie，会话令牌直接随 JSON 回去；
+  // 网页版只靠 HttpOnly Cookie，JSON 里不放令牌。
+  if (!payload.cookie) result.token = payload.token;
+  return result;
 }
 
 function errorMessage(error) {
@@ -184,12 +297,24 @@ export default function register(router) {
       throw badRequest(errorMessage(error), 'oauth_profile_failed');
     }
 
-    const { user } = resolveOAuthUser({
+    const resolved = resolveOAuthUser({
       provider,
       profile,
       bindUserId: state.bind_user_id,
       browserUserId: 0,
     });
+    if (resolved.needsAccount) {
+      // 这个微信 / QQ 还没有对应的方块盒子账号：先不下发会话，让启动器进入「注册 / 绑定」新页面
+      const pending = createOAuthPending({ provider, profile });
+      logOAuth('pending-account', { provider, mode: 'qr' });
+      return {
+        ok: true,
+        needs_account: true,
+        pending_token: pending.token,
+        ...oauthPendingPublicInfo(pending),
+      };
+    }
+    const user = resolved.user;
     if (!user) throw badRequest('没找到对应的账号', 'oauth_no_user');
     if (user.status === 'banned') throw forbidden('这个方块盒子账号已被封禁，无法登录', 'banned');
 
@@ -213,6 +338,21 @@ export default function register(router) {
       };
     }
     if (row.status === 'pending') {
+      // 浏览器那边已经完成第三方授权，但第三方账号还没有对应的方块盒子账号：
+      // 告诉启动器进入「注册新账号 / 绑定现有账号」页面，并把资料和一次性待办令牌带过去。
+      const pending = oauthPendingByDevice(row.device_code);
+      if (pending) {
+        if (Number(pending.expires_at) <= now()) {
+          deleteOAuthPending(pending.token);
+          failDevice(row.device_code, '这次登录已经过期，请重新发起登录');
+          return { status: 'failed', message: '这次登录已经过期，请重新发起登录' };
+        }
+        return {
+          status: 'needs_account',
+          pending_token: pending.token,
+          ...oauthPendingPublicInfo(pending),
+        };
+      }
       return { status: 'pending', expires_in: Math.max(0, Number(row.expires_at) - now()) };
     }
     return { status: row.status, message: row.message || '登录已失效，请重新发起' };
@@ -225,6 +365,105 @@ export default function register(router) {
   router.get('/api/auth/oauth/device/status', async (ctx) =>
     deviceStatusPayload(ctx.url.searchParams.get('device_code')),
   );
+
+  // ── 第三方登录没有对应方块盒子账号：专门的页面选择注册新账号 / 绑定现有账号 ──
+
+  // 网页版读取待办资料：令牌只认 HttpOnly Cookie，地址栏里不出现
+  router.get('/api/auth/oauth/pending', async (ctx) => {
+    enforce(`oauth-pending-info:${ctx.ip}`, 60, 10 * 60 * 1000, '操作太频繁');
+    const pending = requireLivePending(ctx, String(ctx.cookies[PENDING_COOKIE] || '').trim());
+    return { ok: true, ...oauthPendingPublicInfo(pending), device: !!pending.device_code };
+  });
+
+  // 选项一：用这个第三方账号注册一个新的方块盒子账号
+  router.post('/api/auth/oauth/pending/register', async (ctx) => {
+    enforce(`oauth-pending-register:${ctx.ip}`, 20, 10 * 60 * 1000, '操作太频繁');
+    const body = await ctx.json();
+    const { token, viaBody } = pendingTokenOf(ctx, body);
+    const pending = requireLivePending(ctx, token);
+    const profile = oauthPendingProfile(pending);
+
+    const existing = linkedOAuthUser(pending.provider, profile.uid);
+    if (existing) {
+      throw badRequest(
+        `这个${providerMeta(pending.provider).name}账号已经绑定了方块盒子账号，请直接用它登录`,
+        'oauth_already_linked',
+      );
+    }
+
+    let preferred = '';
+    const rawUsername = String(body.username || '').trim();
+    if (rawUsername) {
+      preferred = usernameField(rawUsername);
+      if (db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(preferred)) {
+        throw badRequest('这个用户名已经被注册了', 'username_taken');
+      }
+    }
+
+    // 新账号必须由用户亲手设置并确认密码：以后也能直接用「用户名 + 密码」登录
+    const rawPassword = typeof body.password === 'string' ? body.password : '';
+    const confirmPassword = typeof body.confirm_password === 'string' ? body.confirm_password : '';
+    if (!rawPassword) throw badRequest('请设置密码', 'password_required');
+    const password = passwordField(rawPassword);
+    if (!confirmPassword) throw badRequest('请再输入一次密码确认', 'password_confirm_required');
+    if (password !== confirmPassword) throw badRequest('两次输入的密码不一样', 'password_mismatch');
+    const strength = passwordStrengthScore(
+      password,
+      preferred || profile.usernameHint || profile.displayName,
+    );
+    if (strength < 2) {
+      throw badRequest('密码强度太弱：请再长一些，或混入大写字母、数字和符号', 'password_weak');
+    }
+
+    const user = createAccountFromProfile(profile, preferred, password);
+    logOAuth('pending-register', {
+      provider: pending.provider,
+      userId: user.id,
+      device: pending.device_code ? 'yes' : 'no',
+    });
+    return issuePendingSession(ctx, pending, user, { created: true, linked: false, viaBody });
+  });
+
+  // 选项二：把这个第三方账号绑到一个已经有的方块盒子账号上（用户名 + 密码确认是本人才行）
+  router.post('/api/auth/oauth/pending/bind', async (ctx) => {
+    const body = await ctx.json();
+    const { token, viaBody } = pendingTokenOf(ctx, body);
+    const pending = requireLivePending(ctx, token);
+    const profile = oauthPendingProfile(pending);
+
+    enforce(`login-ip:${ctx.ip}`, 30, 15 * 60 * 1000, '登录尝试太频繁');
+    const name = String(body.username || '').trim().slice(0, 40);
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!name) throw badRequest('请填写已有方块盒子账号的用户名', 'username_required');
+    if (!password) throw badRequest('请填写密码', 'password_required');
+    enforce(`login-user:${name.toLowerCase()}`, 10, 15 * 60 * 1000, '该账号尝试太频繁');
+
+    const row = db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(name);
+    if (!row || !verifyPassword(password, row.pass_hash)) {
+      throw badRequest('用户名或密码不正确', 'bad_credentials');
+    }
+    if (row.status === 'banned') throw badRequest('该账号已被封禁，如有疑问请联系管理员', 'banned');
+
+    const resolved = resolveOAuthUser({
+      provider: pending.provider,
+      profile,
+      bindUserId: row.id,
+      browserUserId: 0,
+    });
+    if (resolved.needsAccount || !resolved.user) {
+      throw badRequest('没找到对应的方块盒子账号，请刷新后重试', 'oauth_no_user');
+    }
+    logOAuth('pending-bind', {
+      provider: pending.provider,
+      userId: resolved.user.id,
+      device: pending.device_code ? 'yes' : 'no',
+    });
+    return issuePendingSession(ctx, pending, resolved.user, {
+      created: false,
+      linked: true,
+      viaBody,
+    });
+  });
 
   // 已登录账号的第三方绑定列表
   router.get('/api/me/oauth', async (ctx) => {
@@ -282,9 +521,17 @@ export default function register(router) {
       let detailType = QAUTH_DETAIL_TYPES.includes(detailParam) ? detailParam : '';
       if (meta.kind === 'qauth' && (meta.authType || meta.id) === 'wechat') {
         const inWeChat = /MicroMessenger/i.test(ctx.userAgent || '');
-        detailType = inWeChat
-          ? WECHAT_IN_APP_DETAILS[0]
-          : await pickQauthDetailType(meta, detailType);
+        if (inWeChat) {
+          detailType = WECHAT_IN_APP_DETAILS[0];
+        } else if (isMobileUserAgent(ctx.userAgent)) {
+          // 手机端（含启动器内嵌授权页）点微信登录时，QuickAuth 的公众号页面会
+          // 直接给出拉起微信的按钮；小程序模式在手机上只会出一张自己扫不了的码。
+          detailType = await pickQauthDetailType(meta, detailType || 'offiaccount', {
+            candidates: ['offiaccount', 'miniprogram', 'oplatform', ''],
+          });
+        } else {
+          detailType = await pickQauthDetailType(meta, detailType);
+        }
       }
       const state = createOAuthState({
         provider,
@@ -346,12 +593,35 @@ export default function register(router) {
         device: state.device_code ? 'yes' : 'no',
         mode: Number(state.bind_user_id) > 0 ? 'bind' : 'login',
       });
-      const { user, created, linked } = resolveOAuthUser({
+      const resolved = resolveOAuthUser({
         provider,
         profile,
         bindUserId: state.bind_user_id,
         browserUserId: ctx.user ? ctx.user.id : 0,
       });
+      if (resolved.needsAccount) {
+        // 第三方授权成功，但还没有对应的方块盒子账号：别自动建号，
+        // 让用户去专门的页面选「注册新账号」或「绑定现有账号」。
+        const pending = createOAuthPending({
+          provider,
+          profile,
+          deviceCode: state.device_code || '',
+          nextPath: next,
+        });
+        logOAuth('pending-account', {
+          provider,
+          device: state.device_code ? 'yes' : 'no',
+        });
+        if (state.device_code) {
+          // 启动器发起的登录：浏览器这页只负责说一声，选择在启动器里做
+          const query = new URLSearchParams({ status: 'choose', provider });
+          redirect(ctx.res, `/oauth/done.html?${query.toString()}`);
+        } else {
+          startPendingChoice(ctx.res, pending);
+        }
+        return;
+      }
+      const { user, created, linked } = resolved;
 
       // 启动器流程单独发一个会话，浏览器退出登录不会把启动器一起踢掉
       logOAuth('resolved', {

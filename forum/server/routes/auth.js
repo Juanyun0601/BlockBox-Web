@@ -65,6 +65,7 @@ export default function register(router) {
     const { code, expiresIn } = issueEmailCode(mail);
     await sendMail({
       to: mail,
+      kind: 'verify',
       subject: `【${config.siteName}】注册验证码`,
       text:
         `你正在${config.siteName}注册账号，验证码用于确认这个邮箱是你的。\n\n` +
@@ -153,6 +154,7 @@ export default function register(router) {
     const { code, expiresIn } = issueEmailCode(mail);
     await sendMail({
       to: mail,
+      kind: 'verify',
       subject: `【${config.siteName}】找回账号验证码`,
       text:
         `你正在找回${config.siteName}账号${row.username ? `「${row.username}」` : ''}。\n\n` +
@@ -296,6 +298,7 @@ export default function register(router) {
     const { code, expiresIn } = issueEmailCode(mail);
     await sendMail({
       to: mail,
+      kind: 'verify',
       subject: `【${config.siteName}】邮箱验证码`,
       text:
         `你正在${config.siteName}验证邮箱地址。\n\n` +

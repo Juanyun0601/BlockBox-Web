@@ -812,6 +812,7 @@ window.BB_I18N_DICT = {
   "现在，打开你的方块盒子": "Ahora, abre tu BlockBox",
   "现在使用教程、插件开发、开放平台 API 和 MCP 接入都在同一个站点里，还能一次搜完。正在带你跳转，没有自动跳转就点下面的链接。": "La guía de uso, el desarrollo de plugins, la API de la Plataforma abierta y la integración de MCP están ahora en un mismo sitio, y puedes buscarlo todo a la vez. Te estamos redirigiendo; si no ocurre nada, usa los enlaces de abajo.",
   "相关链接": "Enlaces relacionados",
+  "友情链接": "Enlaces de amigos",
   "相关站点": "Sitios relacionados",
   "详情页命令按钮声明": "Declaración de botones de comando en la página de detalles",
   "向结果/日志区追加一行": "Añade una línea al área de resultados/registro",

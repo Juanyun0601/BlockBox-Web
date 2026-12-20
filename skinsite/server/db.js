@@ -40,6 +40,8 @@ db.exec(`
     skin_id      INTEGER NOT NULL DEFAULT 0,
     cape_id      INTEGER NOT NULL DEFAULT 0,
     about        TEXT    NOT NULL DEFAULT '',
+    -- 0 = 玩家名还是按论坛昵称自动拼的（第一次进皮肤站要提示起名），1 = 本人确认过
+    name_set     INTEGER NOT NULL DEFAULT 0,
     created_at   INTEGER NOT NULL,
     updated_at   INTEGER NOT NULL
   );
@@ -155,6 +157,8 @@ db.exec(`
 
 export const now = () => Math.floor(Date.now() / 1000);
 
+migrateProfileNameFlag();
+
 export function transaction(fn) {
   db.exec('BEGIN');
   try {
@@ -180,6 +184,42 @@ export function metaSet(key, value) {
     .run(key, String(value));
 }
 
+/**
+ * 老库升级：skin_profiles 还没有 name_set 列时补上。
+ * 顺带给「名字是系统按论坛昵称拼出来的」老档案打上未确认标记，下次进皮肤站提示一次起名；
+ * 自己改过名字的（名字里没有中文被替换留下的下划线痕迹）保持不打扰。
+ */
+function migrateProfileNameFlag() {
+  const columns = db.prepare('PRAGMA table_info(skin_profiles)').all().map((row) => row.name);
+  if (columns.includes('name_set')) return;
+
+  db.exec('ALTER TABLE skin_profiles ADD COLUMN name_set INTEGER NOT NULL DEFAULT 0');
+  const rows = db.prepare('SELECT user_id, player_name FROM skin_profiles').all();
+  const mark = db.prepare('UPDATE skin_profiles SET name_set = ? WHERE user_id = ?');
+  for (const row of rows) mark.run(looksAutoNamed(row.player_name) ? 0 : 1, row.user_id);
+  console.log(`[皮肤站] 档案表已补上 name_set 列：${rows.length} 份档案按自动名 / 自己改过的名字重新打了标记。`);
+}
+
+/**
+ * 这个名字是不是系统自动拼的（论坛昵称里的中文 / 符号被换成下划线留下的痕迹）：
+ * 纯下划线、下划线开头 / 结尾、连续下划线、player_<id> 兜底名。
+ */
+export function looksAutoNamed(name) {
+  const value = String(name || '');
+  if (!value) return true;
+  if (/^player_\d+$/i.test(value)) return true;
+  return value.startsWith('_') || value.endsWith('_') || value.includes('__');
+}
+
+/** 论坛名里能直接进 Minecraft 的部分（字母 / 数字 / 下划线），掐掉两头的下划线 */
+function usableNamePart(value) {
+  return String(value || '')
+    .replace(/[^A-Za-z0-9_]/g, '_')
+    .replace(/_{2,}/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 16);
+}
+
 /** 把玩家名转成稳定的离线 UUID（与 Minecraft 离线模式的算法一致：MD5(OfflinePlayer:<name>)） */
 export function offlineUuid(name) {
   const hash = crypto.createHash('md5').update(`OfflinePlayer:${name}`).digest();
@@ -191,8 +231,9 @@ export function offlineUuid(name) {
 
 /** 论坛用户名不一定符合 Minecraft 名字规则，转一个能用的默认名 */
 export function defaultPlayerName(user) {
-  const raw = String(user.username || '').replace(/[^A-Za-z0-9_]/g, '_');
-  let base = raw.slice(0, 16);
+  // 中文 / 符号在 Minecraft 名字里只能用下划线顶替：把连续下划线并成一格、
+  // 掐掉两头的下划线，尽量保住昵称里的英文和数字（「倦雲juanyun」→ juanyun）
+  let base = usableNamePart(user.username);
   if (base.length < 3) base = `player_${user.id}`.slice(0, 16);
   let name = base;
   let suffix = 0;
@@ -209,7 +250,18 @@ export function defaultPlayerName(user) {
   return name;
 }
 
-/** 每个论坛账号都有一份皮肤站档案，第一次访问时自动创建 */
+/**
+ * 第一次进皮肤站时「起个名字」弹窗的预填词：
+ * 先看论坛名里能进 Minecraft 的部分，其次看现有自动名清洗后的结果，都没有就留空。
+ */
+export function suggestPlayerName(user, profile) {
+  for (const candidate of [usableNamePart(user && user.username), usableNamePart(profile && profile.player_name)]) {
+    if (candidate.length >= 3 && !/^player_\d+$/i.test(candidate)) return candidate;
+  }
+  return '';
+}
+
+/** 每个论坛账号都有一份皮肤站档案，第一次访问时自动创建（name_set=0：还没确认过玩家名） */
 export function ensureProfile(user) {
   let row = db.prepare('SELECT * FROM skin_profiles WHERE user_id = ?').get(user.id);
   if (row) return row;
@@ -217,8 +269,8 @@ export function ensureProfile(user) {
   const timestamp = now();
   const playerName = defaultPlayerName(user);
   db.prepare(
-    `INSERT INTO skin_profiles (user_id, player_name, player_uuid, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?)`,
+    `INSERT INTO skin_profiles (user_id, player_name, player_uuid, name_set, created_at, updated_at)
+     VALUES (?, ?, ?, 0, ?, ?)`,
   ).run(user.id, playerName, offlineUuid(playerName), timestamp, timestamp);
   row = db.prepare('SELECT * FROM skin_profiles WHERE user_id = ?').get(user.id);
   return row;

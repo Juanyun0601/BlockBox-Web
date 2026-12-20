@@ -1,7 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
-import { db, ensureProfile, now, playerNamePattern, playerNameTaken, sha256Hex, textureUrl } from '../db.js';
+import {
+  db,
+  ensureProfile,
+  now,
+  playerNamePattern,
+  playerNameTaken,
+  sha256Hex,
+  suggestPlayerName,
+  textureUrl,
+} from '../db.js';
 import { badRequest, enforce, notFound, readRawBody, readJsonBody, sendJson, serializeCookie } from '../lib/http.js';
 import {
   publicUser,
@@ -74,12 +83,22 @@ function presetJson(item) {
   };
 }
 
+/**
+ * 档案 JSON + 首次起名弹窗的预填词。
+ * 网页（core.js）和启动器（皮肤站整页）都读同一份，弹窗里的建议名字不会两处不一样。
+ */
+function profilePayload(user) {
+  const profile = ensureProfile(user);
+  const data = profileJson(profile, publicUser(user));
+  if (data) data.name_suggestion = suggestPlayerName(user, profile);
+  return data;
+}
+
 /** 我的资料 + 衣柜 + 预设，一次拿全，前端不用来回请求 */
 function mePayload(user) {
-  const profile = ensureProfile(user);
   return {
     user: publicUser(user),
-    profile: profileJson(profile, publicUser(user)),
+    profile: profilePayload(user),
     textures: myTextures(user.id, 'skin'),
     capes: myTextures(user.id, 'cape'),
     presets: PRESETS.map(presetJson),
@@ -118,7 +137,7 @@ export default function register(router) {
     stats: siteStats(),
     featured: featuredTextures(8),
     presets: PRESETS.map(presetJson),
-    me: ctx.user ? { user: publicUser(ctx.user), profile: profileJson(ensureProfile(ctx.user)) } : null,
+    me: ctx.user ? { user: publicUser(ctx.user), profile: profilePayload(ctx.user) } : null,
   }));
 
   router.get('/api/presets', async () => PRESETS.map(presetJson));
@@ -164,6 +183,8 @@ export default function register(router) {
     const profile = ensureProfile(user);
 
     let playerName = profile.player_name;
+    // 玩家名一律要本人确认一次：确认后不再弹「起个名字」，中途只改模型 / 简介不影响这个标记
+    let nameSet = profile.name_set ? 1 : 0;
     if (body.player_name !== undefined) {
       const name = String(body.player_name || '').trim();
       if (!playerNamePattern.test(name)) {
@@ -172,20 +193,17 @@ export default function register(router) {
       if (/^_+$/.test(name)) throw badRequest('玩家名不能全是下划线', 'bad_player_name');
       if (playerNameTaken(name, user.id)) throw badRequest('这个玩家名已经被占用了', 'player_name_taken');
       playerName = name;
+      nameSet = 1;
     }
 
     const model =
       body.model === 'slim' || body.model === 'classic' ? body.model : profile.model;
     const about = body.about === undefined ? profile.about : String(body.about).slice(0, 200);
 
-    db.prepare('UPDATE skin_profiles SET player_name = ?, model = ?, about = ?, updated_at = ? WHERE user_id = ?').run(
-      playerName,
-      model,
-      about,
-      now(),
-      user.id,
-    );
-    return { profile: profileJson(db.prepare('SELECT * FROM skin_profiles WHERE user_id = ?').get(user.id)) };
+    db.prepare(
+      'UPDATE skin_profiles SET player_name = ?, model = ?, about = ?, name_set = ?, updated_at = ? WHERE user_id = ?',
+    ).run(playerName, model, about, nameSet, now(), user.id);
+    return { profile: profilePayload(user) };
   });
 
   // ------------------------------------------------------------ 衣柜：上传

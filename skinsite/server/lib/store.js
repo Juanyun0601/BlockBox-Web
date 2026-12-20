@@ -320,6 +320,8 @@ export function profileJson(profile, user) {
     player_uuid: profile.player_uuid,
     model: profile.model,
     about: profile.about || '',
+    // 玩家名还没由本人确认（第一次进皮肤站要提示起名）
+    needs_name: !profile.name_set,
     created_at: profile.created_at,
     updated_at: profile.updated_at,
     skin: skin ? textureJson(skin) : null,

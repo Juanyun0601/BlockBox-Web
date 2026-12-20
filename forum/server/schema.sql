@@ -127,6 +127,27 @@ CREATE TABLE IF NOT EXISTS oauth_devices (
 
 CREATE INDEX IF NOT EXISTS idx_oauth_devices_expires ON oauth_devices(expires_at);
 
+-- 第三方登录「还没有对应方块盒子账号」时的待办：
+-- 第三方资料先用一次性令牌暂存在这里，让用户在专门的页面选择「注册新账号」或「绑定现有账号」。
+-- 令牌可以放在浏览器 HttpOnly Cookie 里，也可以放在启动器的请求体里；用掉就删，过期自动清。
+CREATE TABLE IF NOT EXISTS oauth_pending (
+  token          TEXT    PRIMARY KEY,
+  provider       TEXT    NOT NULL,
+  provider_uid   TEXT    NOT NULL,
+  username_hint  TEXT    NOT NULL DEFAULT '',
+  display_name   TEXT    NOT NULL DEFAULT '',
+  avatar         TEXT    NOT NULL DEFAULT '',
+  email          TEXT    NOT NULL DEFAULT '',
+  email_verified INTEGER NOT NULL DEFAULT 0,
+  device_code    TEXT    NOT NULL DEFAULT '',
+  next_path      TEXT    NOT NULL DEFAULT '/',
+  created_at     INTEGER NOT NULL,
+  expires_at     INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_oauth_pending_device ON oauth_pending(device_code);
+CREATE INDEX IF NOT EXISTS idx_oauth_pending_expires ON oauth_pending(expires_at);
+
 -- 每日签到（论坛积分「方块」）----------------------------------------
 -- day 是论坛时区（Asia/Shanghai）的日期 YYYY-MM-DD，一人一天只有一条；
 -- streak_day 是连续签到的第几天（1 起），奖励看第几天发，第 8 天起固定 20。
@@ -828,6 +849,29 @@ CREATE TABLE IF NOT EXISTS direct_messages (
 CREATE INDEX IF NOT EXISTS idx_dm_pair ON direct_messages(sender_id, peer_id, id);
 CREATE INDEX IF NOT EXISTS idx_dm_inbox ON direct_messages(peer_id, read_at);
 
+-- 免登录客服会话 -------------------------------------------------------
+-- 没登录论坛的访客也能在这里找官方客服。客户端本地保存一串随机口令，
+-- 服务端只存它的哈希（和登录会话一样不落明文），口令就是这段会话的凭证。
+CREATE TABLE IF NOT EXISTS support_guests (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_hash   TEXT    NOT NULL UNIQUE,
+  created_at   INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL DEFAULT 0
+);
+
+-- 免登录客服消息：sender = guest（访客自己）/ support（客服回复）----------
+CREATE TABLE IF NOT EXISTS support_guest_messages (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  guest_id   INTEGER NOT NULL REFERENCES support_guests(id) ON DELETE CASCADE,
+  sender     TEXT    NOT NULL CHECK (sender IN ('guest', 'support')),
+  body       TEXT    NOT NULL,
+  read_at    INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_support_guest_msgs_guest ON support_guest_messages(guest_id, id);
+CREATE INDEX IF NOT EXISTS idx_support_guest_msgs_unread ON support_guest_messages(sender, read_at);
+
 -- 群聊（avatar 是群图标，空 = 客户端按群名首字显示；announcement 是群公告）----
 CREATE TABLE IF NOT EXISTS chat_groups (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1396,3 +1440,22 @@ CREATE TABLE IF NOT EXISTS mail_inbox_state (
   last_checked_at INTEGER NOT NULL DEFAULT 0,
   last_error      TEXT    NOT NULL DEFAULT ''
 );
+
+-- 发件箱：记录论坛 / 管理后台发出去的每一封邮件（验证码、订单与会员通知、反馈回复、手动发送）
+-- kind：verify 验证码 / notify 通知 / order 订单 / member 会员提醒 / feedback 反馈回复 / manual 手动发送 / other 其他
+CREATE TABLE IF NOT EXISTS mail_outbox (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind        TEXT    NOT NULL DEFAULT 'other',
+  to_addr     TEXT    NOT NULL DEFAULT '',
+  subject     TEXT    NOT NULL DEFAULT '',
+  body_text   TEXT    NOT NULL DEFAULT '',
+  mail_from   TEXT    NOT NULL DEFAULT '',
+  status      TEXT    NOT NULL DEFAULT 'sent',   -- sent 已发送 / failed 发送失败
+  error       TEXT    NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL,
+  sent_at     INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_mail_outbox_created ON mail_outbox(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_mail_outbox_status ON mail_outbox(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mail_outbox_kind ON mail_outbox(kind, created_at DESC);

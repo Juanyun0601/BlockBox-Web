@@ -1,8 +1,15 @@
 import { db, paginate } from '../db.js';
-import { badRequest, notFound } from '../lib/http.js';
+import { badRequest, HttpError, notFound } from '../lib/http.js';
 import { requireAdmin } from '../lib/auth.js';
+import { config } from '../config.js';
+import { sendMail } from '../lib/mail.js';
+import { enforce } from '../lib/rate-limit.js';
+import { email as emailField, text } from '../lib/validate.js';
 import { fetchMailbox, mailInboxStatus } from '../lib/mail-inbox.js';
 import { smtpInStatus } from '../lib/smtp-in.js';
+
+/** 发件箱的邮件类型：和 lib/mail.js 里的 kind 一一对应 */
+const OUTBOX_KINDS = ['verify', 'notify', 'order', 'member', 'feedback', 'manual', 'other'];
 
 /**
  * 管理后台 · 邮件收件箱。
@@ -54,6 +61,33 @@ function messageId(ctx) {
   return id;
 }
 
+/** 发件箱列表项（不带正文） */
+function outboxListOut(row) {
+  return {
+    id: row.id,
+    kind: row.kind,
+    to: row.to_addr,
+    subject: row.subject || '(无主题)',
+    status: row.status,
+    error: row.error || '',
+    mail_from: row.mail_from || '',
+    created_at: row.created_at,
+    sent_at: row.sent_at || 0,
+    preview: String(row.body_text || '').replace(/\s+/g, ' ').trim().slice(0, 140),
+  };
+}
+
+/** 发件箱详情：带完整正文（验证码邮件里就是当时发出的验证码原文） */
+function outboxDetailOut(row) {
+  return { ...outboxListOut(row), text: row.body_text || '' };
+}
+
+function outboxId(ctx) {
+  const id = Number(ctx.params.id);
+  if (!Number.isInteger(id) || id <= 0) throw badRequest('邮件编号不正确');
+  return id;
+}
+
 export default function register(router) {
   /** 收信状态：是否配置、上次收取时间 / 错误、总量 / 未读、服务器直收是否在监听 */
   router.get('/api/admin/mail/status', async (ctx) => {
@@ -68,6 +102,14 @@ export default function register(router) {
       // IMAP 没配时展示邮箱也不为空：用服务器直收的地址兜底
       address: status.address || smtp.addresses[0] || '',
       smtp_in: { ...smtp, received: received || 0 },
+      // 发件（SMTP）配置概览：管理后台「发件箱」据此判断能不能发信，不露账号密码
+      smtp_out: {
+        configured: !!(config.smtpHost && config.mailFrom),
+        host: config.smtpHost || '',
+        port: config.smtpPort || 0,
+        secure: !!config.smtpSecure,
+        from: config.mailFrom || '',
+      },
     };
   });
 
@@ -141,5 +183,127 @@ export default function register(router) {
     requireAdmin(ctx.user);
     const result = await fetchMailbox();
     return result;
+  });
+
+  // ------------------------------------------------------------ 发件箱
+
+  /** 发件箱列表：status=sent|failed，kind=类型，q=收件人/主题搜索，带分页 */
+  router.get('/api/admin/mail/outbox', async (ctx) => {
+    requireAdmin(ctx.user);
+    const statusParam = String(ctx.url.searchParams.get('status') || '');
+    const status = statusParam === 'sent' || statusParam === 'failed' ? statusParam : 'all';
+    const kindParam = String(ctx.url.searchParams.get('kind') || '');
+    const kind = OUTBOX_KINDS.includes(kindParam) ? kindParam : '';
+    const q = String(ctx.url.searchParams.get('q') || '').trim().slice(0, 60);
+    const { page, perPage, offset } = paginate(ctx.url.searchParams, 30, 200);
+
+    const conditions = [];
+    const params = [];
+    if (status !== 'all') {
+      conditions.push('status = ?');
+      params.push(status);
+    }
+    if (kind) {
+      conditions.push('kind = ?');
+      params.push(kind);
+    }
+    if (q) {
+      const like = `%${q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+      conditions.push("(to_addr LIKE ? ESCAPE '\\' OR subject LIKE ? ESCAPE '\\')");
+      params.push(like, like);
+    }
+    const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
+
+    const total = db.prepare(`SELECT COUNT(*) AS n FROM mail_outbox${where}`).get(...params).n;
+    const rows = db
+      .prepare(
+        `SELECT id, kind, to_addr, subject, body_text, mail_from, status, error, created_at, sent_at
+           FROM mail_outbox${where}
+          ORDER BY created_at DESC, id DESC
+          LIMIT ? OFFSET ?`,
+      )
+      .all(...params, perPage, offset);
+    const counts = db
+      .prepare(
+        `SELECT COUNT(*) AS total,
+                COALESCE(SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END), 0) AS sent,
+                COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) AS failed
+           FROM mail_outbox`,
+      )
+      .get();
+
+    return {
+      status,
+      kind,
+      q,
+      items: rows.map(outboxListOut),
+      counts: { total: counts.total || 0, sent: counts.sent || 0, failed: counts.failed || 0 },
+      pagination: { page, per_page: perPage, total, pages: Math.max(1, Math.ceil(total / perPage)) },
+    };
+  });
+
+  /** 发件箱详情（完整正文，验证码邮件可看到当时发出的验证码） */
+  router.get('/api/admin/mail/outbox/:id', async (ctx) => {
+    requireAdmin(ctx.user);
+    const row = db.prepare('SELECT * FROM mail_outbox WHERE id = ?').get(outboxId(ctx));
+    if (!row) throw notFound('发件记录不存在');
+    return { message: outboxDetailOut(row) };
+  });
+
+  /** 管理后台手动发一封纯文本邮件（记进发件箱，类型 manual） */
+  router.post('/api/admin/mail/send', async (ctx) => {
+    const admin = requireAdmin(ctx.user);
+    enforce(`admin-mail-send:${admin.id}`, 20, 10 * 60 * 1000, '发信太频繁，请稍后再试');
+
+    const body = await ctx.json();
+    const to = emailField(body.to);
+    if (!to) throw badRequest('收件人邮箱不能为空');
+    const subject = text(body.subject, { field: '主题', min: 1, max: 120 });
+    const content = text(body.text, { field: '正文', min: 1, max: 5000 });
+
+    try {
+      await sendMail({ to, subject, text: content, kind: 'manual' });
+    } catch (error) {
+      if (error instanceof HttpError && error.code === 'mail_disabled') throw error;
+      if (error instanceof HttpError) {
+        // sendMail 已经往发件箱记了失败行，具体原因在发件箱详情里看
+        throw new HttpError(502, '发送失败：SMTP 服务器没有接受这封邮件，具体原因已记进发件箱', 'mail_failed');
+      }
+      throw error;
+    }
+
+    const row = db
+      .prepare("SELECT * FROM mail_outbox WHERE kind = 'manual' AND to_addr = ? ORDER BY id DESC LIMIT 1")
+      .get(to);
+    return { ok: true, message: row ? outboxDetailOut(row) : null };
+  });
+
+  /** 重发一封发件箱里的邮件（按原收件人 / 主题 / 正文再发一次，会新增一条记录） */
+  router.post('/api/admin/mail/outbox/:id/resend', async (ctx) => {
+    const admin = requireAdmin(ctx.user);
+    enforce(`admin-mail-send:${admin.id}`, 20, 10 * 60 * 1000, '发信太频繁，请稍后再试');
+    const row = db.prepare('SELECT * FROM mail_outbox WHERE id = ?').get(outboxId(ctx));
+    if (!row) throw notFound('发件记录不存在');
+    if (!row.to_addr) throw badRequest('这封记录没有收件人，无法重发');
+
+    try {
+      await sendMail({ to: row.to_addr, subject: row.subject, text: row.body_text, kind: row.kind || 'other' });
+    } catch (error) {
+      if (error instanceof HttpError && error.code === 'mail_disabled') throw error;
+      if (error instanceof HttpError) {
+        throw new HttpError(502, '重新发送失败：SMTP 服务器没有接受这封邮件，具体原因已记进发件箱', 'mail_failed');
+      }
+      throw error;
+    }
+    return { ok: true, rekind: row.kind || 'other', to: row.to_addr };
+  });
+
+  /** 删除一条发件记录（只删后台这份日志） */
+  router.delete('/api/admin/mail/outbox/:id', async (ctx) => {
+    requireAdmin(ctx.user);
+    const id = outboxId(ctx);
+    const result = db.prepare('DELETE FROM mail_outbox WHERE id = ?').run(id);
+    if (!result.changes) throw notFound('发件记录不存在');
+    return { ok: true };
   });
 }

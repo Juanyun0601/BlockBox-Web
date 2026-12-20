@@ -6,8 +6,8 @@
 <title>结算 · 方块盒子论坛</title>
 <meta name="description" content="方块盒子结算页：选择微信、支付宝或余额完成支付。">
 <link rel="icon" href="/assets/img/icon.ico">
-<script src="/assets/i18n.js?v=20261205b"></script>
-<link rel="stylesheet" href="/assets/forum.css?v=20261127d">
+<script src="/assets/i18n.js?v=20261212a"></script>
+<link rel="stylesheet" href="/assets/forum.css?v=20261218b">
 <script>
   (function () {
     try {
@@ -38,12 +38,12 @@
         <button class="checkout-method" type="button" data-channel="wechat">
           <span class="checkout-method-icon" data-icon="wechat"></span>
           <b>微信支付</b>
-          <span class="checkout-method-note">跳转微信收银台</span>
+          <span class="checkout-method-note">本页扫码付款</span>
         </button>
         <button class="checkout-method" type="button" data-channel="alipay">
           <span class="checkout-method-icon" data-icon="alipay"></span>
           <b>支付宝</b>
-          <span class="checkout-method-note">跳转支付宝收银台</span>
+          <span class="checkout-method-note">本页扫码付款</span>
         </button>
         <button class="checkout-method" type="button" data-channel="balance" id="checkoutBalance">
           <span class="checkout-method-icon" data-icon="balance"></span>
@@ -52,14 +52,39 @@
         </button>
       </div>
 
-      <p class="points-rule" id="checkoutNote">选好支付方式后会跳转到对应页面；支付完成后会自动回到「我的方块」并刷新到账结果。</p>
+      <p class="points-rule" id="checkoutNote">选好支付方式后：微信 / 支付宝在本页显示二维码，扫码付完自动到账并进入账单页；余额支付当场扣款并进入账单页。</p>
+
+      <div class="checkout-pay" id="checkoutPay" hidden>
+        <div class="checkout-pay-head">
+          <span class="checkout-pay-head-icon" id="checkoutPayIcon"></span>
+          <div class="checkout-pay-head-text">
+            <b id="checkoutPayTitle">微信支付</b>
+            <span id="checkoutPayHeadNote">请用手机上的微信扫码付款</span>
+          </div>
+        </div>
+        <div class="checkout-pay-body">
+          <div class="checkout-pay-qr">
+            <canvas id="checkoutPayQr" width="240" height="240" role="img" aria-label="支付二维码"></canvas>
+          </div>
+          <div class="checkout-pay-side">
+            <p>用手机上的微信 / 支付宝扫一扫，付完后会自动到账并进入账单页，本页会实时刷新结果。</p>
+            <p class="checkout-pay-status" id="checkoutPayStatus" role="status" aria-live="polite">等待扫码付款…</p>
+            <div class="checkout-pay-actions">
+              <a class="btn btn-ghost" id="checkoutPayOpen" href="#" target="_blank" rel="noopener">打不开二维码？打开支付页</a>
+              <button class="btn btn-ghost" id="checkoutPayBack" type="button">换一种支付方式</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="checkout-result" id="checkoutResult" hidden></div>
     </section>
   </div>
 </main>
 
 <footer class="footer" id="siteFooter"></footer>
-<script src="/assets/core.js?v=20261205a"></script>
-<script src="/assets/page-checkout.js?v=20261127d"></script>
+<script src="/assets/core.js?v=20261212a"></script>
+<script src="/assets/qr.js?v=20261218a"></script>
+<script src="/assets/page-checkout.js?v=20261218b"></script>
 </body>
 </html>

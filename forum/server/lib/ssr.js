@@ -184,7 +184,7 @@ ${ld}
 </head>
 <body>
 <div class="wrap">
-<header class="site"><a href="${SITE_ORIGIN}/">方块盒子论坛</a><span>方块盒子官方玩家社区</span></header>
+<header class="site"><a href="${SITE_ORIGIN}/">方块盒子论坛</a><span>Minecraft 玩家社区</span></header>
 ${body}
 <footer class="site">方块盒子 —— 现代开源的 Minecraft（我的世界）启动器。官网：<a href="https://mcblockbox.top/">mcblockbox.top</a></footer>
 </div>
@@ -236,7 +236,7 @@ function renderHomePage() {
     )
     .join('\n');
 
-  const description = `${config.siteDesc || '方块盒子官方玩家社区'}。现有 ${stats.threads} 条主题、${stats.posts} 条回复：使用求助、玩法分享、插件分享与开发、建议反馈。`;
+  const description = `${config.siteDesc || '方块盒子玩家社区'}。现有 ${stats.threads} 条主题、${stats.posts} 条回复：使用求助、玩法分享、插件分享与开发、建议反馈。`;
 
   const body = `
 <h1>方块盒子论坛</h1>
@@ -251,7 +251,7 @@ ${threadHtml}
 </ul>`;
 
   return layout({
-    title: '方块盒子论坛 — Minecraft（我的世界）启动器官方社区',
+    title: '方块盒子论坛 — Minecraft（我的世界）启动器社区',
     description,
     canonical: `${SITE_ORIGIN}/`,
     body,

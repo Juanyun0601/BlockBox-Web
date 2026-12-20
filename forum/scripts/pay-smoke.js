@@ -210,8 +210,24 @@ async function main() {
     query.notify_url === 'https://forum.example.com/api/pay/notify',
     String(query.notify_url),
   );
-  check('回跳地址带订单号', String(query.return_url || '').includes(order.out_trade_no), String(query.return_url));
+  check(
+    '回跳地址是账单页并带订单号',
+    String(query.return_url || '').includes('/bills.html?order=') &&
+      String(query.return_url || '').includes(order.out_trade_no),
+    String(query.return_url),
+  );
   check('签名可以复算', sign(query) === query.sign, `${sign(query)} / ${query.sign}`);
+
+  // 结算页选好微信 / 支付宝后才下单：收银台地址要直接带对应通道，不能到了收银台再选一次
+  for (const [channel, payType] of [
+    ['wechat', 'wxpay'],
+    ['alipay', 'alipay'],
+  ]) {
+    const picked = await request('POST', '/api/points/shop/order', { package: 'p600', channel });
+    const pickedQuery = Object.fromEntries(new URL(picked.json?.pay_url || 'https://x.invalid/').searchParams.entries());
+    check(`选了 ${channel} 后收银台直达`, pickedQuery.type === payType, String(pickedQuery.type));
+    check(`选了 ${channel} 后订单记下支付方式`, picked.json?.order?.pay_type === payType, String(picked.json?.order?.pay_type));
+  }
 
   const pending = await request('GET', `/api/points/shop/order/${order.out_trade_no}`);
   check('刚下单是待支付', pending.json?.order?.status === 'pending', JSON.stringify(pending.json?.order));

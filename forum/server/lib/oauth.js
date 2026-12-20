@@ -172,6 +172,10 @@ function buildQauthAuthorizeUrl(meta, state, detailType = '') {
 const QAUTH_DETAIL_FALLBACK = ['miniprogram', 'offiaccount', 'oplatform', ''];
 /** 微信内置浏览器里只用公众号网页授权（不碰小程序） */
 export const WECHAT_IN_APP_DETAILS = ['offiaccount'];
+/** 启动器内嵌授权页 / 普通手机浏览器：按手机 UA 选可一键拉起微信的授权页 */
+export function isMobileUserAgent(userAgent) {
+  return /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|OpenHarmony/i.test(String(userAgent || ''));
+}
 const QAUTH_DETAIL_CACHE_TTL = 10 * 60 * 1000;
 const qauthDetailCache = new Map();
 
@@ -749,7 +753,86 @@ function uniqueUsername(hint, provider) {
   return `user_${crypto.randomBytes(4).toString('hex')}`;
 }
 
-function createUserFromProfile(profile) {
+function findLinkedUser(provider, uid) {
+  return db
+    .prepare(
+      `SELECT u.* FROM oauth_links l JOIN users u ON u.id = l.user_id
+        WHERE l.provider = ? AND l.provider_uid = ?`,
+    )
+    .get(provider, uid);
+}
+
+/** 某个第三方账号是否已经绑在方块盒子账号上（注册前再确认一次，避免重复绑定） */
+export function linkedOAuthUser(provider, uid) {
+  return findLinkedUser(provider, uid) || null;
+}
+
+const WEAK_PASSWORDS = new Set([
+  '123456', '1234567', '12345678', '123456789', '111111', '000000', '666666', '888888',
+  '123123', 'abc123', 'abc123456', 'a123456', 'qwerty', 'qwertyuiop', 'password', 'passw0rd',
+  'admin', 'admin123', 'iloveyou', 'woaini', 'woaini1314', '5201314', '!@#$%^&*',
+]);
+
+/**
+ * 密码强度粗算（和启动器注册卡的强度条一致）：1 弱 / 2 一般 / 3 强 / 4 很强。
+ * 长度打底、字符种类加成，太短 / 重复 / 等步长 / 常见弱口令 / 包含用户名都判弱或降级。
+ */
+export function passwordStrengthScore(password, usernameHint = '') {
+  const value = String(password || '');
+  if (!value) return 0;
+  const length = value.length;
+  let lower = 0;
+  let upper = 0;
+  let digit = 0;
+  let symbol = 0;
+  for (const ch of value) {
+    if (ch >= 'a' && ch <= 'z') lower += 1;
+    else if (ch >= 'A' && ch <= 'Z') upper += 1;
+    else if (ch >= '0' && ch <= '9') digit += 1;
+    else symbol += 1;
+  }
+  const classes = (lower > 0 ? 1 : 0) + (upper > 0 ? 1 : 0) + (digit > 0 ? 1 : 0) + (symbol > 0 ? 1 : 0);
+
+  if (length < 6) return 1;
+  let repeated = true;
+  for (let i = 1; i < length; i += 1) {
+    if (value[i] !== value[0]) {
+      repeated = false;
+      break;
+    }
+  }
+  let uniformStep = true;
+  const step = value.charCodeAt(1) - value.charCodeAt(0);
+  for (let i = 2; i < length; i += 1) {
+    if (value.charCodeAt(i) - value.charCodeAt(i - 1) !== step) {
+      uniformStep = false;
+      break;
+    }
+  }
+  if (repeated || uniformStep) return 1;
+  if (WEAK_PASSWORDS.has(value.toLowerCase())) return 1;
+
+  let score = 1;
+  if (length >= 8) score = 2;
+  if (length >= 12) score = 3;
+  if (length >= 16) score = 4;
+  if (classes >= 3) score += 1;
+  if (classes >= 4) score += 1;
+  if (classes === 1) score = Math.min(score, 2);
+  const name = String(usernameHint || '').trim().toLowerCase();
+  if (name.length >= 2 && value.toLowerCase().includes(name)) score = Math.min(score, 2);
+  return Math.max(1, Math.min(score, 4));
+}
+
+/**
+ * 用第三方资料创建一个新的方块盒子账号（并记下第三方绑定）。
+ * preferredUsername 是用户在「注册新账号」里自己填的用户名；留空就按昵称生成一个不重名的。
+ * password 是用户在新页面上设置并确认过的登录密码：新账号直接带密码，可以用账号密码登录。
+ */
+export function createAccountFromProfile(profile, preferredUsername = '', password = '') {
+  if (typeof password !== 'string' || password.length < 6) {
+    throw new HttpError(400, '请设置密码（至少 6 位）', 'password_required');
+  }
   const firstUser = db.prepare('SELECT COUNT(*) AS n FROM users WHERE id != ?').get(supportUserId()).n === 0;
   if (!config.registerOpen && !firstUser) {
     throw new HttpError(
@@ -759,7 +842,8 @@ function createUserFromProfile(profile) {
     );
   }
 
-  const username = uniqueUsername(profile.usernameHint || profile.displayName, profile.provider);
+  const preferred = String(preferredUsername || '').trim();
+  const username = preferred || uniqueUsername(profile.usernameHint || profile.displayName, profile.provider);
   const displayName = String(profile.displayName || username).slice(0, DISPLAY_NAME_MAX);
   const rawEmail = String(profile.email || '').slice(0, 120);
   // 站内邮箱不做唯一约束，但注册 / 改资料都按「一个邮箱一个账号」处理。
@@ -779,12 +863,12 @@ function createUserFromProfile(profile) {
         `INSERT INTO users
            (username, display_name, pass_hash, email, email_verified_at, password_set,
             role, created_at, last_seen_at)
-         VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
       )
       .run(
         username,
         displayName,
-        hashPassword(crypto.randomBytes(24).toString('hex')),
+        hashPassword(password),
         email,
         emailVerifiedAt,
         firstUser ? 'admin' : 'user',
@@ -806,7 +890,8 @@ function createUserFromProfile(profile) {
  *   1. 这个第三方账号已经绑定过：直接登录那个账号；
  *   2. 发起时浏览器已登录 / 明确点了「绑定」：绑到当前账号；
  *   3. 服务商返回的是已验证邮箱，且站内已经有同邮箱的已验证账号：自动绑过去；
- *   4. 以上都没有：自动创建一个新账号（注册关闭时给出明确提示）。
+ *   4. 以上都没有：不自动建号，返回 needsAccount = true，
+ *      由页面让用户自己选「注册新账号」或「绑定现有账号」（见 createAccountFromProfile）。
  */
 export function resolveOAuthUser({ provider, profile, bindUserId = 0, browserUserId = 0 }) {
   const existingUser = findUserByLink(provider, profile.uid);
@@ -853,8 +938,102 @@ export function resolveOAuthUser({ provider, profile, bindUserId = 0, browserUse
     return { user: mailUser, created: false, linked: true };
   }
 
-  const user = createUserFromProfile(profile);
-  return { user, created: true, linked: true };
+  // 没有对应的方块盒子账号：不在这里偷偷建号，交给专门的页面让用户选注册还是绑定
+  return { user: null, created: false, linked: false, needsAccount: true, profile };
+}
+
+// ────────────────────────────────────────────────────────── 待选择：注册新账号 / 绑定现有账号
+
+/** 把待办（oauth_pending）还原成第三方资料，供创建账号 / 建立绑定复用 */
+export function oauthPendingProfile(row) {
+  return {
+    provider: row.provider,
+    uid: row.provider_uid,
+    usernameHint: row.username_hint || '',
+    displayName: row.display_name || '',
+    email: row.email || '',
+    emailVerified: !!row.email_verified,
+    avatar: row.avatar || '',
+  };
+}
+
+/** 待办页面上展示的第三方资料（不包含任何令牌） */
+export function oauthPendingPublicInfo(row) {
+  const meta = providerMeta(row.provider);
+  return {
+    provider: row.provider,
+    provider_name: meta.name,
+    display_name: row.display_name || '',
+    avatar: row.avatar || '',
+    username: uniqueUsername(row.username_hint || row.display_name, row.provider),
+    expires_in: Math.max(0, Number(row.expires_at) - now()),
+  };
+}
+
+/** 记下一次「第三方已授权、还没决定怎么进方块盒子」的待办，返回一次性令牌 */
+export function createOAuthPending({ provider, profile, deviceCode = '', nextPath = '/' }) {
+  const timestamp = now();
+  db.prepare('DELETE FROM oauth_pending WHERE expires_at <= ?').run(timestamp);
+  if (deviceCode) db.prepare('DELETE FROM oauth_pending WHERE device_code = ?').run(String(deviceCode));
+  const token = randomToken(32);
+  const expiresAt = timestamp + config.oauth.pendingTtl;
+  db.prepare(
+    `INSERT INTO oauth_pending
+       (token, provider, provider_uid, username_hint, display_name, avatar, email, email_verified,
+        device_code, next_path, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    token,
+    provider,
+    String(profile.uid || ''),
+    String(profile.usernameHint || '').slice(0, 60),
+    String(profile.displayName || '').slice(0, DISPLAY_NAME_MAX),
+    String(profile.avatar || '').slice(0, 500),
+    String(profile.email || '').slice(0, 120),
+    profile.emailVerified ? 1 : 0,
+    String(deviceCode || ''),
+    safeNext(nextPath),
+    timestamp,
+    expiresAt,
+  );
+  return {
+    token,
+    provider,
+    provider_uid: String(profile.uid || ''),
+    username_hint: String(profile.usernameHint || '').slice(0, 60),
+    display_name: String(profile.displayName || '').slice(0, DISPLAY_NAME_MAX),
+    avatar: String(profile.avatar || '').slice(0, 500),
+    email: String(profile.email || '').slice(0, 120),
+    email_verified: profile.emailVerified ? 1 : 0,
+    device_code: String(deviceCode || ''),
+    next_path: safeNext(nextPath),
+    created_at: timestamp,
+    expires_at: expiresAt,
+  };
+}
+
+/** 取还活着的待办；过期就顺手删掉 */
+export function liveOAuthPending(token) {
+  const key = String(token || '').trim();
+  if (!key) return null;
+  const row = db.prepare('SELECT * FROM oauth_pending WHERE token = ?').get(key);
+  if (!row) return null;
+  if (Number(row.expires_at) <= now()) {
+    db.prepare('DELETE FROM oauth_pending WHERE token = ?').run(key);
+    return null;
+  }
+  return row;
+}
+
+/** 启动器轮询设备码时按 device_code 找待办（包括刚过期、还没清掉的，好给一句明确提示） */
+export function oauthPendingByDevice(deviceCode) {
+  const code = String(deviceCode || '').trim();
+  if (!code) return null;
+  return db.prepare('SELECT * FROM oauth_pending WHERE device_code = ?').get(code) || null;
+}
+
+export function deleteOAuthPending(token) {
+  if (token) db.prepare('DELETE FROM oauth_pending WHERE token = ?').run(String(token));
 }
 
 // ────────────────────────────────────────────────────────── 绑定管理

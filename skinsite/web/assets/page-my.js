@@ -38,6 +38,12 @@ BB.boot(async () => {
     <h2 id="meName">—</h2>
     <div class="uname" id="meUname">—</div>
     <div class="uuid mono" id="meUuid" title="角色的 UUID 固定不变，改玩家名不会换 UUID">—</div>
+    <div class="notice" id="meNameNotice" hidden style="margin-top:10px">
+      <b>还没设置角色名</b>
+      <div class="small" style="margin:4px 0 6px">现在用的是系统按昵称拼的自动名，进游戏会显示成下划线。</div>
+      <div class="uuid mono" id="meNameAuto" style="margin-bottom:8px"></div>
+      <button class="btn btn-primary btn-sm" id="meNameSetBtn" type="button">设置角色名</button>
+    </div>
     <div class="current-viewer"><canvas id="meViewer" aria-label="当前皮肤预览"></canvas></div>
     <div class="btn-row mt-2">
       <button class="btn btn-primary btn-sm" id="editProfileBtn" type="button">编辑资料</button>
@@ -61,12 +67,21 @@ BB.boot(async () => {
   function updateCard() {
     const profile = state.profile;
     const user = state.user;
-    const name = profile.player_name || user.display_name || user.username;
+    // 玩家名还是自动拼的（一长串下划线）时，卡片标题先用论坛昵称，并给一条「还没设置角色名」的提示
+    const needsName = !!profile.needs_name;
+    const name = needsName
+      ? user.display_name || user.username
+      : profile.player_name || user.display_name || user.username;
     document.getElementById('meAvatar').innerHTML = BB.avatarHtml(user, '');
     document.getElementById('meName').textContent = name;
     document.getElementById('meUname').textContent = `@${user.username} · 论坛账号`;
     document.getElementById('meUuid').textContent = profile.player_uuid;
     document.getElementById('meUuid').title = `UUID：${profile.player_uuid}`;
+    const notice = document.getElementById('meNameNotice');
+    if (notice) {
+      notice.hidden = !needsName;
+      if (needsName) document.getElementById('meNameAuto').textContent = profile.player_name || '';
+    }
     document.getElementById('publicProfileLink').href = `/profile.html?name=${encodeURIComponent(profile.player_name)}`;
     document.getElementById('meSkinCount').textContent = profile.count?.skins || 0;
     document.getElementById('meCapeCount').textContent = profile.count?.capes || 0;
@@ -300,6 +315,20 @@ BB.boot(async () => {
       }
     });
   }
+
+  // ---------------------------------------------------------- 首次起名 / 资料更新
+  // 起名弹窗（core.js 的首次进入提示 / 卡片上的「设置角色名」）保存成功后广播，
+  // 资料卡跟着换名字、提示条自己收起来，不用整页刷新
+  window.addEventListener('bb:profile-updated', (event) => {
+    const profile = event.detail && event.detail.profile;
+    if (!profile) return;
+    state.profile = profile;
+    updateCard();
+  });
+
+  document.getElementById('meNameSetBtn').addEventListener('click', () => {
+    BB.promptPlayerName({ onDone: (result) => result && reload() });
+  });
 
   // ---------------------------------------------------------- 编辑资料
   document.getElementById('editProfileBtn').addEventListener('click', () => {

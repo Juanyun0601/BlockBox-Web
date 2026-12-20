@@ -206,10 +206,12 @@
 | `detail` | 仅 `wechat` 有效：临时指定微信调用方式（`miniprogram` / `offiaccount` / `oplatform`），其他值忽略，留空用配置默认值（默认小程序） |
 
 会 302 到 GitHub / LittleSkin 的授权页；`wechat` / `qq` 则 302 到 QuickAuth 的授权页。
-微信在**微信内置浏览器**里固定走公众号网页授权（当场授权，不碰小程序）；其他浏览器里默认
+微信在**微信内置浏览器**里固定走公众号网页授权（当场授权，不碰小程序）；普通手机浏览器 /
+启动器内嵌授权页里优先选公众号授权页（页面上可一键拉起微信），电脑上默认
 `detailType=miniprogram`，走小程序扫码。小程序方式要求 QuickAuth 应用主体已认证，没认证时
 QuickAuth 只会回一段 JSON 报错、页面出不来二维码，所以跳转前会先探一下这个方式能不能出码，
-不能就按 `miniprogram → offiaccount → oplatform → 不指定` 的顺序自动换一个能出码的（缓存 10 分钟）。
+不能就按 `miniprogram → offiaccount → oplatform → 不指定` 的顺序自动换一个能出码的（缓存 10 分钟）；
+手机端优先试 `offiaccount`，出不来再按同一顺序回退。
 
 电脑端 / 启动器那张「微信专用码」（`GET /api/auth/qr/wechat-code`）用同一套规则取码：
 优先小程序码（扫完直接进授权小程序），出不来码再自动退到公众号码；请求来自微信内置浏览器时
@@ -542,11 +544,16 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/me/cover \
 接口层面的区别只在 `POST /api/points/shop/order` 的 `channel`：
 
 ```json
-{ "package": "standard-quarter", "channel": "wechat" }   // 返回 pay_url，跳收银台
+{ "package": "standard-quarter", "channel": "wechat" }   // 返回 pay_url，直达微信支付页
 { "package": "standard-quarter", "channel": "balance" }  // 当场扣余额、当场发货，返回 paid: true
 ```
 
-- `channel` 为 `wechat` / `alipay` 时返回 `pay_url`，客户端打开浏览器即可；
+- `channel` 为 `wechat` / `alipay` 时返回 `pay_url`，客户端打开浏览器即可；地址里已经带了对应的支付方式
+  （微信对应 `wxpay`），付款页直接展示扫码 / 支付内容，不用再选一次；
+- 网页结算页在电脑端拿到 `pay_url` 后会留在本页，把它画成二维码并轮询 `GET /api/points/shop/order/:no`，
+  查到 `status=paid` 就自动跳去账单页 `bills.html?order=...`；手机端则直接跳到 `pay_url`，收银台付款后
+  的 `return_url` 也指向同一张账单页。账单页「最近订单」里能看到订单号、价格和状态；软件端同样按平台区分，
+  支付完成后自动切到账单页；
 - `channel` 为 `balance` 时直接扣余额并开通，响应里 `paid: true`，余额不足返回
   `400 {"error": "余额不足，还差 ¥x.xx", "code": "not_enough_balance"}`（订单不会残留）；
 - 余额充值不能再用余额支付，返回 `400 balance_for_balance`。
@@ -564,7 +571,7 @@ curl -b cookie.txt -X POST http://127.0.0.1:3210/api/me/cover \
 
 ### POST /api/points/shop/order · 创建充值订单（需登录）
 
-请求体 `{"package": "p600"}`（可选 `type` 指定支付方式，取值见 `methods`）。
+请求体 `{"package": "p600"}`（可选 `channel` / `type` 指定支付方式：`wechat` 或 `wxpay` 都是微信，`alipay` 是支付宝）。
 返回订单和收银台地址，客户端把 `pay_url` 交给浏览器打开即可：
 
 ```json
@@ -2072,6 +2079,8 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 
 每位玩家都默认带一位好友「方块盒子官方客服」（`official: true`）：不用申请、删不掉，遇到问题直接在这个会话里提问即可。管理员在管理后台的「客服消息」里以客服账号的身份回复，回复会直接出现在玩家的聊天窗口。
 
+没登录论坛的访客也能找官方客服：启动器未登录时打开「聊天」、或者论坛聊天页未登录时，都会直接进入和官方客服的免登录会话，不需要登录 Cookie，也不会出现在好友列表里；接口见下方「官方客服（免登录）」。
+
 ### GET /api/friends · 好友页数据（一次拉全）
 
 ```json
@@ -2195,6 +2204,51 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 只能撤回自己 10 分钟内发出的消息，消息变为「已撤回」占位。
 
 ### DELETE /api/groups/:id · 退出群聊（需登录，仅成员）
+
+## 官方客服（免登录）
+
+没登录论坛的访客（启动器或论坛聊天页未登录时）也能直接找官方客服。下面三个接口不需要登录 Cookie、不用先加好友；凭证是保存在本机的一段随机口令（`token`），只通过 POST 请求体传，不放进 URL，所以不会出现在访问日志里。服务端只保存口令的哈希。官方客服回复后，访客下一次 `poll` 就能收到。
+
+### POST /api/support/guest/session · 打开 / 找回免登录会话
+
+请求 `{}`，或者带上上次保存的 `{ "token": "…" }`。没有口令或口令失效时签发一个新口令；带有效口令时继续同一段会话。
+
+```json
+{
+  "token": "…",
+  "support": { "id": 1, "username": "blockbox_support", "display_name": "方块盒子官方客服", "official": true }
+}
+```
+
+新开 / 找回会话按来源 IP 限流：每小时 60 次（带有效口令的不计次）。
+
+### POST /api/support/guest/poll · 拉免登录客服消息
+
+请求体（后三项都可省）：`{ "token": "…", "after_id": 0, "before_id": 0, "limit": 60 }`。
+
+- `after_id > 0`：拉这条之后的新消息（轮询用，按时间升序，一次最多 50 条）
+- `before_id > 0`：往前翻一页更早的消息
+- 两者都为 0：取最近一页
+
+返回：
+
+```json
+{
+  "support": { "id": 1, "username": "blockbox_support", "display_name": "方块盒子官方客服", "official": true },
+  "messages": [ { "id": 3, "kind": "text", "body": "您好，请先把启动器更新到最新版。", "mine": false, "created_at": 1793426500, "read_at": 1793426501 } ],
+  "has_more": false
+}
+```
+
+`mine` 表示是不是访客自己发的；调用即把客服发来的未读消息标记已读，并刷新最近活跃。轮询按会话限流：每分钟 240 次。
+
+### POST /api/support/guest/messages · 访客发消息
+
+请求 `{ "token": "…", "body": "…" }`，内容 1–1000 字。返回 `{ "message": { "id": 4, "kind": "text", "body": "…", "mine": true, "created_at": 1793426600 } }`。
+
+限流：每个免登录会话每分钟 20 条，同一来源 IP 每 10 分钟 120 条。
+
+口令失效（比如服务端数据被清过）时 `poll` / `messages` 回 `401`，并带 `code: "guest_session_invalid"`；客户端重新调用 `session` 换新口令即可。
 
 普通成员退出返回 `{ "ok": true, "dissolved": false }`；群主退出即解散，返回 `{ "ok": true, "dissolved": true }`。
 
@@ -2474,7 +2528,7 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
 
 ### 官方客服
 
-官方客服账号在论坛第一次启动时自动创建（用户名默认 `blockbox_support`，可用 `SUPPORT_USERNAME` 改），并自动成为所有玩家的好友。玩家在聊天页给它发私信，管理员通过下面三个接口在后台查看和回复。
+官方客服账号在论坛第一次启动时自动创建（用户名默认 `blockbox_support`，可用 `SUPPORT_USERNAME` 改），并自动成为所有玩家的好友。玩家在聊天页给它发私信，未登录的访客在启动器或论坛聊天页也能直接给它发消息（见上方「官方客服（免登录）」）。管理员通过下面的接口在后台查看和回复。
 
 ### GET /api/admin/support/overview · 客服会话列表
 
@@ -2488,11 +2542,28 @@ score = (点赞数 + 1) × 48 / (2 + 评论年龄/小时)
       "last_message": { "id": 14, "body": "启动报错了", "kind": "text", "created_at": 1793426500, "mine": false }
     }
   ],
-  "unread_total": 2
+  "guests": [
+    {
+      "guest": { "id": 3, "username": "guest_3", "display_name": "未登录访客 #3", "avatar": "", "online": true, "last_seen_at": 1793426500 },
+      "unread": 1,
+      "last_message": { "id": 21, "body": "登录不了怎么办？", "kind": "text", "created_at": 1793426510, "mine": false }
+    }
+  ],
+  "unread_total": 3
 }
 ```
 
-只列出和客服有过消息往来的玩家，按最后一条消息倒序；`last_message.mine` 表示最后一条是不是客服自己发的。
+`conversations` 只列和客服有过私信往来的玩家，`guests` 只列发过消息的未登录访客；两份都按最后一条消息倒序，`unread_total` 两边一起算。`last_message.mine` 表示最后一条是不是客服自己发的。
+
+### GET /api/admin/support/guests/:guestId · 打开一段未登录访客会话
+
+可选 `before_id`（取更早的消息）与 `limit`（默认 60，最大 100）。返回 `guest`（未登录访客卡片，含 `display_name` / `online` / `last_seen_at`）、`messages`（按时间升序，`mine` 是客服视角）、`has_more`。
+
+**调用即把访客发来的未读消息标记已读。**
+
+### POST /api/admin/support/guests/:guestId · 以客服身份回复未登录访客
+
+请求 `{ "body": "…" }`，内容 1–1000 字。回复写进免登录会话，访客下一轮轮询即收到。返回 `{ "message": { "id": 22, "body": "…", "mine": true, "created_at": … } }`。
 
 ### GET /api/admin/support/conversations/:userId · 打开一位玩家的会话
 

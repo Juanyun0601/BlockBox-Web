@@ -1,4 +1,4 @@
-/* 结算页 —— 显示商品和支付方式（微信 / 支付宝 / 余额），选定后跳转或直接扣余额 */
+/* 结算页 —— 显示商品和支付方式（微信 / 支付宝 / 余额），选定后本页出二维码或直接扣余额 */
 BB.boot(async () => {
   if (!BB.state.me) {
     location.replace(BB.loginLink(location.pathname + location.search));
@@ -17,6 +17,29 @@ BB.boot(async () => {
   const balanceNote = document.getElementById('checkoutBalanceNote');
   const resultEl = document.getElementById('checkoutResult');
   const noteEl = document.getElementById('checkoutNote');
+
+  // 「下一步」的扫码付款面板：二维码内容就是原本要跳转过去的支付地址
+  const payEl = document.getElementById('checkoutPay');
+  const payQrEl = document.getElementById('checkoutPayQr');
+  const payIconEl = document.getElementById('checkoutPayIcon');
+  const payTitleEl = document.getElementById('checkoutPayTitle');
+  const payHeadNoteEl = document.getElementById('checkoutPayHeadNote');
+  const payStatusEl = document.getElementById('checkoutPayStatus');
+  const payOpenEl = document.getElementById('checkoutPayOpen');
+  const payBackEl = document.getElementById('checkoutPayBack');
+
+  // 手机上没有第二块屏幕可以扫码：选完直接跳收银台，由它唤起微信 / 支付宝
+  const ua = navigator.userAgent || '';
+  const isMobile =
+    /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|OpenHarmony|MicroMessenger|AlipayClient/i.test(ua) ||
+    (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua));
+  if (isMobile) {
+    if (noteEl) noteEl.textContent = '选好支付方式后会跳转到微信 / 支付宝完成付款，付完自动进入账单页。';
+    const wechatNote = methodsEl.querySelector('[data-channel="wechat"] .checkout-method-note');
+    if (wechatNote) wechatNote.textContent = '跳转微信支付';
+    const alipayNote = methodsEl.querySelector('[data-channel="alipay"] .checkout-method-note');
+    if (alipayNote) alipayNote.textContent = '跳转支付宝支付';
+  }
 
   // 支付方式图标（微信绿 / 支付宝蓝 / 余额钱包），官方配色，纯 SVG 不依赖图片
   const ICONS = {
@@ -41,6 +64,11 @@ BB.boot(async () => {
   let product = null;
   let balance = 0;
   let busy = false;
+  let payOrderNo = '';
+  let payTimer = null;
+  // 正在查的订单号：同时只查一笔，换了新订单也不会被旧请求串进来
+  let payPollingOrder = '';
+  let payPollFails = 0;
 
   /** 从方块包 / 会员商品里找这个 id 的价格和名称 */
   function resolveProduct(shop, plans) {
@@ -84,6 +112,134 @@ BB.boot(async () => {
   function showResult(html) {
     resultEl.hidden = false;
     resultEl.innerHTML = html;
+  }
+
+  function stopPayPolling() {
+    if (payTimer) {
+      clearTimeout(payTimer);
+      payTimer = null;
+    }
+  }
+
+  function schedulePayPoll(ms) {
+    stopPayPolling();
+    if (payOrderNo) payTimer = setTimeout(tickPay, ms);
+  }
+
+  /** 付完款（余额当场扣 / 扫码后轮询到已支付都走这里）：直接去账单页看这笔订单 */
+  function showPaid(result, orderNo) {
+    stopPayPolling();
+    payOrderNo = '';
+    if (payEl) payEl.hidden = true;
+    if (result && result.points !== undefined) BB.setPoints(result.points);
+    if (orderNo) {
+      location.replace(`/bills.html?order=${encodeURIComponent(orderNo)}`);
+      return;
+    }
+    const next =
+      product.kind === 'member' ? '/member.html' : product.kind === 'balance' ? '/wallet.html' : '/points.html';
+    showResult(`<b>支付成功</b>
+      <p>${BB.esc(product.title)} 已到账${product.kind === 'member' ? '，会员身份已生效' : ''}
+      当前余额 ¥${BB.esc(result.balance || '0.00')}。</p>
+      <div class="checkout-result-actions">
+        <a class="btn btn-primary" href="${next}">去看看</a>
+        <a class="btn btn-ghost" href="/bills.html">账单明细</a>
+      </div>`);
+    if (noteEl) noteEl.hidden = true;
+    methodsEl.hidden = true;
+  }
+
+  /** 轮询订单：用户在手机上扫完码，这里几秒内自动变成「支付成功」 */
+  async function tickPay() {
+    if (!payOrderNo || payPollingOrder === payOrderNo) return;
+    const orderNo = payOrderNo;
+    payPollingOrder = orderNo;
+    payTimer = null;
+    try {
+      const data = await BB.api(`/api/points/shop/order/${encodeURIComponent(orderNo)}`);
+      // 查的过程中用户点了「换一种支付方式」或重新下单，旧结果直接丢掉
+      if (orderNo !== payOrderNo) return;
+      const order = data.order || {};
+      if (order.status === 'paid') {
+        payPollFails = 0;
+        showPaid(data, order.out_trade_no || orderNo);
+        return;
+      }
+      if (order.status === 'closed') {
+        if (payStatusEl) payStatusEl.textContent = '这笔订单已关闭，请换一种支付方式重新下单。';
+        return;
+      }
+      payPollFails = 0;
+      schedulePayPoll(3000);
+    } catch (error) {
+      if (orderNo !== payOrderNo) return;
+      payPollFails += 1;
+      if (payPollFails >= 3 && payStatusEl) payStatusEl.textContent = '暂时查不到订单状态，正在重试…';
+      schedulePayPoll(Math.min(10000, 3000 * Math.max(1, payPollFails)));
+    } finally {
+      if (payPollingOrder === orderNo) payPollingOrder = '';
+    }
+  }
+
+  /** 回到上一步：收起二维码，重新显示微信 / 支付宝 / 余额按钮 */
+  function resetPayView() {
+    stopPayPolling();
+    payOrderNo = '';
+    payPollFails = 0;
+    if (payEl) payEl.hidden = true;
+    if (resultEl) resultEl.hidden = true;
+    if (noteEl) noteEl.hidden = false;
+    methodsEl.hidden = false;
+    methodsEl.querySelectorAll('button').forEach((btn) => {
+      btn.disabled = false;
+    });
+    renderMethods();
+  }
+
+  /** 下单成功后停在结算页，出示支付地址对应的二维码 */
+  function showPay(result, channel) {
+    const order = result.order || {};
+    const orderNo = order.out_trade_no || '';
+    const payUrl = result.pay_url || '';
+    if (!orderNo || !payUrl) {
+      showResult('<b>下单没有返回支付地址</b><p>请回到上一页重试，或联系客服。</p>');
+      return;
+    }
+
+    stopPayPolling();
+    payOrderNo = orderNo;
+    payPollFails = 0;
+
+    const wechat = channel === 'wechat';
+    if (payTitleEl) payTitleEl.textContent = wechat ? '微信支付' : '支付宝';
+    if (payHeadNoteEl) payHeadNoteEl.textContent = wechat
+      ? '请用手机上的微信扫码付款'
+      : '请用手机上的支付宝扫码付款';
+    if (payIconEl) payIconEl.innerHTML = ICONS[channel] || '';
+    if (payOpenEl) payOpenEl.href = payUrl;
+    if (payStatusEl) payStatusEl.textContent = '等待扫码付款…';
+
+    methodsEl.hidden = true;
+    if (noteEl) noteEl.hidden = true;
+    if (resultEl) resultEl.hidden = true;
+    if (payEl) payEl.hidden = false;
+
+    // 二维码里就是原本要跳转过去的支付地址，扫到的手机也会走同一个收银台
+    let qrReady = false;
+    try {
+      if (window.BBQR && payQrEl) {
+        window.BBQR.draw(payQrEl, payUrl, { size: 280, ecc: 'M' });
+        qrReady = true;
+      }
+    } catch (error) {
+      qrReady = false;
+    }
+    if (payQrEl) payQrEl.hidden = !qrReady;
+    if (!qrReady && payStatusEl) {
+      payStatusEl.textContent = '二维码生成失败，点下面的按钮打开支付页付款。';
+    }
+
+    schedulePayPoll(2500);
   }
 
   async function load() {
@@ -158,23 +314,20 @@ BB.boot(async () => {
       const result = await BB.api('/api/points/shop/order', { method: 'POST', body });
 
       if (channel === 'balance' || result.paid) {
-        if (result.points !== undefined) BB.setPoints(result.points);
-        const next =
-          product.kind === 'member' ? '/member.html' : product.kind === 'balance' ? '/wallet.html' : '/points.html';
-        showResult(`<b>支付成功</b>
-          <p>${BB.esc(product.title)} 已到账${product.kind === 'member' ? '，会员身份已生效' : ''}
-          当前余额 ¥${BB.esc(result.balance || '0.00')}。</p>
-          <div class="checkout-result-actions">
-            <a class="btn btn-primary" href="${next}">去看看</a>
-            <a class="btn btn-ghost" href="/bills.html">账单明细</a>
-          </div>`);
-        if (noteEl) noteEl.hidden = true;
-        methodsEl.hidden = true;
+        showPaid(result, (result.order && result.order.out_trade_no) || '');
         return;
       }
 
       if (result.pay_url) {
-        location.href = result.pay_url;
+        if (isMobile) {
+          // 手机上直接带着支付地址离开，让收银台唤起微信 / 支付宝，不在本页产生一张扫不了的二维码
+          showResult(`<b>正在跳转到支付页面…</b>
+            <p>如果页面没有自动跳转，<a href="${BB.esc(result.pay_url)}">点这里继续付款</a>。</p>`);
+          if (noteEl) noteEl.textContent = '正在跳转到微信 / 支付宝完成付款，付完自动进入账单页…';
+          location.replace(result.pay_url);
+          return;
+        }
+        showPay(result, channel);
         return;
       }
       showResult('<b>下单没有返回支付地址</b><p>请回到上一页重试，或联系客服。</p>');
@@ -193,6 +346,15 @@ BB.boot(async () => {
 
   methodsEl.querySelectorAll('[data-channel]').forEach((btn) => {
     btn.addEventListener('click', () => pay(btn.dataset.channel));
+  });
+
+  if (payBackEl) payBackEl.addEventListener('click', resetPayView);
+
+  // 用户切去手机 / 别的标签页付完再切回来，立刻查一次，不用干等下一个轮询间隔
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !payOrderNo || payPollingOrder === payOrderNo) return;
+    stopPayPolling();
+    tickPay();
   });
 
   await load();

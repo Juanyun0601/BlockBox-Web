@@ -125,7 +125,7 @@ export const config = {
   siteName: env.SITE_NAME || '方块盒子论坛',
   siteDesc:
     env.SITE_DESC ||
-    '方块盒子官方玩家社区：使用求助、玩法分享、插件开发与建议反馈',
+    '方块盒子玩家社区：使用求助、玩法分享、插件开发与建议反馈',
 
   dbPath: resolvePath(env.DB_PATH || 'data/forum.db'),
   uploadDir: resolvePath(env.UPLOAD_DIR || 'data/uploads'),
@@ -142,6 +142,8 @@ export const config = {
     publicBase: origin(env.OAUTH_PUBLIC_BASE) || origin(env.PUBLIC_ORIGIN),
     stateTtl: Math.max(120, num(env.OAUTH_STATE_TTL, 600)),
     deviceTtl: Math.max(120, num(env.OAUTH_DEVICE_TTL, 600)),
+    // 第三方账号没有对应方块盒子账号时，等用户选「注册新账号 / 绑定现有账号」的有效期
+    pendingTtl: Math.max(120, num(env.OAUTH_PENDING_TTL, 900)),
     deviceInterval: Math.max(2, num(env.OAUTH_DEVICE_INTERVAL, 3)),
     // QuickAuth：AppKey 和 UserSecretKey 都在 qauth.cn 的用户中心里生成，
     // 只在服务端使用；回调地址要在 QuickAuth 应用后台填 <对外地址>/oauth/callback/<provider>。
@@ -389,4 +391,14 @@ export const config = {
   smtpInMaxBytes: Math.max(65536, num(env.SMTP_IN_MAX_BYTES, 20 * 1024 * 1024)),
   smtpInMaxConnections: Math.max(1, num(env.SMTP_IN_MAX_CONNECTIONS, 50)),
   smtpInTimeoutSeconds: Math.max(30, num(env.SMTP_IN_TIMEOUT_SECONDS, 300)),
+
+  // 服务器管理（管理后台「服务器」页）：允许浏览和编辑哪些目录（绝对路径，多个用英文逗号隔开）。
+  // 留空 = 不开启；开启后也只能读写这些目录里的文本文件，路径不能越出这些目录。
+  serverAdmin: {
+    roots: String(env.SERVER_ADMIN_ROOTS || '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+    maxFileBytes: Math.max(4096, num(env.SERVER_ADMIN_MAX_FILE_BYTES, 512 * 1024)),
+  },
 };

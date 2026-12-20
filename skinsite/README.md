@@ -118,6 +118,19 @@ skinsite/
 
 封禁账号在皮肤站侧同样被拒绝；玩家名可以和论坛昵称不同，UUID 在创建后固定（离线 UUID 算法），改名不换 UUID。用第三方登录创建、还没设置密码的账号，需要先在论坛里设置一次密码才能在启动器里认证。
 
+### 第一次进站先起个角色名
+
+论坛昵称里的中文进不了 Minecraft 名字，自动建档案时只能换成下划线（「倦雲juanyun」→
+`__juanyun`、「张三丰」→ `player_<id>`）。所以档案带一个「玩家名是否已确认」标记：
+
+- 新档案 `name_set=0`，登录后**第一次进站**会弹一次「起个名字」——网页在任意页面弹（`core.js` 的
+  `BB.maybePromptPlayerName`），启动器「账户管理 > 皮肤站」第一次打开也弹同一个框
+  （`SkinStationPage::promptPlayerName`）；两边的预填词都来自 `/api/me` 的
+  `profile.name_suggestion`，不会各算一套；
+- 老库升级时会自动补这一列，并把「名字是系统拼出来的」老档案重新标成未确认，进站时也会提示；
+- 名字仍然是字母 / 数字 / 下划线、3–16 位、不能全是下划线、不能和别人重名；确认过一次之后
+  `needs_name` 变 false，不再提示，随时能在「编辑资料 / 编辑皮肤站资料」里改。
+
 ---
 
 ## Yggdrasil 接口
@@ -154,7 +167,7 @@ https://skin.mcblockbox.top/api/yggdrasil
 | GET | `/oauth/forum/callback?code=&state=` | 论坛回调：换令牌、建皮肤站会话、回跳 |
 | GET | `/logout` | 退出（清 `bbs_sid` 与旧 `bbf_sid`） |
 | GET | `/api/site` | 站点信息、统计、精选皮肤、预设 |
-| GET | `/api/me` | 当前账号、档案、衣柜、披风、预设 |
+| GET | `/api/me` | 当前账号、档案、衣柜、披风、预设（档案里的 `needs_name` / `name_suggestion` 给首次起名弹窗用） |
 | POST | `/api/profile` | 修改玩家名 / 默认模型 / 简介 |
 | POST | `/api/textures?kind=skin|cape&model=&name=&public=` | 替换请求体为 PNG 原文件上传 |
 | POST | `/api/textures/:id/apply` | 设为当前皮肤 / 披风（别人的公开皮肤会先复制） |

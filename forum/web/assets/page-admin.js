@@ -49,9 +49,10 @@ BB.boot(async () => {
   let mailFilter = 'unread';
   let mailDetail = null;
 
-  // 客服工作台：会话列表 / 当前打开的玩家 / 已加载的消息
+  // 客服工作台：会话列表 / 当前打开的会话（玩家或未登录访客）/ 已加载的消息
   let supportData = null;
   let supportPeer = null;
+  let supportKind = 'user'; // user 玩家 / guest 未登录访客
   let supportMessages = [];
   let supportHasMore = false;
   let supportSending = false;
@@ -2610,8 +2611,9 @@ BB.boot(async () => {
           <span class="small muted" style="margin-left: auto">以「方块盒子官方客服」身份回复</span>
         </div>
         <p class="small muted" style="margin-bottom: 12px">
-          玩家在聊天页给官方客服发来的问题都会出现在这里，点开一位玩家就能直接回复；
-          回复会立刻送进 TA 的聊天窗口，不用去动别的账号。有新提问时，这里每几秒自动刷新一次。
+          玩家在聊天页给官方客服发来的问题，以及启动器里未登录访客发的消息，都会出现在这里；
+          点开一位玩家或访客就能直接回复，回复会立刻送进 TA 的聊天窗口，不用去动别的账号。
+          有新提问时，这里每几秒自动刷新一次。
         </p>
         <div class="support-shell">
           <div class="support-list" id="supportList"></div>
@@ -2631,8 +2633,8 @@ BB.boot(async () => {
 
     // 列表点击 / 发送框只在进入页面时绑定一次，轮询只更新内容
     document.getElementById('supportList').addEventListener('click', (event) => {
-      const row = event.target.closest('[data-support-user]');
-      if (row) openSupportChat(Number(row.dataset.supportUser));
+      const row = event.target.closest('[data-support-kind]');
+      if (row) openSupportChat(row.dataset.supportKind, Number(row.dataset.supportId));
     });
     document.getElementById('supportForm').addEventListener('submit', (event) => {
       event.preventDefault();
@@ -2677,6 +2679,25 @@ BB.boot(async () => {
     </div>`;
   }
 
+  /** 客服工作台合并后的会话列表：玩家 + 未登录访客，按最后一条消息倒序 */
+  function supportRows() {
+    const rows = [];
+    for (const item of supportData?.conversations || [])
+      rows.push({ kind: 'user', id: item.user.id, item });
+    for (const item of supportData?.guests || [])
+      rows.push({ kind: 'guest', id: item.guest.id, item });
+    rows.sort(
+      (a, b) =>
+        Number(b.item.last_message?.created_at || 0) - Number(a.item.last_message?.created_at || 0),
+    );
+    return rows;
+  }
+
+  /** 当前打开的是不是这一行 */
+  function supportActive(kind, id) {
+    return supportKind === kind && supportPeer && supportPeer.id === id;
+  }
+
   /** 只重画会话列表 / 聊天区；输入框与事件监听不重建 */
   function renderSupport() {
     const list = document.getElementById('supportList');
@@ -2688,8 +2709,8 @@ BB.boot(async () => {
     if (!supportData) {
       chip.innerHTML = '<span class="chip chip-danger">客服接口未响应</span>';
       list.innerHTML = '<div class="empty">客服接口没有响应，刷新页面再试试。</div>';
-      head.innerHTML = '<div class="support-head-empty">选择左侧的玩家，查看提问并回复</div>';
-      body.innerHTML = '<div class="empty">玩家的消息会出现在这里</div>';
+      head.innerHTML = '<div class="support-head-empty">选择左侧的玩家或访客，查看提问并回复</div>';
+      body.innerHTML = '<div class="empty">玩家和访客的消息会出现在这里</div>';
       return;
     }
 
@@ -2698,17 +2719,19 @@ BB.boot(async () => {
         ? `<span class="chip chip-danger">待回复 ${supportData.unread_total}</span>`
         : '<span class="chip chip-grey">没有待回复的消息</span>';
 
-    const conversations = supportData.conversations || [];
-    list.innerHTML = conversations.length
-      ? conversations
-          .map((item) => {
-            const name = item.user.display_name || item.user.username;
-            return `<div class="support-row${supportPeer && supportPeer.id === item.user.id ? ' active' : ''}"
-                         data-support-user="${item.user.id}">
-              ${BB.avatar(item.user, 'avatar-sm')}
+    const rows = supportRows();
+    list.innerHTML = rows.length
+      ? rows
+          .map(({ kind, id, item }) => {
+            const profile = kind === 'guest' ? item.guest : item.user;
+            const name = profile.display_name || profile.username || `#${id}`;
+            return `<div class="support-row${supportActive(kind, id) ? ' active' : ''}"
+                         data-support-kind="${kind}" data-support-id="${id}">
+              ${BB.avatar(profile, 'avatar-sm')}
               <div class="support-row-main">
                 <div class="support-row-top">
                   <span class="fr-name">${BB.esc(name)}</span>
+                  ${kind === 'guest' ? '<span class="chip chip-grey">免登录</span>' : ''}
                   ${item.unread ? `<span class="fr-badge">${item.unread > 99 ? '99+' : item.unread}</span>` : ''}
                   <span class="fr-time">${item.last_message ? BB.time(item.last_message.created_at) : ''}</span>
                 </div>
@@ -2717,31 +2740,36 @@ BB.boot(async () => {
             </div>`;
           })
           .join('')
-      : '<div class="empty">还没有玩家提问。玩家在聊天页给官方客服发消息后会显示在这里。</div>';
+      : '<div class="empty">还没有玩家或访客提问。玩家在聊天页、未登录访客在启动器里给官方客服发消息后会显示在这里。</div>';
 
     if (!supportPeer) {
-      head.innerHTML = '<div class="support-head-empty">选择左侧的玩家，查看提问并回复</div>';
-      body.innerHTML = '<div class="empty">玩家的消息会出现在这里</div>';
+      head.innerHTML = '<div class="support-head-empty">选择左侧的玩家或访客，查看提问并回复</div>';
+      body.innerHTML = '<div class="empty">玩家和访客的消息会出现在这里</div>';
       return;
     }
 
-    const name = supportPeer.display_name || supportPeer.username || `玩家 #${supportPeer.id}`;
+    const name = supportPeer.display_name || supportPeer.username || `#${supportPeer.id}`;
     const status = supportPeer.online
       ? '在线'
       : supportPeer.last_seen_at
         ? `最近活跃 ${BB.time(supportPeer.last_seen_at)}`
         : '离线';
+    const guestTag = supportKind === 'guest' ? '未登录访客 · ' : '';
+    const profileLink =
+      supportKind === 'guest'
+        ? ''
+        : ` · <a href="/user.html?id=${supportPeer.id}" target="_blank" rel="noopener">查看主页</a>`;
     head.innerHTML = `
       ${BB.avatar(supportPeer, 'avatar-sm')}
       <div class="support-head-text">
         <div class="chat-head-name">${BB.esc(name)}</div>
-        <div class="chat-head-status">${status} · <a href="/user.html?id=${supportPeer.id}" target="_blank" rel="noopener">查看主页</a></div>
+        <div class="chat-head-status">${guestTag}${status}${profileLink}</div>
       </div>`;
     body.innerHTML = supportMessages.length
       ? `${supportHasMore ? '<div class="small muted" style="text-align:center">只显示最近 60 条消息</div>' : ''}${supportMessages
           .map(supportMessageHtml)
           .join('')}`
-      : '<div class="empty">这位玩家还没有发过消息</div>';
+      : `<div class="empty">${supportKind === 'guest' ? '这位访客' : '这位玩家'}还没有发过消息</div>`;
   }
 
   function scrollSupportBottom() {
@@ -2749,14 +2777,24 @@ BB.boot(async () => {
     if (body) body.scrollTop = body.scrollHeight;
   }
 
-  async function openSupportChat(userId) {
-    if (!userId) return;
-    const item = (supportData?.conversations || []).find((entry) => entry.user.id === userId);
+  async function openSupportChat(kind, id) {
+    if (!kind || !id) return;
+    const entry = supportRows().find((row) => row.kind === kind && row.id === id);
+    const item = entry?.item;
+    const sameTarget = supportKind === kind && supportPeer && supportPeer.id === id;
+    supportKind = kind;
     supportPeer = item
-      ? { ...item.user }
-      : supportPeer && supportPeer.id === userId
+      ? { ...(kind === 'guest' ? item.guest : item.user) }
+      : sameTarget
         ? supportPeer
-        : { id: userId, username: '', display_name: `玩家 #${userId}`, avatar: '', last_seen_at: 0 };
+        : {
+            id,
+            username: kind === 'guest' ? `guest_${id}` : '',
+            display_name: `${kind === 'guest' ? '未登录访客' : '玩家'} #${id}`,
+            avatar: '',
+            last_seen_at: 0,
+            online: false,
+          };
     supportMessages = [];
     supportHasMore = false;
     renderSupport();
@@ -2764,11 +2802,14 @@ BB.boot(async () => {
     if (body) body.innerHTML = '<div class="empty">正在加载消息…</div>';
 
     try {
-      const data = await BB.api(`/api/admin/support/conversations/${userId}`);
-      supportPeer = { ...supportPeer, ...data.user };
+      const data =
+        kind === 'guest'
+          ? await BB.api(`/api/admin/support/guests/${id}`)
+          : await BB.api(`/api/admin/support/conversations/${id}`);
+      supportPeer = { ...supportPeer, ...(kind === 'guest' ? data.guest : data.user) };
       supportMessages = data.messages || [];
       supportHasMore = !!data.has_more;
-      // 本地把这位玩家的未读清掉，不用等下一轮轮询
+      // 本地把这位玩家 / 访客的未读清掉，不用等下一轮轮询
       if (item) {
         supportData.unread_total = Math.max(0, Number(supportData.unread_total || 0) - Number(item.unread || 0));
         item.unread = 0;
@@ -2792,7 +2833,11 @@ BB.boot(async () => {
     supportSending = true;
     button.disabled = true;
     try {
-      const data = await BB.api(`/api/admin/support/conversations/${supportPeer.id}`, {
+      const endpoint =
+        supportKind === 'guest'
+          ? `/api/admin/support/guests/${supportPeer.id}`
+          : `/api/admin/support/conversations/${supportPeer.id}`;
+      const data = await BB.api(endpoint, {
         method: 'POST',
         body: { body: content },
       });
@@ -2822,12 +2867,16 @@ BB.boot(async () => {
     try {
       supportData = await BB.api('/api/admin/support/overview');
       if (supportPeer) {
-        const data = await BB.api(`/api/admin/support/conversations/${supportPeer.id}?limit=60`);
-        supportPeer = { ...supportPeer, ...data.user };
+        const kind = supportKind;
+        const data =
+          kind === 'guest'
+            ? await BB.api(`/api/admin/support/guests/${supportPeer.id}?limit=60`)
+            : await BB.api(`/api/admin/support/conversations/${supportPeer.id}?limit=60`);
+        supportPeer = { ...supportPeer, ...(kind === 'guest' ? data.guest : data.user) };
         supportMessages = data.messages || [];
         supportHasMore = !!data.has_more;
-        const item = (supportData.conversations || []).find((entry) => entry.user.id === supportPeer.id);
-        if (item) item.unread = 0;
+        const row = supportRows().find((entry) => entry.kind === kind && entry.id === supportPeer.id);
+        if (row) row.item.unread = 0;
       }
       renderSupport();
       const body = document.getElementById('supportChatBody');
@@ -3178,6 +3227,14 @@ BB.boot(async () => {
         const notifyButton = selfRow
           ? ''
           : `<button class="btn btn-ghost btn-sm" data-user="${user.id}" data-act="notify">发消息</button>`;
+        // 重置为默认密码：不能对自己用；次级管理员不能重置管理账号的密码
+        const resetButton = selfRow || (!BB.isHeadAdmin() && isManager)
+          ? ''
+          : `<button class="btn btn-ghost btn-sm" data-user="${user.id}" data-act="reset-password">重置密码</button>`;
+        // 注销账号：同样不能对自己用；次级管理员不能注销管理账号
+        const closeButton = selfRow || (!BB.isHeadAdmin() && isManager)
+          ? ''
+          : `<button class="btn btn-danger btn-sm" data-user="${user.id}" data-act="close-account">注销账号</button>`;
         return `
         <tr>
           <td>
@@ -3191,8 +3248,8 @@ BB.boot(async () => {
           <td class="small">${BB.num(user.thread_count)} / ${BB.num(user.post_count)}</td>
           <td class="small">${BB.datetime(user.created_at).slice(0, 10)}</td>
           <td class="row-actions">${
-            roleButtons || muteButton || notifyButton
-              ? `${roleButtons}${muteButton}${notifyButton}`
+            roleButtons || muteButton || notifyButton || resetButton || closeButton
+              ? `${roleButtons}${muteButton}${notifyButton}${resetButton}${closeButton}`
               : '<span class="muted small">—</span>'
           }</td>
         </tr>`;
@@ -3209,6 +3266,40 @@ BB.boot(async () => {
         }
         if (button.dataset.act === 'notify') {
           openNotifyDialog(target || { id: userId, username: '' });
+          return;
+        }
+        if (button.dataset.act === 'reset-password') {
+          const who = (target && (target.display_name || target.username)) || '该用户';
+          if (
+            !confirm(
+              `把 ${who} 的密码重置为默认密码 123456？\n\n重置后 TA 会被退出登录，需要用 123456 重新登录，并尽快到个人中心修改密码。`,
+            )
+          )
+            return;
+          try {
+            await BB.api(`/api/admin/users/${userId}/reset-password`, { method: 'POST' });
+            BB.toast(`已把 ${who} 的密码重置为 123456`, 'ok');
+          } catch (error) {
+            BB.toast(error.message, 'error');
+          }
+          return;
+        }
+        if (button.dataset.act === 'close-account') {
+          const who = (target && (target.display_name || target.username)) || '该用户';
+          if (
+            !confirm(
+              `注销 ${who} 的账号？\n\n注销后该账号无法再登录，TA 发过的主题、回复、评论和私信会一并删除，` +
+                `相关记录会显示为「已注销用户」，操作不可恢复。`,
+            )
+          )
+            return;
+          try {
+            await BB.api(`/api/admin/users/${userId}`, { method: 'DELETE' });
+            BB.toast(`已注销 ${who} 的账号`, 'ok');
+            renderUsers();
+          } catch (error) {
+            BB.toast(error.message, 'error');
+          }
           return;
         }
         if (!target) return;

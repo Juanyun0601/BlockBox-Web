@@ -1,9 +1,298 @@
 /**
+ * 免登录客服：没登录时聊天页只留和「方块盒子官方客服」的对话，访客用本机保存的
+ * 随机口令直接聊（/api/support/guest/*）；好友、群聊、图片和文件仍然要登录才能用。
+ * 客服回复由管理后台「客服消息」发出，这里每 4 秒轮询一次。
+ */
+async function bootGuestFriends() {
+  const sideBody = document.getElementById('friendSideBody');
+  const searchInput = document.getElementById('friendsSearch');
+  const menuWrap = document.getElementById('friendsMenuWrap');
+  const chatMain = document.getElementById('chatMain');
+  const chatEmpty = document.getElementById('chatEmpty');
+  const chatHead = document.getElementById('chatHead');
+  const chatMsgs = document.getElementById('chatMsgs');
+  const chatForm = document.getElementById('chatForm');
+  const chatInput = document.getElementById('chatInput');
+  const chatSend = document.getElementById('chatSend');
+  const chatMore = document.getElementById('chatMore');
+  if (!sideBody || !chatMain || !chatForm || !chatInput || !chatMsgs) return;
+
+  const TOKEN_KEY = 'bbf-guest-support-token';
+  const esc = BB.esc;
+  let support = {
+    id: 0,
+    username: 'blockbox_support',
+    display_name: '方块盒子官方客服',
+    avatar: '',
+    official: true,
+  };
+  const messages = [];
+  let lastId = 0;
+  let hasMore = false;
+  let loaded = false;
+  let pollBusy = false;
+  let sending = false;
+  let loadingOlder = false;
+
+  // 好友 / 群聊 / 图片 / 表情这些都要登录，免登录模式里先收起来
+  if (searchInput) searchInput.hidden = true;
+  if (menuWrap) menuWrap.hidden = true;
+  if (chatEmpty) chatEmpty.hidden = true;
+  chatMain.hidden = false;
+  if (chatMore) chatMore.hidden = true;
+  for (const id of ['chatEmoji', 'chatImage', 'chatReply', 'chatSys', 'chatFileInput', 'emojiPanel']) {
+    const el = document.getElementById(id);
+    if (el) el.hidden = true;
+  }
+
+  function readToken() {
+    try {
+      return localStorage.getItem(TOKEN_KEY) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  function writeToken(token) {
+    try {
+      if (token) localStorage.setItem(TOKEN_KEY, token);
+      else localStorage.removeItem(TOKEN_KEY);
+    } catch {
+      /* 浏览器不让写本地存储时，这一次打开页面仍然能继续聊 */
+    }
+  }
+
+  function hhmm(seconds) {
+    const date = new Date(Number(seconds || 0) * 1000);
+    const pad = (value) => String(value).padStart(2, '0');
+    const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    const today = new Date();
+    if (date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate()) {
+      return time;
+    }
+    return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${time}`;
+  }
+
+  function renderHead() {
+    chatHead.innerHTML = `
+      ${BB.avatar(support, 'avatar-sm')}
+      <div>
+        <div class="chat-head-name">${esc(support.display_name || '方块盒子官方客服')} <span class="fr-official">官方</span></div>
+        <div class="chat-head-status">免登录也能直接提问</div>
+      </div>`;
+  }
+
+  function renderSide() {
+    const last = messages.length ? messages[messages.length - 1] : null;
+    const preview = !last
+      ? '免登录也能直接提问'
+      : `${last.mine ? '我：' : ''}${last.body || ''}`;
+    sideBody.innerHTML = `
+      <div class="fr-row active" title="官方客服">
+        ${BB.avatar(support, 'avatar-sm')}
+        <div class="fr-main">
+          <div class="fr-top">
+            <span class="fr-name">${esc(support.display_name || '方块盒子官方客服')}</span>
+            <span class="fr-official">官方</span>
+          </div>
+          <div class="fr-preview">${esc(preview)}</div>
+        </div>
+      </div>
+      <div class="empty" style="padding: 18px 14px; line-height: 1.7">
+        登录后可以查看好友和群聊，也能互发图片和文件。
+        <div style="margin-top: 10px">
+          <a class="btn btn-primary btn-sm" href="${BB.loginLink('/friends.html')}">去登录</a>
+        </div>
+      </div>`;
+  }
+
+  function messageHtml(msg) {
+    const mine = !!msg.mine;
+    const time = `<span class="msg-time">${esc(hhmm(msg.created_at))}${mine && msg.read_at ? ' · 已读' : ''}</span>`;
+    const body = `<div class="msg-text">${esc(msg.body || '')}</div>`;
+    if (mine) {
+      return `<div class="msg-row mine" data-mid="${Number(msg.id)}"><div class="msg-body">${body}${time}</div></div>`;
+    }
+    return `<div class="msg-row theirs" data-mid="${Number(msg.id)}">${BB.avatar(support, 'avatar-xs')}<div class="msg-body">${body}${time}</div></div>`;
+  }
+
+  /** 只换消息区的内容（不动滚动条），滚动位置由调用方决定 */
+  function paintMessages() {
+    chatMsgs.innerHTML = messages.length
+      ? messages.map(messageHtml).join('')
+      : '<div class="empty">还没有消息，打个招呼吧</div>';
+  }
+
+  function renderMessages(forceBottom = false) {
+    const stick = forceBottom ||
+      (chatMsgs.scrollHeight - chatMsgs.scrollTop - chatMsgs.clientHeight < 80);
+    paintMessages();
+    if (stick) chatMsgs.scrollTop = chatMsgs.scrollHeight;
+  }
+
+  function mergeMessages(list) {
+    let added = false;
+    for (const msg of list || []) {
+      if (!msg || !msg.id || messages.some((item) => item.id === msg.id)) continue;
+      messages.push(msg);
+      if (msg.id > lastId) lastId = msg.id;
+      added = true;
+    }
+    if (added) messages.sort((a, b) => a.id - b.id);
+    return added;
+  }
+
+  let sessionPromise = null;
+  async function openSession() {
+    // 首次加载的轮询和刚发出去的消息可能同时来：共用同一次「开会话」，别各开一段
+    if (sessionPromise) return sessionPromise;
+    sessionPromise = (async () => {
+      const token = readToken();
+      const data = await BB.api('/api/support/guest/session', {
+        method: 'POST',
+        body: token ? { token } : {},
+      });
+      if (data && data.token) writeToken(data.token);
+      if (data && data.support) support = { ...support, ...data.support };
+      return data;
+    })();
+    try {
+      return await sessionPromise;
+    } finally {
+      sessionPromise = null;
+    }
+  }
+
+  /** 免登录客服请求：口令失效（比如服务端数据清过）就重开一段会话再试一次 */
+  async function guestApi(path, payload, retry = true) {
+    if (!readToken()) await openSession();
+    try {
+      const data = await BB.api(path, {
+        method: 'POST',
+        body: { ...payload, token: readToken() },
+      });
+      if (data && data.support) support = { ...support, ...data.support };
+      return data;
+    } catch (error) {
+      if (retry && error && (error.code === 'guest_session_invalid' || error.status === 401)) {
+        writeToken('');
+        await openSession();
+        return guestApi(path, payload, false);
+      }
+      throw error;
+    }
+  }
+
+  async function poll() {
+    if (document.hidden || pollBusy) return;
+    pollBusy = true;
+    const initial = !loaded;
+    try {
+      const data = await guestApi('/api/support/guest/poll', { after_id: lastId });
+      mergeMessages(data.messages);
+      if (initial) {
+        loaded = true;
+        hasMore = !!data.has_more;
+        if (chatMore) chatMore.hidden = !hasMore;
+        renderMessages(true);
+      } else if (data.messages && data.messages.length) {
+        renderMessages(false);
+      }
+      renderHead();
+      renderSide();
+    } catch (error) {
+      if (error && error.code === 'human_required') return;
+      if (!loaded) {
+        chatMsgs.innerHTML =
+          `<div class="empty">连接客服失败：${esc(error && error.message ? error.message : '稍后再试')}<br>稍后会自动重试</div>`;
+      }
+    } finally {
+      pollBusy = false;
+    }
+  }
+
+  async function send() {
+    const content = chatInput.value.trim();
+    if (!content || sending) return;
+    sending = true;
+    chatSend.disabled = true;
+    try {
+      const data = await guestApi('/api/support/guest/messages', { body: content });
+      chatInput.value = '';
+      if (data && data.message) {
+        mergeMessages([data.message]);
+        loaded = true;
+        renderMessages(true);
+        renderSide();
+      }
+      chatInput.focus();
+    } catch (error) {
+      if (error && error.code === 'human_required') return;
+      BB.toast(error.message || '发送失败，稍后再试', 'error');
+    } finally {
+      sending = false;
+      chatSend.disabled = false;
+    }
+  }
+
+  async function loadOlder() {
+    if (loadingOlder || !messages.length) return;
+    loadingOlder = true;
+    const beforeId = messages[0].id;
+    const prevHeight = chatMsgs.scrollHeight;
+    const prevTop = chatMsgs.scrollTop;
+    try {
+      const data = await guestApi('/api/support/guest/poll', { before_id: beforeId });
+      if (mergeMessages(data.messages)) {
+        hasMore = !!data.has_more;
+        paintMessages();
+        // 把视口停在刚才看的那条消息上，别一加载更早的消息就跳回顶上
+        chatMsgs.scrollTop = chatMsgs.scrollHeight - prevHeight + prevTop;
+      } else {
+        hasMore = false;
+      }
+      if (chatMore) chatMore.hidden = !hasMore;
+    } catch (error) {
+      if (!(error && error.code === 'human_required')) {
+        BB.toast(error.message || '加载更早的消息失败', 'error');
+      }
+    } finally {
+      loadingOlder = false;
+    }
+  }
+
+  renderHead();
+  renderSide();
+  chatMsgs.innerHTML = '<div class="empty">正在连接客服…</div>';
+  chatInput.placeholder = '输入消息，Enter 发送，Shift+Enter 换行';
+  chatInput.maxLength = 1000;
+
+  chatForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    send();
+  });
+  chatInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      send();
+    }
+  });
+  const moreButton = document.getElementById('chatMoreBtn');
+  if (moreButton) moreButton.addEventListener('click', loadOlder);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) poll();
+  });
+  setInterval(poll, 4000);
+  poll();
+}
+
+/**
  * 聊天页（好友与私信）：
  * 左栏只放「聊天」标题 + 菜单按钮 + 搜索框 + 会话列表（好友和群聊合并按时间排）；
  * 菜单里有创建群聊、添加好友、刷新；有好友申请时左栏顶部出现「系统通知」，
  * 右侧面板里直接同意 / 拒绝，不用再切换页签。
- * 每 4 秒轮询一次 /api/messages/poll，刷新角标、会话列表和当前会话的新消息。
+ * 未登录时只保留「方块盒子官方客服」的免登录对话；每 4 秒轮询一次新消息。
+ * 登录后每 4 秒轮询一次 /api/messages/poll，刷新角标、会话列表和当前会话的新消息。
  */
 BB.boot(async () => {
   const layout = document.getElementById('friendsLayout');
@@ -18,11 +307,8 @@ BB.boot(async () => {
   const readAllBtn = document.getElementById('chatSysReadAll');
 
   if (!BB.state.me) {
-    searchInput.hidden = true;
-    menuWrap.hidden = true;
-    layout.innerHTML =
-      `<div class="empty" style="grid-column: 1 / -1">登录后才能查看好友和私信。
-        <a class="btn btn-primary btn-sm" style="margin-left: 10px" href="${BB.loginLink('/friends.html')}">去登录</a></div>`;
+    // 没登录也能直接找官方客服；好友 / 群聊仍然要登录
+    await bootGuestFriends();
     return;
   }
 

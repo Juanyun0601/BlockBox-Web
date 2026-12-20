@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="/assets/i18n.js?v=20261205a"></script>
+<script src="/assets/i18n.js?v=20261212a"></script>
 <title>第三方登录 · 方块盒子</title>
 <style>
   :root { color-scheme: light dark; }
@@ -80,6 +80,16 @@
       title.textContent = bind ? '绑定没有完成' : '登录没有完成';
       text.textContent = message || '授权被取消或已经过期，请回到启动器重试。';
       document.querySelector('.hint').textContent = '请回到方块盒子启动器重试。';
+      return;
+    }
+
+    if (status === 'choose') {
+      mark.textContent = '→';
+      title.textContent = '授权完成，请回到方块盒子';
+      text.textContent = provider && names[provider]
+        ? '这个 ' + names[provider] + ' 账号还没有绑定方块盒子账号。请回到方块盒子启动器，在那边选择注册新账号或绑定已有账号。'
+        : '请回到方块盒子启动器，在那边选择注册新账号或绑定已有账号。';
+      document.querySelector('.hint').textContent = '现在可以关掉这个页面了。';
       return;
     }
 
