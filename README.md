@@ -111,6 +111,8 @@ oot，公钥已写入服务器的 /root/.ssh/authorized_keys（本机 ~/.ssh/blo
   CSP sandbox。Nginx 配置是手动装到 `/etc/nginx/conf.d/` 的，改完模板要上服务器
   `nginx -t && systemctl reload nginx` 才会生效（详见 `forum/docs/部署.md`）。以后给官网加脚本请放
   `assets/*.js`，不要写内联 `<script>`，否则会被官网 CSP 拦掉。
+- 需要接 Cloudflare 时看 `forum/docs/Cloudflare接入说明书.md`：从域名接入、SSL/TLS、源站防火墙与真实 IP 还原，
+  到缓存规则、限流 / WAF、启动器兼容注意项、300 MB 大文件上传限制与回滚 / 应急流程，按步骤照做即可。
 
 ## 多语言
 
